@@ -1,0 +1,13 @@
+id: reel-suggest
+title: Propozycje grafik z transkryptu
+steps:
+  - id: suggest
+    title: Szukanie coinów i tematów w wypowiedzi
+    capability: graphics.suggest@1
+    inputs:
+      transcript_path: $params.transcript_path
+      shift_ms: $params.shift_ms
+      length_ms: $params.length_ms
+      topics: $params.topics
+      as_of: $params.as_of
+    weight: 1

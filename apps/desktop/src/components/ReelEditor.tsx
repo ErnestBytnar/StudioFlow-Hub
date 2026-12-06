@@ -1,0 +1,755 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  type Asset,
+  api,
+  type CaptionChunk,
+  type CaptionStyle,
+  fileUrl,
+  type GraphicItem,
+  type Reel,
+  type ReelSpec,
+} from "../api/client";
+import { t } from "../i18n";
+import { chunkText, editChunkText } from "../lib/captions";
+import { defaultRegion, slots } from "../lib/geometry";
+import { formatMs, parseClockMs } from "../lib/time";
+import { useUi } from "../store";
+import { GraphicsOverlay } from "./GraphicsOverlay";
+import { GraphicsPanel, newGraphic } from "./GraphicsPanel";
+import { Library } from "./Library";
+import { PreviewCanvas } from "./PreviewCanvas";
+import { SourceStage } from "./SourceStage";
+
+const FONTS = ["Arial Black", "Impact", "Segoe UI Black", "Bahnschrift", "Montserrat", "Arial", "Verdana"];
+
+function Field({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    // biome-ignore lint/a11y/noLabelWithoutControl: the control is passed as children
+    <label className="flex items-center justify-between gap-3 py-1">
+      <span className="text-mid">{label}</span>
+      {children}
+    </label>
+  );
+}
+
+type Patch = { spec?: ReelSpec; captions?: CaptionChunk[]; graphics?: GraphicItem[] };
+
+function useDebouncedSave(reel: Reel) {
+  const qc = useQueryClient();
+  const timer = useRef<number | undefined>(undefined);
+  const pending = useRef<Patch>({});
+  const save = useCallback(
+    (patch: Patch) => {
+      // Merge: spec, captions and graphics edited within the debounce window all get saved.
+      pending.current = { ...pending.current, ...patch };
+      window.clearTimeout(timer.current);
+      timer.current = window.setTimeout(async () => {
+        const body = pending.current;
+        pending.current = {};
+        const updated = await api.patchReel(reel.id, body);
+        qc.setQueryData<Reel[]>(["reels"], (old = []) => old.map((r) => (r.id === updated.id ? updated : r)));
+      }, 400);
+    },
+    [reel.id, qc],
+  );
+  return save;
+}
+
+function Preparing({ reel }: { reel: Reel }) {
+  const { data: jobs = [] } = useQuery({ queryKey: ["jobs"], queryFn: api.jobs });
+  const job = jobs.find((j) => j.owner === `reel:${reel.id}` && j.recipe === "reel-prepare");
+  const retry = useMutation({ mutationFn: () => api.prepareReel(reel.id) });
+  return (
+    <div className="mx-auto mt-16 max-w-lg space-y-3 text-center">
+      <h2 className="text-lg">{reel.status === "failed" ? t("editor.failed") : t("editor.preparing")}</h2>
+      {job && (
+        <>
+          <div className="h-2 overflow-hidden rounded bg-bg-3">
+            <div
+              className="h-full bg-accent transition-[width]"
+              style={{ width: `${Math.round(job.progress * 100)}%` }}
+            />
+          </div>
+          <p className="text-mid">{String(job.error?.message ?? job.message)}</p>
+          <ol className="text-left text-xs text-lo">
+            {job.steps.map((s) => (
+              <li
+                key={String(s.id)}
+                className={s.status === "done" ? "text-ok" : s.status === "running" ? "text-accent" : ""}
+              >
+                {String(s.title)} {s.cached ? `(${t("jobs.cached")})` : ""}
+              </li>
+            ))}
+          </ol>
+        </>
+      )}
+      {reel.status === "failed" && (
+        <button type="button" className="btn" onClick={() => retry.mutate()}>
+          {t("reels.retry")}
+        </button>
+      )}
+    </div>
+  );
+}
+
+export function ReelEditor({ reel }: { reel: Reel }) {
+  if (reel.status !== "ready" || !reel.media || !reel.captions) return <Preparing reel={reel} />;
+  return <Editor reel={reel} />;
+}
+
+function Editor({ reel }: { reel: Reel }) {
+  const qc = useQueryClient();
+  const media = reel.media as Record<string, unknown> & {
+    probe: { width: number; height: number };
+    in_ms: number;
+    out_ms: number;
+  };
+  const srcW = media.probe.width;
+  const srcH = media.probe.height;
+  const [spec, setSpec] = useState<ReelSpec>(reel.spec);
+  const [captions, setCaptions] = useState<CaptionChunk[]>(reel.captions ?? []);
+  const save = useDebouncedSave(reel);
+  const serverCaps = JSON.stringify(reel.captions);
+  const lastServerCaps = useRef(serverCaps);
+  useEffect(() => {
+    // Adopt captions changed on the server (e.g. relayout job), not our own echoes.
+    if (serverCaps !== lastServerCaps.current) {
+      lastServerCaps.current = serverCaps;
+      if (serverCaps !== JSON.stringify(captions)) setCaptions(reel.captions ?? []);
+    }
+  }, [serverCaps, reel.captions, captions]);
+
+  const [graphics, setGraphics] = useState<GraphicItem[]>(reel.graphics ?? []);
+  const serverGfx = JSON.stringify(reel.graphics);
+  const lastServerGfx = useRef(serverGfx);
+  useEffect(() => {
+    // Adopt graphics changed on the server (proposals job), not our own echoes.
+    if (serverGfx !== lastServerGfx.current) {
+      lastServerGfx.current = serverGfx;
+      if (serverGfx !== JSON.stringify(graphics)) setGraphics(reel.graphics ?? []);
+    }
+  }, [serverGfx, reel.graphics, graphics]);
+  const updateGraphics = useCallback(
+    (next: GraphicItem[]) => {
+      setGraphics(next);
+      save({ graphics: next });
+    },
+    [save],
+  );
+  const [selectedGfx, setSelectedGfx] = useState<string | null>(null);
+  const [libraryOpen, setLibraryOpen] = useState(false);
+  const { data: allAssets = [] } = useQuery({ queryKey: ["assets", "all"], queryFn: () => api.assets() });
+  const assets = useMemo(() => new Map(allAssets.map((a) => [a.id, a] as [string, Asset])), [allAssets]);
+
+  const updateSpec = useCallback(
+    (next: ReelSpec) => {
+      setSpec(next);
+      save({ spec: next });
+    },
+    [save],
+  );
+
+  // Ensure every slot has a region (first reel of a client). Idempotent.
+  useEffect(() => {
+    if (spec.layout === "full") return;
+    const missing = slots(spec).filter((s) => !spec.regions?.[s.role]);
+    if (!missing.length) return;
+    const regions = { ...(spec.regions ?? {}) };
+    for (const s of missing) regions[s.role] = defaultRegion(s.role, s.w / s.h, srcW, srcH);
+    updateSpec({ ...spec, regions });
+  }, [spec, srcW, srcH, updateSpec]);
+
+  const updateStyle = (patch: Partial<CaptionStyle>) =>
+    updateSpec({ ...spec, style: { ...spec.style, ...patch } });
+  const updateCaptions = (next: CaptionChunk[]) => {
+    setCaptions(next);
+    save({ captions: next });
+  };
+
+  // --- playback -------------------------------------------------------------------
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const imgRef = useRef<HTMLImageElement>(null);
+  const [videoOk, setVideoOk] = useState(true);
+  const [playing, setPlaying] = useState(false);
+  const [clock, setClock] = useState(0);
+  const inMs = media.in_ms;
+  const outMs = media.out_ms;
+  const lengthMs = outMs - inMs;
+  const timeMs = useCallback(() => {
+    const v = videoRef.current;
+    return v && videoOk ? Math.max(0, v.currentTime * 1000 - inMs) : 0;
+  }, [inMs, videoOk]);
+  // Until the video has a decoded frame (or if it cannot play), draw the still frame instead.
+  const mediaEl = useCallback(() => {
+    const v = videoRef.current;
+    return videoOk && v && v.readyState >= 2 ? v : imgRef.current;
+  }, [videoOk]);
+
+  useEffect(() => {
+    const v = videoRef.current;
+    if (!v) return;
+    const onTime = () => {
+      if (v.currentTime * 1000 >= outMs) {
+        v.currentTime = inMs / 1000;
+      }
+      setClock(Math.max(0, v.currentTime * 1000 - inMs));
+    };
+    const onMeta = () => {
+      v.currentTime = inMs / 1000 + 0.5;
+    };
+    v.addEventListener("timeupdate", onTime);
+    v.addEventListener("loadedmetadata", onMeta);
+    return () => {
+      v.removeEventListener("timeupdate", onTime);
+      v.removeEventListener("loadedmetadata", onMeta);
+    };
+  }, [inMs, outMs]);
+
+  const togglePlay = useCallback(() => {
+    const v = videoRef.current;
+    if (!v || !videoOk) return;
+    if (v.paused) {
+      v.play();
+      setPlaying(true);
+    } else {
+      v.pause();
+      setPlaying(false);
+    }
+  }, [videoOk]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement).tagName;
+      if (e.code === "Space" && !["INPUT", "TEXTAREA", "SELECT", "BUTTON"].includes(tag)) {
+        e.preventDefault();
+        togglePlay();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [togglePlay]);
+
+  const seek = (ms: number) => {
+    const v = videoRef.current;
+    if (v) v.currentTime = (inMs + ms) / 1000;
+  };
+
+  // --- actions --------------------------------------------------------------------
+  const setReelId = useUi((s) => s.openReel);
+  const render = useMutation({
+    mutationFn: (target: "express" | "resolve") => api.render(reel.id, target),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["jobs"] }),
+  });
+  const relayout = useMutation({ mutationFn: () => api.relayout(reel.id) });
+  const remove = useMutation({
+    mutationFn: () => api.deleteReel(reel.id),
+    onSuccess: () => setReelId(null),
+  });
+  const unapproved = captions.filter((c) => !c.approved).length;
+  const client = String(reel.source.client ?? "");
+  const addGraphic = (asset: Asset) => {
+    const g = newGraphic(asset, spec.graphics, clock, lengthMs);
+    updateGraphics([...graphics, g].sort((a, b) => a.start_ms - b.start_ms));
+    setSelectedGfx(g.id);
+    setLibraryOpen(false);
+  };
+
+  return (
+    <div className="flex h-full min-h-0">
+      {/* source + preview */}
+      <div className="flex min-w-0 flex-1 flex-col gap-3 overflow-auto p-4">
+        <div className="flex items-center gap-3">
+          <input
+            className="field min-w-0 flex-1 text-base"
+            defaultValue={reel.title}
+            onBlur={(e) => e.target.value !== reel.title && api.patchReel(reel.id, { title: e.target.value })}
+          />
+          <button
+            type="button"
+            className="btn text-xs text-mid"
+            onClick={() => confirm(t("reels.confirmDelete", { title: reel.title })) && remove.mutate()}
+          >
+            {t("reels.delete")}
+          </button>
+        </div>
+        <div className="flex shrink-0 gap-4">
+          {libraryOpen && (
+            <div className="flex h-[75vh] min-w-0 flex-1 flex-col">
+              <div className="mb-1 flex items-center justify-between">
+                <span className="label">{t("library.title")}</span>
+                <button type="button" className="btn text-xs" onClick={() => setLibraryOpen(false)}>
+                  {t("editor.closeLibrary")}
+                </button>
+              </div>
+              <Library onPick={addGraphic} client={client} />
+            </div>
+          )}
+          {/* Kept mounted (hidden) while the library is open: the video drives the preview. */}
+          <div className={`min-w-0 flex-1 ${libraryOpen ? "hidden" : ""}`}>
+            <div className="label mb-1">{t("editor.source")}</div>
+            <SourceStage
+              spec={spec}
+              srcW={srcW}
+              srcH={srcH}
+              onRegions={(regions) => updateSpec({ ...spec, regions })}
+            >
+              <img
+                ref={imgRef}
+                src={fileUrl(reel.id, "frame")}
+                alt=""
+                className="absolute inset-0 size-full"
+              />
+              {videoOk && (
+                // biome-ignore lint/a11y/useMediaCaption: source preview; captions are drawn in the 9:16 preview
+                <video
+                  ref={videoRef}
+                  src={fileUrl(reel.id, "source")}
+                  poster={fileUrl(reel.id, "frame")}
+                  className="absolute inset-0 size-full"
+                  preload="auto"
+                  onError={() => setVideoOk(false)}
+                  onPause={() => setPlaying(false)}
+                  onPlay={() => setPlaying(true)}
+                />
+              )}
+            </SourceStage>
+            {!videoOk && <p className="mt-1 text-xs text-warn">{t("editor.noVideo")}</p>}
+            {videoOk && (
+              <div className="mt-2 flex items-center gap-3">
+                <button type="button" className="btn w-20" onClick={togglePlay} title={t("editor.play")}>
+                  {playing ? "❚❚" : "▶"}
+                </button>
+                <input
+                  type="range"
+                  min={0}
+                  max={lengthMs}
+                  value={clock}
+                  onChange={(e) => seek(Number(e.target.value))}
+                  className="flex-1 accent-[var(--color-accent)]"
+                />
+                <span className="tc text-mid">
+                  {formatMs(clock)} / {formatMs(lengthMs)}
+                </span>
+              </div>
+            )}
+            <TrimFields reel={reel} />
+          </div>
+          <div className="flex shrink-0 flex-col items-center">
+            <div className="label mb-1 self-start">{t("editor.preview")}</div>
+            <GraphicsOverlay
+              graphics={graphics}
+              assets={assets}
+              selectedId={selectedGfx}
+              clockMs={clock}
+              onSelect={setSelectedGfx}
+              onChange={(id, patch) =>
+                updateGraphics(graphics.map((g) => (g.id === id ? { ...g, ...patch } : g)))
+              }
+            >
+              <PreviewCanvas
+                media={mediaEl}
+                spec={spec}
+                captions={captions}
+                graphics={graphics}
+                assets={assets}
+                timeMs={timeMs}
+                srcW={srcW}
+                srcH={srcH}
+              />
+            </GraphicsOverlay>
+          </div>
+        </div>
+        <Outputs reel={reel} />
+      </div>
+
+      {/* inspector */}
+      <aside className="w-96 shrink-0 space-y-4 overflow-auto border-l border-line bg-bg-1 p-4">
+        <div className="flex gap-2">
+          <button
+            type="button"
+            className="btn btn-primary flex-1"
+            disabled={render.isPending}
+            onClick={() => render.mutate("express")}
+          >
+            {t("editor.renderExpress")}
+          </button>
+          <button
+            type="button"
+            className="btn flex-1"
+            disabled={render.isPending}
+            onClick={() => render.mutate("resolve")}
+          >
+            {t("editor.sendResolve")}
+          </button>
+        </div>
+        {render.error && <p className="text-xs text-err">{(render.error as Error).message}</p>}
+
+        <section>
+          <div className="label mb-1">{t("editor.layout")}</div>
+          <Field label={t("editor.layout")}>
+            <select
+              className="field"
+              value={spec.layout}
+              onChange={(e) => updateSpec({ ...spec, layout: e.target.value as ReelSpec["layout"] })}
+            >
+              {(["face_chart", "single", "full"] as const).map((l) => (
+                <option key={l} value={l}>
+                  {t(`editor.layouts.${l}`)}
+                </option>
+              ))}
+            </select>
+          </Field>
+          {spec.layout === "face_chart" && (
+            <>
+              <Field label={t("editor.split")}>
+                <input
+                  type="range"
+                  min={0.25}
+                  max={0.6}
+                  step={0.01}
+                  value={spec.split}
+                  onChange={(e) => updateSpec({ ...spec, split: Number(e.target.value) })}
+                />
+              </Field>
+              <Field label={t("editor.order")}>
+                <select
+                  className="field"
+                  value={spec.order}
+                  onChange={(e) => updateSpec({ ...spec, order: e.target.value as ReelSpec["order"] })}
+                >
+                  <option value="face_top">{t("editor.orders.face_top")}</option>
+                  <option value="chart_top">{t("editor.orders.chart_top")}</option>
+                </select>
+              </Field>
+            </>
+          )}
+        </section>
+
+        <GraphicsPanel
+          reelId={reel.id}
+          graphics={graphics}
+          assets={assets}
+          selectedId={selectedGfx}
+          clockMs={clock}
+          lengthMs={lengthMs}
+          defaults={spec.graphics}
+          onSelect={(id, at) => {
+            setSelectedGfx(id);
+            if (at !== undefined) seek(at);
+          }}
+          onChange={updateGraphics}
+          onOpenLibrary={() => setLibraryOpen(true)}
+          onDefaults={(d) => updateSpec({ ...spec, graphics: d })}
+        />
+
+        <StylePanel style={spec.style} onChange={updateStyle} onRelayout={() => relayout.mutate()} />
+
+        <section>
+          <div className="mb-1 flex items-center justify-between">
+            <span className="label">{t("editor.captions")}</span>
+            {unapproved > 0 && (
+              <button
+                type="button"
+                className="text-xs text-ai hover:underline"
+                onClick={() => updateCaptions(captions.map((c) => ({ ...c, approved: true })))}
+              >
+                ✓ {unapproved}
+              </button>
+            )}
+          </div>
+          {unapproved > 0 && <p className="mb-2 text-xs text-ai">{t("editor.aiNote")}</p>}
+          <div className="space-y-1">
+            {captions.map((c, i) => (
+              <div key={c.id} className="flex items-center gap-2">
+                <button
+                  type="button"
+                  className="tc w-12 shrink-0 text-left text-xs text-lo hover:text-accent"
+                  onClick={() => seek(c.start_ms)}
+                >
+                  {formatMs(c.start_ms)}
+                </button>
+                <input
+                  className={`field min-w-0 flex-1 py-1 ${c.approved ? "" : "text-ai"}`}
+                  value={chunkText(c)}
+                  onFocus={() => seek(c.start_ms)}
+                  onChange={(e) => {
+                    const next = [...captions];
+                    next[i] = { ...editChunkText(c, e.target.value), approved: true };
+                    updateCaptions(next);
+                  }}
+                />
+                <button
+                  type="button"
+                  title={t("editor.deleteChunk")}
+                  className="text-lo hover:text-err"
+                  onClick={() => updateCaptions(captions.filter((x) => x.id !== c.id))}
+                >
+                  ×
+                </button>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        <SaveFormat reel={reel} spec={spec} />
+      </aside>
+    </div>
+  );
+}
+
+function StylePanel({
+  style,
+  onChange,
+  onRelayout,
+}: {
+  style: CaptionStyle;
+  onChange: (p: Partial<CaptionStyle>) => void;
+  onRelayout: () => void;
+}) {
+  return (
+    <section>
+      <div className="label mb-1">{t("editor.style")}</div>
+      <Field label={t("editor.font")}>
+        <input
+          className="field w-44"
+          list="sf-fonts"
+          value={style.font}
+          onChange={(e) => onChange({ font: e.target.value })}
+        />
+        <datalist id="sf-fonts">
+          {FONTS.map((f) => (
+            <option key={f} value={f} />
+          ))}
+        </datalist>
+      </Field>
+      <Field label={t("editor.animation")}>
+        <select
+          className="field w-44"
+          value={style.animation}
+          onChange={(e) => onChange({ animation: e.target.value as CaptionStyle["animation"] })}
+        >
+          {(["pop_highlight", "highlight", "pop", "reveal", "none"] as const).map((a) => (
+            <option key={a} value={a}>
+              {t(`editor.animations.${a}`)}
+            </option>
+          ))}
+        </select>
+      </Field>
+      <Field label={t("editor.size")}>
+        <input
+          type="range"
+          min={40}
+          max={140}
+          value={style.size}
+          onChange={(e) => onChange({ size: Number(e.target.value) })}
+        />
+      </Field>
+      <Field label={t("editor.position")}>
+        <input
+          type="range"
+          min={0.1}
+          max={0.9}
+          step={0.01}
+          value={style.position}
+          onChange={(e) => onChange({ position: Number(e.target.value) })}
+        />
+      </Field>
+      <Field label={t("editor.color")}>
+        <input type="color" value={style.color} onChange={(e) => onChange({ color: e.target.value })} />
+      </Field>
+      <Field label={t("editor.highlight")}>
+        <input
+          type="color"
+          value={style.highlight}
+          onChange={(e) => onChange({ highlight: e.target.value })}
+        />
+      </Field>
+      <Field label={t("editor.outline")}>
+        <input
+          type="range"
+          min={0}
+          max={16}
+          value={style.outline}
+          onChange={(e) => onChange({ outline: Number(e.target.value) })}
+        />
+      </Field>
+      <Field label={t("editor.uppercase")}>
+        <input
+          type="checkbox"
+          checked={style.uppercase}
+          onChange={(e) => onChange({ uppercase: e.target.checked })}
+        />
+      </Field>
+      <Field label={t("editor.punctuation")}>
+        <input
+          type="checkbox"
+          checked={style.punctuation}
+          onChange={(e) => onChange({ punctuation: e.target.checked })}
+        />
+      </Field>
+      <div className="mt-1 flex items-end gap-2">
+        <label className="flex-1">
+          <span className="label">{t("editor.maxWords")}</span>
+          <input
+            type="number"
+            min={1}
+            max={12}
+            className="field w-full"
+            value={style.max_words}
+            onChange={(e) => onChange({ max_words: Number(e.target.value) })}
+          />
+        </label>
+        <label className="flex-1">
+          <span className="label">{t("editor.maxChars")}</span>
+          <input
+            type="number"
+            min={4}
+            max={60}
+            className="field w-full"
+            value={style.max_chars}
+            onChange={(e) => onChange({ max_chars: Number(e.target.value) })}
+          />
+        </label>
+        <label className="flex-1">
+          <span className="label">{t("editor.lines")}</span>
+          <select
+            className="field w-full"
+            value={style.lines}
+            onChange={(e) => onChange({ lines: Number(e.target.value) })}
+          >
+            <option value={1}>1</option>
+            <option value={2}>2</option>
+          </select>
+        </label>
+      </div>
+      <button
+        type="button"
+        className="btn mt-2 w-full text-xs"
+        title={t("editor.relayoutHint")}
+        onClick={onRelayout}
+      >
+        {t("editor.relayout")}
+      </button>
+    </section>
+  );
+}
+
+function TrimFields({ reel }: { reel: Reel }) {
+  const media = reel.media as { in_ms: number; out_ms: number };
+  const [err, setErr] = useState("");
+  const commit = (which: "in_ms" | "out_ms", text: string) => {
+    const ms = parseClockMs(text);
+    if (ms === null) return setErr(t("reels.timeHint"));
+    setErr("");
+    if (ms !== media[which]) api.patchReel(reel.id, { [which]: ms }).catch((e: Error) => setErr(e.message));
+  };
+  return (
+    <div className="mt-3 flex items-center gap-2 text-xs">
+      <span className="label">{t("editor.trim")}</span>
+      <input
+        key={`i${media.in_ms}`}
+        className="field tc w-24 py-1"
+        defaultValue={formatMs(media.in_ms)}
+        onBlur={(e) => commit("in_ms", e.target.value)}
+      />
+      <span className="text-lo">–</span>
+      <input
+        key={`o${media.out_ms}`}
+        className="field tc w-24 py-1"
+        defaultValue={formatMs(media.out_ms)}
+        onBlur={(e) => commit("out_ms", e.target.value)}
+      />
+      {err && <span className="text-err">{err}</span>}
+    </div>
+  );
+}
+
+function Outputs({ reel }: { reel: Reel }) {
+  const express = reel.outputs.express as { path: string; at: string; encoder: string } | undefined;
+  const resolve = reel.outputs.resolve as { timeline: string; warnings?: string[] } | undefined;
+  if (!express && !resolve) return null;
+  return (
+    <div className="space-y-1 rounded border border-line bg-bg-1 p-3">
+      {express && (
+        <div className="flex items-center gap-3">
+          <span className="label">{t("editor.output")}</span>
+          <span className="min-w-0 flex-1 truncate text-mid" title={express.path}>
+            {express.path}
+          </span>
+          <a
+            className="btn text-xs"
+            href={fileUrl(reel.id, "output", express.at)}
+            target="_blank"
+            rel="noreferrer"
+          >
+            {t("editor.open")}
+          </a>
+          <button type="button" className="btn text-xs" onClick={() => api.reveal(reel.id)}>
+            {t("editor.reveal")}
+          </button>
+        </div>
+      )}
+      {resolve && (
+        <div className="text-ok">
+          {t("editor.resolveDone", { name: resolve.timeline })}
+          {resolve.warnings?.length ? (
+            <span className="ml-2 text-warn">({resolve.warnings.join(", ")})</span>
+          ) : null}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function SaveFormat({ reel, spec }: { reel: Reel; spec: ReelSpec }) {
+  const qc = useQueryClient();
+  const { data: formats = [] } = useQuery({ queryKey: ["formats"], queryFn: api.formats });
+  const current = useMemo(() => formats.find((f) => f.id === reel.format_id), [formats, reel.format_id]);
+  const [client, setClient] = useState((reel.source.client as string) || "");
+  const [name, setName] = useState("Rolka z VOD");
+  const [done, setDone] = useState(false);
+  const mutate = useMutation({
+    mutationFn: () =>
+      current
+        ? api.updateFormat(current.id, { client: current.client, name: current.name, spec })
+        : api.createFormat({ client, name, spec }),
+    onSuccess: () => {
+      setDone(true);
+      qc.invalidateQueries({ queryKey: ["formats"] });
+    },
+  });
+  return (
+    <section className="border-t border-line pt-3">
+      {current ? (
+        <div className="text-xs text-mid">
+          {current.client} – {current.name}
+        </div>
+      ) : (
+        <div className="flex gap-2">
+          <input
+            className="field min-w-0 flex-1"
+            placeholder={t("editor.client")}
+            value={client}
+            onChange={(e) => setClient(e.target.value)}
+          />
+          <input
+            className="field min-w-0 flex-1"
+            placeholder={t("editor.formatName")}
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+          />
+        </div>
+      )}
+      <button
+        type="button"
+        className="btn mt-2 w-full"
+        disabled={!current && (!client.trim() || !name.trim())}
+        onClick={() => mutate.mutate()}
+      >
+        {current ? t("editor.updateFormat") : t("editor.saveFormat")}
+      </button>
+      {done && <p className="mt-1 text-xs text-ok">{t("editor.saved")}</p>}
+    </section>
+  );
+}

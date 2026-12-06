@@ -1,0 +1,8 @@
+id: asset-import
+title: Grafika do biblioteki
+steps:
+  - id: import
+    title: Pobieranie i przygotowanie grafiki
+    capability: graphics.import@1
+    inputs: { source: $params.source }
+    weight: 1

@@ -1,0 +1,8 @@
+[project]
+name = "sf-test-fake-transcribe"
+version = "1.0.0"
+requires-python = "==3.12.*"
+dependencies = ["studioflow-sdk"]
+
+[tool.uv.sources]
+studioflow-sdk = { path = "../../../../../sdk/python", editable = true }

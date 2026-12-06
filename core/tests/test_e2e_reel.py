@@ -1,0 +1,130 @@
+"""Full flow through the API with real plugins (uv venvs) and a fake transcription."""
+
+import subprocess
+import time
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+from studioflow_sdk.testing import find_tools, make_test_video
+
+from studioflow_core.api.app import create_app
+from studioflow_core.config import Config
+from studioflow_core.hub import Hub
+
+FIXTURES = Path(__file__).parent / "fixtures" / "plugins"
+
+
+@pytest.fixture
+def client(tmp_path):
+    cfg = Config(
+        data_dir=tmp_path / "data",
+        token="t",  # noqa: S106 - test session token
+        extra_plugin_dirs=[FIXTURES],
+        provider_preferences={"transcribe@1": "test.fake-transcribe"},
+    )
+    hub = Hub(cfg)
+    hub.settings.put(hub.settings.get().model_copy(update={"workspace": str(tmp_path / "Wyniki ąę")}))
+    with TestClient(create_app(hub), headers={"Authorization": "Bearer t"}) as c:
+        yield c
+
+
+def wait(client, reel_id, cond, timeout=600):
+    end = time.monotonic() + timeout
+    reel = None
+    while time.monotonic() < end:
+        reel = client.get(f"/api/reels/{reel_id}").json()
+        if cond(reel):
+            return reel
+        time.sleep(0.5)
+    jobs = client.get("/api/jobs").json()
+    logs = {j["id"]: client.get(f"/api/jobs/{j['id']}/log").text[-2000:] for j in jobs}
+    raise AssertionError(f"timeout: {reel}\n{logs}")
+
+
+@pytest.mark.skipif("ffmpeg" not in find_tools(), reason="tools not downloaded")
+def test_reel_from_local_file_to_express_mp4(client, tmp_path):
+    assert client.get("/api/system", headers={"Authorization": "Bearer zly"}).status_code == 401
+    src = make_test_video(tmp_path / "Materiał Łódź" / "nagranie ekranu.mp4", seconds=4)
+    fmt = client.post(
+        "/api/formats",
+        json={
+            "client": "Klient Ż",
+            "name": "Rolka z VOD",
+            "spec": {
+                "layout": "face_chart",
+                "regions": {
+                    "face": {"x": 0.7, "y": 0.6, "w": 0.25, "h": 0.3},
+                    "chart": {"x": 0, "y": 0, "w": 0.7, "h": 1},
+                },
+            },
+        },
+    ).json()
+    reel = client.post(
+        "/api/reels",
+        json={"format_id": fmt["id"], "source": {"kind": "file", "path": str(src), "start": "0:00.5", "end": "0:03.5"}},
+    ).json()
+    reel = wait(client, reel["id"], lambda r: r["status"] in ("ready", "failed"))
+    assert reel["status"] == "ready", reel
+    assert reel["media"]["in_ms"] == 500 and reel["media"]["out_ms"] == 3500
+    assert reel["captions"] and reel["spec"]["regions"]["face"]["x"] == 0.7
+    assert client.get(f"/api/reels/{reel['id']}/files/frame").status_code == 200
+
+    caps = reel["captions"]
+    caps[0]["words"][0]["text"] = "BTC"
+    assert client.patch(f"/api/reels/{reel['id']}", json={"captions": caps}).status_code == 200
+
+    job = client.post(f"/api/reels/{reel['id']}/render", json={"target": "express"}).json()
+    assert job["status"] == "queued"
+    reel = wait(client, reel["id"], lambda r: "express" in r["outputs"])
+    out = Path(reel["outputs"]["express"]["path"])
+    assert out.is_file() and out.parent.name == "Klient Ż" and out.stat().st_size > 10_000
+    jobs = client.get("/api/jobs").json()
+    assert all(j["status"] == "done" for j in jobs), [(j["recipe"], j["status"], j["error"]) for j in jobs]
+
+    # Same render again: compose step comes from the artifact cache.
+    client.post(f"/api/reels/{reel['id']}/render", json={"target": "express"})
+    time.sleep(1)
+    wait(client, reel["id"], lambda r: all(j["status"] == "done" for j in client.get("/api/jobs").json()))
+    latest = client.get("/api/jobs").json()[0]
+    assert latest["steps"][0].get("cached") is True
+
+    # Graphics: upload a picture to the library, place it on the reel, render again.
+    png = tmp_path / "logo ą.png"
+    subprocess.run(
+        [
+            find_tools()["ffmpeg"],
+            "-v",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            "color=c=red:s=120x60",
+            "-frames:v",
+            "1",
+            str(png),
+        ],
+        check=True,
+    )
+    res = client.post("/api/assets/upload?name=logo%20%C4%85.png&client=Klient%20%C5%BB", content=png.read_bytes())
+    assert res.status_code == 200, res.text
+    assert client.post("/api/assets/upload?name=x.exe", content=b"MZ").status_code == 422
+    end = time.monotonic() + 300
+    while not (assets := client.get("/api/assets?client=Klient Ż").json()) and time.monotonic() < end:
+        time.sleep(0.5)
+    assert assets and assets[0]["name"] == "logo ą" and assets[0]["width"] == 120, assets
+    assert client.get(f"/api/assets/{assets[0]['id']}/files/thumb").status_code == 200
+    item = {"asset_id": assets[0]["id"], "start_ms": 500, "end_ms": 2000, "x": 0.5, "y": 0.2, "w": 0.3}
+    graphics = [
+        {**item, "id": "g1", "anim_in": "pop", "anim_out": "fade"},
+        {**item, "id": "g2", "approved": False},  # proposal: not rendered
+    ]
+    assert client.patch(f"/api/reels/{reel['id']}", json={"graphics": graphics}).status_code == 200
+    job = client.post(f"/api/reels/{reel['id']}/render", json={"target": "express"}).json()
+    end = time.monotonic() + 600
+    while (j := client.get(f"/api/jobs/{job['id']}").json())["status"] not in ("done", "failed"):
+        assert time.monotonic() < end
+        time.sleep(0.5)
+    assert j["status"] == "done", j["error"]
+    clips = j["result"]["steps"]["graphics"]["clips"]
+    assert [(c["id"], c["start_frame"], c["frames"]) for c in clips] == [("g1", 12, 38)]  # 25 fps

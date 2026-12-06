@@ -1,0 +1,15 @@
+id: asset-chart
+title: Wykres coina
+steps:
+  - id: chart
+    title: Notowania i wykres
+    capability: chart.crypto@1
+    inputs:
+      coin_id: $params.coin_id
+      name: $params.name
+      symbol: $params.symbol
+      days: $params.days
+      language: $params.language
+      theme: $params.theme
+      as_of: $params.as_of
+    weight: 1

@@ -1,0 +1,92 @@
+@import "tailwindcss";
+
+/* Design tokens: ARCHITEKTURA.md §5.3 (deep dark mode). */
+@theme {
+  --color-bg-0: #0b0c0e;
+  --color-bg-1: #111316;
+  --color-bg-2: #171a1e;
+  --color-bg-3: #1f2329;
+  --color-line: #2a2f36;
+  --color-hi: #e8eaed;
+  --color-mid: #a3a9b3;
+  --color-lo: #6b7280;
+  --color-accent: #2ec5ff;
+  --color-ai: #a78bfa;
+  --color-ok: #3ccb7f;
+  --color-warn: #f5b740;
+  --color-err: #f0525c;
+  --font-sans: "Inter", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", "Cascadia Mono", Consolas, monospace;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+body {
+  margin: 0;
+  background: var(--color-bg-0);
+  color: var(--color-hi);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  -webkit-font-smoothing: antialiased;
+}
+* {
+  scrollbar-color: var(--color-bg-3) transparent;
+}
+:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
+}
+.tc {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+input,
+select,
+textarea,
+button {
+  font: inherit;
+  color: inherit;
+}
+.field {
+  background: var(--color-bg-2);
+  border: 1px solid var(--color-line);
+  border-radius: 6px;
+  padding: 6px 8px;
+  outline: none;
+}
+.field:focus {
+  border-color: var(--color-accent);
+}
+.btn {
+  border: 1px solid var(--color-line);
+  background: var(--color-bg-2);
+  border-radius: 6px;
+  padding: 6px 12px;
+  cursor: pointer;
+  transition: background 100ms;
+}
+.btn:hover {
+  background: var(--color-bg-3);
+}
+.btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.btn-primary {
+  background: var(--color-accent);
+  border-color: var(--color-accent);
+  color: #001018;
+  font-weight: 600;
+}
+.btn-primary:hover {
+  background: #5cd3ff;
+}
+.label {
+  color: var(--color-mid);
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}

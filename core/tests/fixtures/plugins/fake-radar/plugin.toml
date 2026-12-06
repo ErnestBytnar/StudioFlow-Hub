@@ -1,0 +1,19 @@
+[plugin]
+id      = "test.fake-radar"
+name    = "Test: long fake transcription and a fake LLM"
+version = "1.0.0"
+sdk     = ">=1.0,<2.0"
+runtime = "python-isolated"
+entry   = "fake_radar:FakeRadar"
+
+[runtime.python]
+python = "3.12"
+
+[[provides]]
+capability = "transcribe@1"
+locality   = "local"
+
+[[provides]]
+capability = "llm.structured@1"
+locality   = "cloud"
+cache      = false

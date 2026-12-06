@@ -1,0 +1,374 @@
+"""API schemas (Pydantic v2). The UI's TypeScript types are generated from this OpenAPI."""
+
+from __future__ import annotations
+
+from typing import Any, Literal
+
+from pydantic import BaseModel as _PydanticBase
+from pydantic import ConfigDict, Field
+
+
+class BaseModel(_PydanticBase):
+    # Fields with defaults are always present in responses -> required in generated TS output types.
+    model_config = ConfigDict(json_schema_serialization_defaults_required=True)
+
+
+class Region(BaseModel):
+    x: float = Field(ge=0, le=1)
+    y: float = Field(ge=0, le=1)
+    w: float = Field(gt=0, le=1)
+    h: float = Field(gt=0, le=1)
+
+
+class CaptionStyle(BaseModel):
+    font: str = "Arial Black"
+    size: int = Field(default=78, ge=20, le=240)
+    color: str = "#FFFFFF"
+    highlight: str = "#FFD400"
+    outline: float = Field(default=7, ge=0, le=30)
+    outline_color: str = "#000000"
+    shadow: float = Field(default=0, ge=0, le=30)
+    position: float = Field(default=0.40, ge=0.05, le=0.95)
+    uppercase: bool = True
+    punctuation: bool = False
+    animation: Literal["none", "pop", "highlight", "pop_highlight", "reveal"] = "pop_highlight"
+    max_chars: int = Field(default=16, ge=4, le=60)
+    max_words: int = Field(default=3, ge=1, le=12)
+    lines: int = Field(default=1, ge=1, le=2)
+
+
+AnimIn = Literal["none", "fade", "pop", "slide_up", "slide_left", "draw"]
+AnimOut = Literal["none", "fade", "pop"]
+
+
+class GraphicDefaults(BaseModel):
+    """Where and how new graphics appear (saved with the client's format)."""
+
+    x: float = Field(default=0.78, ge=0, le=1)
+    y: float = Field(default=0.22, ge=0, le=1)
+    w: float = Field(default=0.26, gt=0, le=1.5)
+    duration_ms: int = Field(default=2200, ge=200, le=60000)
+    anim_in: AnimIn = "pop"
+    anim_out: AnimOut = "fade"
+    topics: bool = Field(default=True, description="Proponuj też ikony tematyczne (rakieta, wzrost, uwaga…)")
+
+
+class GraphicItem(BaseModel):
+    """A graphic placed on a reel. x/y = centre, w = width; fractions of the output frame."""
+
+    id: str
+    asset_id: str
+    start_ms: int = Field(ge=0)
+    end_ms: int = Field(gt=0)
+    x: float = Field(ge=-0.5, le=1.5)
+    y: float = Field(ge=-0.5, le=1.5)
+    w: float = Field(gt=0, le=2)
+    anim_in: AnimIn = "pop"
+    anim_out: AnimOut = "fade"
+    approved: bool = True  # False = proposed automatically (shown in the AI colour)
+    note: str = ""
+
+
+class OutputSize(BaseModel):
+    width: int = 1080
+    height: int = 1920
+
+
+class ReelSpec(BaseModel):
+    layout: Literal["face_chart", "single", "full"] = "face_chart"
+    split: float = Field(default=0.42, ge=0.2, le=0.8)
+    order: Literal["face_top", "chart_top"] = "face_top"
+    regions: dict[str, Region] = Field(default_factory=dict)
+    style: CaptionStyle = Field(default_factory=CaptionStyle)
+    output: OutputSize = Field(default_factory=OutputSize)
+    language: Literal["pl", "en"] = "pl"
+    glossary: str = ""
+    graphics: GraphicDefaults = Field(default_factory=GraphicDefaults)
+
+
+class Word(BaseModel):
+    text: str
+    start_ms: int
+    end_ms: int
+
+
+class CaptionChunk(BaseModel):
+    id: str
+    start_ms: int
+    end_ms: int
+    words: list[Word]
+    approved: bool = False  # False = text straight from ASR (shown in the AI colour until checked)
+
+
+class ReelSourceIn(BaseModel):
+    kind: Literal["url", "file"]
+    url: str | None = None
+    path: str | None = None
+    start: str | None = Field(default=None, description="Początek fragmentu, np. 1:02:03 lub 12:30")
+    end: str | None = None
+
+
+class FormatIn(BaseModel):
+    client: str = Field(min_length=1, max_length=200)
+    name: str = Field(min_length=1, max_length=200)
+    spec: ReelSpec = Field(default_factory=ReelSpec)
+
+
+class FormatOut(FormatIn):
+    id: str
+    updated_at: str | None = None
+
+
+class ReelCreate(BaseModel):
+    title: str | None = None
+    format_id: str | None = None
+    source: ReelSourceIn
+    spec: ReelSpec | None = None
+
+
+class ReelPatch(BaseModel):
+    title: str | None = None
+    spec: ReelSpec | None = None
+    captions: list[CaptionChunk] | None = None
+    graphics: list[GraphicItem] | None = None
+    in_ms: int | None = None
+    out_ms: int | None = None
+
+
+class ReelOut(BaseModel):
+    id: str
+    title: str
+    format_id: str | None
+    status: str
+    source: dict[str, Any]
+    spec: ReelSpec
+    media: dict[str, Any] | None
+    captions: list[CaptionChunk] | None
+    graphics: list[GraphicItem]
+    outputs: dict[str, Any]
+    created_at: str | None
+    updated_at: str | None
+
+
+class RenderRequest(BaseModel):
+    target: Literal["express", "resolve"]
+
+
+class JobOut(BaseModel):
+    id: str
+    recipe: str
+    title: str
+    status: Literal["queued", "running", "done", "failed", "cancelled"]
+    progress: float
+    message: str
+    params: dict[str, Any]
+    steps: list[dict[str, Any]]
+    result: dict[str, Any] | None
+    error: dict[str, Any] | None
+    owner: str | None
+    created_at: str | None
+    started_at: str | None
+    finished_at: str | None
+
+
+class AppSettings(BaseModel):
+    workspace: str
+    asr_model: Literal["large-v3-turbo", "large-v3", "medium", "small", "tiny"] = "large-v3-turbo"
+    asr_device: Literal["auto", "cpu", "cuda"] = "auto"
+    asr_threads: int = Field(default=8, ge=1, le=28)
+    ai_provider: Literal["claude", "gemini", "ollama", "none"] = Field(
+        default="gemini", description="Kto ocenia momenty: darmowy Gemini, płatny Claude, lokalny model albo bez AI"
+    )
+    claude_model: str = "claude-opus-5-5"
+    gemini_model: str = "gemini-4-hydrogen"
+    ollama_model: str = "SpeakLeash/bielik-11b-v3.1-instruct:Q4_K_M"
+    ollama_host: str = "http://127.0.0.1:11434"
+    ai_budget_pln: float = Field(default=100, ge=0, le=100000, description="Miesięczny budżet na płatne AI")
+    ai_autorun_max_pln: float = Field(
+        default=2, ge=0, le=1000, description="Autopilot sam uruchamia płatne AI do tej kwoty za jeden film"
+    )
+    usd_pln: float = Field(default=4.0, gt=0, le=20, description="Kurs dolara do przeliczania kosztów")
+    cache_limit_gb: float = Field(
+        default=15, ge=2, le=500, description="Ile miejsca może zająć cache Huba (pliki pośrednie, do odtworzenia)"
+    )
+
+
+class DiskInfo(BaseModel):
+    path: str
+    free_gb: float
+    total_gb: float
+    level: Literal["ok", "warn", "critical"]
+
+
+class PluginOut(BaseModel):
+    id: str
+    name: str
+    version: str
+    capabilities: list[str]
+
+
+class SystemOut(BaseModel):
+    version: str
+    tools: dict[str, str]
+    tools_missing: list[str]
+    disks: list[DiskInfo]
+    plugins: list[PluginOut]
+    plugin_errors: dict[str, str]
+    resolve: dict[str, Any]
+
+
+class AssetOut(BaseModel):
+    id: str
+    client: str
+    name: str
+    tags: str
+    kind: Literal["image", "icon", "logo", "chart"]
+    width: int
+    height: int
+    layers: list[str] = Field(description="Dostępne pliki: main, thumb, base, reveal")
+    source: dict[str, Any]
+    created_at: str | None
+
+
+class AssetImportIn(BaseModel):
+    url: str = Field(min_length=8, max_length=4000)
+    name: str = Field(min_length=1, max_length=300)
+    client: str = ""
+    tags: str = ""
+    kind: Literal["image", "icon", "logo"] = "image"
+    provider: str = Field(default="", description="np. iconify, coingecko, link")
+    license: str = ""
+    key: str = Field(default="", description="Identyfikator u dostawcy (np. noto:rocket) – bez duplikatów")
+
+
+class ChartTheme(BaseModel):
+    background: Literal["panel", "none"] = "panel"
+    line: str | None = Field(default=None, description="Kolor linii; puste = zielony/czerwony wg zmiany")
+
+
+class ChartIn(BaseModel):
+    coin_id: str = Field(min_length=1, max_length=200)
+    name: str = Field(min_length=1, max_length=200)
+    symbol: str = Field(min_length=1, max_length=40)
+    days: Literal["1", "7", "30", "90", "180", "365", "max"] = "30"
+    language: Literal["pl", "en"] = "pl"
+    theme: ChartTheme = Field(default_factory=ChartTheme)
+    client: str = ""
+
+
+class AssetPatch(BaseModel):
+    name: str | None = None
+    client: str | None = None
+    tags: str | None = None
+
+
+class AssetJobOut(BaseModel):
+    """Either the asset right away (already in the library) or the job that will create it."""
+
+    asset: AssetOut | None = None
+    job: JobOut | None = None
+
+
+class StorageArea(BaseModel):
+    key: Literal["cache", "protected", "library", "environments", "models", "tools", "logs"]
+    gb: float
+    entries: int = 0
+
+
+class StorageOut(BaseModel):
+    data_dir: str
+    limit_gb: float
+    areas: list[StorageArea]
+    disk: DiskInfo
+    last_cleanup: dict[str, Any] | None = None
+
+
+class CleanupRequest(BaseModel):
+    everything: bool = Field(default=False, description="Usuń cały cache poza plikami używanymi przez rolki")
+
+
+# -- AI ------------------------------------------------------------------------------------------
+class SecretStatus(BaseModel):
+    name: str
+    label: str
+    is_set: bool
+
+
+class SecretIn(BaseModel):
+    value: str = Field(min_length=8, max_length=500)
+
+
+class AiCost(BaseModel):
+    provider: str
+    model: str
+    input_tokens: int
+    output_tokens: int
+    cost_usd: float | None = Field(description="None: nieznana cena modelu")
+    cost_pln: float | None
+    free: bool
+
+
+class AiStatus(BaseModel):
+    provider: str
+    model: str
+    month_spent_pln: float
+    budget_pln: float
+    secrets: list[SecretStatus]
+
+
+# -- Clip Radar ------------------------------------------------------------------------------------
+class RadarOptions(BaseModel):
+    count: int = Field(default=5, ge=1, le=20, description="Ile rolek chcesz z tego nagrania")
+    min_s: int = Field(default=20, ge=8, le=170)
+    max_s: int = Field(default=60, ge=10, le=180)
+    autopilot: bool = Field(default=False, description="Sam zrób rolki z najlepszych momentów")
+    deliver: Literal["express", "resolve", "none"] = Field(
+        default="express", description="Co zrobić z gotową rolką w autopilocie"
+    )
+    min_score: int = Field(default=60, ge=0, le=100)
+    graphics: bool = Field(default=True, description="Autopilot dodaje i zatwierdza propozycje grafik")
+    prefer_asr: bool = Field(default=False, description="Transkrypcja Whisperem zamiast napisów YouTube")
+
+
+class RadarCreate(BaseModel):
+    source: ReelSourceIn
+    format_id: str | None = None
+    title: str | None = None
+    options: RadarOptions = RadarOptions()
+
+
+class RadarMoment(BaseModel):
+    id: str
+    start_ms: int
+    end_ms: int
+    score: int
+    ai_score: int | None = None
+    local_score: int = 0
+    title: str
+    hook: str = ""
+    reason: str = ""
+    tags: list[str] = []
+    text: str = ""
+    status: Literal["new", "accepted", "rejected"] = "new"
+    reel_id: str | None = None
+
+
+class RadarOut(BaseModel):
+    id: str
+    title: str
+    status: Literal["scanning", "scanned", "ranking", "done", "failed"]
+    source: dict[str, Any]
+    format_id: str | None
+    client: str
+    options: RadarOptions
+    scan: dict[str, Any]
+    estimate: AiCost | None
+    moments: list[RadarMoment]
+    used_ai: bool
+    error: str | None
+    created_at: str | None
+
+
+class RadarRankIn(BaseModel):
+    confirm_cost: bool = Field(default=False, description="Akceptuję koszt płatnego AI")
+    again: bool = Field(default=False, description="Policz od nowa zamiast brać wynik z cache")

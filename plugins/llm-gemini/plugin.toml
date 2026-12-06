@@ -1,0 +1,17 @@
+[plugin]
+id      = "sf.llm.gemini"
+name    = "AI: Gemini (Google) – darmowy limit dzienny"
+version = "1.0.0"
+sdk     = ">=1.0,<2.0"
+runtime = "python-isolated"
+entry   = "gemini_plugin:GeminiPlugin"
+
+[runtime.python]
+python = "3.12"
+
+[secrets]
+names = ["gemini_api_key"]
+
+[[provides]]
+capability = "llm.structured@1"
+locality   = "cloud"

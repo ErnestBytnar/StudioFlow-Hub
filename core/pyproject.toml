@@ -1,0 +1,51 @@
+[project]
+name = "studioflow-core"
+version = "0.1.0"
+description = "StudioFlow Hub core: orchestration only (jobs, plugins, API). No AI/media logic."
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn>=0.32",
+    "websockets>=13",
+    "pydantic>=2.9",
+    "sqlalchemy>=2.0.36",
+    "alembic>=1.14",
+    "pyyaml>=6.0.2",
+    "keyring>=25",
+]
+
+[dependency-groups]
+# The SDK is a test-only dependency of the core (plugin harness); the core never imports plugins.
+dev = ["pytest>=8.3", "httpx>=0.28", "ruff>=0.8", "pyright>=1.1.390", "studioflow-sdk"]
+
+[tool.uv.sources]
+studioflow-sdk = { path = "../sdk/python", editable = true }
+
+[project.scripts]
+studioflow = "studioflow_core.__main__:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["studioflow_core"]
+
+[tool.hatch.build.targets.wheel.force-include]
+"studioflow_core/db/alembic.ini" = "studioflow_core/db/alembic.ini"
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+extend-exclude = ["*.md", "../spikes"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "S", "BLE", "RUF"]
+ignore = ["S101", "S603", "S607", "RUF001", "RUF002", "RUF003"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.pyright]
+pythonVersion = "3.12"
+typeCheckingMode = "standard"

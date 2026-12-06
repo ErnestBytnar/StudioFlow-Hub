@@ -1,0 +1,15 @@
+[plugin]
+id      = "sf.llm.ollama"
+name    = "AI: lokalny model (Ollama) – darmowe, offline"
+version = "1.0.0"
+sdk     = ">=1.0,<2.0"
+runtime = "python-isolated"
+entry   = "ollama_plugin:OllamaPlugin"
+
+[runtime.python]
+python = "3.12"
+
+[[provides]]
+capability = "llm.structured@1"
+locality   = "local"
+resources  = { exclusive = "gpu", gpu_vram_gb = 7, cpu_fallback = true }

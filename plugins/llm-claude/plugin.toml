@@ -1,0 +1,17 @@
+[plugin]
+id      = "sf.llm.claude"
+name    = "AI: Claude (Anthropic) – płatne, najwyższa jakość"
+version = "1.0.0"
+sdk     = ">=1.0,<2.0"
+runtime = "python-isolated"
+entry   = "claude_plugin:ClaudePlugin"
+
+[runtime.python]
+python = "3.12"
+
+[secrets]
+names = ["anthropic_api_key"]
+
+[[provides]]
+capability = "llm.structured@1"
+locality   = "cloud"

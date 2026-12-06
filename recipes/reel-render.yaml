@@ -1,0 +1,30 @@
+id: reel-render
+title: Render rolki (ekspresowy)
+steps:
+  - id: graphics
+    title: Animacje grafik
+    capability: graphics.render_items@1
+    inputs:
+      items: $params.graphics
+      fps: $params.media.fps
+      out_w: $params.spec.output.width
+      out_h: $params.spec.output.height
+    weight: 2
+  - id: compose
+    title: Składanie rolki (OTIO)
+    capability: reel.compose@1
+    inputs:
+      title: $params.title
+      source_path: $params.source_path
+      media: $params.media
+      in_ms: $params.in_ms
+      out_ms: $params.out_ms
+      spec: $params.spec
+      captions: $params.captions
+      graphics: $steps.graphics.clips
+    weight: 0.3
+  - id: render
+    title: Render MP4
+    capability: reel.render@1
+    inputs: { otio_path: $steps.compose.otio_path, file_name: $params.file_name }
+    weight: 5

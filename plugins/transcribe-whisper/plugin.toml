@@ -1,0 +1,21 @@
+[plugin]
+id      = "sf.transcribe.whisper"
+name    = "Transkrypcja: faster-whisper (lokalnie)"
+version = "1.0.0"
+sdk     = ">=1.0,<2.0"
+runtime = "python-isolated"
+entry   = "whisper_plugin:WhisperPlugin"
+
+[runtime.python]
+python     = "3.12"
+gpu_extras = ["cuda"]
+
+[[provides]]
+capability = "transcribe@1"
+locality   = "local"
+resources  = { gpu_vram_gb = 2.5, cpu_fallback = true, exclusive = "gpu" }
+
+[settings]
+model   = { type = "enum", values = ["large-v3-turbo", "large-v3", "medium", "small", "tiny"], default = "large-v3-turbo", label = "Model" }
+device  = { type = "enum", values = ["auto", "cpu", "cuda"], default = "auto", label = "Urządzenie" }
+threads = { type = "int", default = 8, label = "Wątki CPU" }

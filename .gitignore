@@ -1,0 +1,13 @@
+# Raw Etap 0 results from the target workstation (contain client data)
+StudioFlow_Etap0_*.zip
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+
+# JS build state
+*.tsbuildinfo

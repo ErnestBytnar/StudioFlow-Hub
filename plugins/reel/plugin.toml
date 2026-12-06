@@ -1,0 +1,26 @@
+[plugin]
+id      = "sf.reel"
+name    = "Rolki 9:16: napisy, układ, render"
+version = "1.0.0"
+sdk     = ">=1.0,<2.0"
+runtime = "python-isolated"
+entry   = "reel_plugin:ReelPlugin"
+
+[runtime.python]
+python = "3.12"
+
+[[provides]]
+capability = "captions.layout@1"
+locality   = "local"
+
+[[provides]]
+capability = "reel.compose@1"
+locality   = "local"
+
+[[provides]]
+capability = "reel.render@1"
+locality   = "local"
+
+[[provides]]
+capability = "captions.overlay@1"
+locality   = "local"

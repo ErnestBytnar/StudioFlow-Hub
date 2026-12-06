@@ -1,0 +1,20 @@
+[plugin]
+id      = "sf.ingest.ytdlp"
+name    = "Pobieranie: YouTube (yt-dlp) i pliki lokalne"
+version = "1.0.1"
+sdk     = ">=1.0,<2.0"
+runtime = "python-isolated"
+entry   = "ingest_plugin:IngestPlugin"
+
+[runtime.python]
+python = "3.12"
+
+[[provides]]
+capability = "ingest.source@1"
+locality   = "local"
+resources  = { exclusive = "network" }
+
+[[provides]]
+capability = "ingest.scan@1"
+locality   = "local"
+resources  = { exclusive = "network" }

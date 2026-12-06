@@ -1,0 +1,18 @@
+[project]
+name = "sf-plugin-transcribe-whisper"
+version = "1.0.0"
+requires-python = "==3.12.*"
+dependencies = ["studioflow-sdk", "faster-whisper>=1.1", "nvidia-ml-py>=12"]
+
+[project.optional-dependencies]
+cuda = ["nvidia-cublas-cu12>=12.4", "nvidia-cudnn-cu12>=9,<10"]
+
+[dependency-groups]
+dev = ["pytest>=8.3"]
+
+[tool.uv.sources]
+studioflow-sdk = { path = "../../sdk/python", editable = true }
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]

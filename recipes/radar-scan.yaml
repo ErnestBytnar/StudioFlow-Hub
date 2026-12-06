@@ -1,0 +1,35 @@
+id: radar-scan
+title: Clip Radar – analiza nagrania
+steps:
+  - id: scan
+    title: Pobieranie dźwięku, napisów i czatu
+    capability: ingest.scan@1
+    inputs: { source: $params.source, language: $params.language, prefer_asr: $params.prefer_asr }
+    weight: 3
+  - id: transcribe
+    title: Transkrypcja całego nagrania
+    capability: transcribe@1
+    when: $steps.scan.need_asr
+    inputs:
+      path: $steps.scan.audio_path
+      language: $params.language
+      glossary: $params.glossary
+    settings: $params.asr
+    weight: 8
+  - id: signals
+    title: Sygnały (czat, głos, najczęściej odtwarzane)
+    capability: moments.signals@1
+    inputs:
+      transcript_path: $steps.transcribe.transcript_path|$steps.scan.transcript_path
+      audio_path: $steps.scan.audio_path
+      chat_path: $steps.scan.chat_path
+      heatmap: $steps.scan.heatmap
+      duration_ms: $steps.scan.duration_ms
+      prompt_template: $params.prompt_template
+      min_s: $params.min_s
+      max_s: $params.max_s
+      count: $params.count
+      mode: $params.mode
+      client: $params.client
+      language: $params.language
+    weight: 1

@@ -1,0 +1,18 @@
+[plugin]
+id      = "sf.media"
+name    = "Media: analiza i klatki podglądu"
+version = "1.0.0"
+sdk     = ">=1.0,<2.0"
+runtime = "python-isolated"
+entry   = "media_plugin:MediaPlugin"
+
+[runtime.python]
+python = "3.12"
+
+[[provides]]
+capability = "media.probe@1"
+locality   = "local"
+
+[[provides]]
+capability = "media.frame@1"
+locality   = "local"

@@ -1,0 +1,34 @@
+id: reel-prepare
+title: Przygotowanie rolki
+steps:
+  - id: ingest
+    title: Pobieranie materiału
+    capability: ingest.source@1
+    inputs: { source: $params.source }
+    weight: 3
+  - id: probe
+    title: Analiza pliku
+    capability: media.probe@1
+    inputs: { path: $steps.ingest.path }
+    weight: 0.2
+  - id: frame
+    title: Klatka podglądu
+    capability: media.frame@1
+    inputs: { path: $steps.ingest.path, at_ms: $params.frame_ms }
+    weight: 0.2
+  - id: transcribe
+    title: Transkrypcja
+    capability: transcribe@1
+    inputs:
+      path: $steps.ingest.path
+      in_ms: $steps.ingest.in_ms
+      out_ms: $steps.ingest.out_ms
+      language: $params.language
+      glossary: $params.glossary
+    settings: $params.asr
+    weight: 5
+  - id: captions
+    title: Układ napisów
+    capability: captions.layout@1
+    inputs: { transcript_path: $steps.transcribe.transcript_path, style: $params.style }
+    weight: 0.2

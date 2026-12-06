@@ -1,0 +1,7 @@
+id: reel-relayout
+title: Przeliczenie układu napisów
+steps:
+  - id: captions
+    title: Układ napisów
+    capability: captions.layout@1
+    inputs: { transcript_path: $params.transcript_path, style: $params.style }

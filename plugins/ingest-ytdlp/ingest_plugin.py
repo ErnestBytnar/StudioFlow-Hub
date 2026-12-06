@@ -1,0 +1,258 @@
+"""Bring a source into the hub: a YouTube (VOD) link section or a local file.
+
+Local originals are never modified or copied (read-only); only their path is returned.
+YouTube audio is always AAC: Resolve 21 cannot read Opus (Etap 0 finding).
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from fractions import Fraction
+from pathlib import Path
+from typing import Any
+
+import scan
+from studioflow_sdk import Context, Plugin, PluginError, capability
+from studioflow_sdk.procs import run_tool
+from studioflow_sdk.timecode import format_clock, parse_clock
+
+# Best video up to 4K, AAC audio; fall back to anything (audio fixed afterwards).
+FORMAT = "bv*[height<=2160][vcodec!*=vp9]+ba[acodec^=mp4a]/bv*[height<=2160]+ba[acodec^=mp4a]/bv*[height<=2160]+ba/b"
+_PROGRESS = re.compile(r"\[download\]\s+(\d+(?:\.\d+)?)%")
+
+
+def parse_range(start: str | None, end: str | None) -> tuple[Fraction | None, Fraction | None]:
+    s = parse_clock(start) if start else None
+    e = parse_clock(end) if end else None
+    if s is not None and e is not None and e <= s:
+        raise PluginError("Koniec fragmentu musi być po początku", code="bad_range")
+    return s, e
+
+
+def safe_name(text: str, limit: int = 60) -> str:
+    cleaned = re.sub(r'[<>:"/\\|?*\x00-\x1f]+', " ", text).strip().rstrip(".")
+    return re.sub(r"\s+", " ", cleaned)[:limit] or "film"
+
+
+class IngestPlugin(Plugin):
+    @capability("ingest.source@1")
+    def ingest(self, ctx: Context, source: dict[str, Any]) -> dict[str, Any]:
+        kind = source.get("kind")
+        start, end = parse_range(source.get("start"), source.get("end"))
+        if kind == "file":
+            path = Path(str(source.get("path", "")))
+            if not path.is_file():
+                raise PluginError(f"Nie znaleziono pliku: {path}", code="not_found")
+            return {
+                "path": str(path),
+                "title": path.stem,
+                "original": True,
+                "in_ms": round(start * 1000) if start is not None else 0,
+                "out_ms": round(end * 1000) if end is not None else None,
+            }
+        if kind == "url":
+            return self._youtube(ctx, str(source.get("url", "")).strip(), start, end)
+        raise PluginError("Nieznany rodzaj źródła", code="bad_source")
+
+    @capability("ingest.scan@1")
+    def scan(
+        self, ctx: Context, source: dict[str, Any], language: str = "pl", prefer_asr: bool = False
+    ) -> dict[str, Any]:
+        """Whole VOD for the Clip Radar: audio only, captions, live chat, most-replayed, chapters."""
+        kind = source.get("kind")
+        if kind == "file":
+            path = Path(str(source.get("path", "")))
+            if not path.is_file():
+                raise PluginError(f"Nie znaleziono pliku: {path}", code="not_found")
+            return {"audio_path": str(path), "title": path.stem, "url": None, "duration_ms": None, "was_live": False,
+                    "transcript_path": None, "transcript_source": None, "need_asr": True, "chat_path": None,
+                    "chat_messages": 0, "heatmap": [], "chapters": []}  # fmt: skip
+        if kind != "url":
+            raise PluginError("Nieznany rodzaj źródła", code="bad_source")
+        url = str(source.get("url", "")).strip()
+        if not re.match(r"^https?://", url):
+            raise PluginError("To nie wygląda na link (http/https)", code="bad_url")
+        ytdlp = ctx.tool("yt-dlp")
+        ctx.progress(0.01, "Pobieranie informacji o filmie")
+        info = json.loads(
+            run_tool(ctx, [ytdlp, "-J", "--no-playlist", "--no-warnings", url],
+                     error_message="yt-dlp nie odczytał filmu (prywatny? zły link?)")
+        )  # fmt: skip
+        duration = info.get("duration")
+        duration_ms = round(float(duration) * 1000) if duration else None
+        ctx.work_dir.mkdir(parents=True, exist_ok=True)
+
+        # 1) captions + chat replay: fast, and optional (a failure here never stops the scan)
+        ctx.progress(0.03, "Napisy i czat z YouTube")
+        langs = f"{language}-orig,{language}" + (",live_chat" if info.get("was_live") else "")
+        try:
+            run_tool(
+                ctx,
+                [ytdlp, "--no-playlist", "--no-warnings", "--skip-download", "--write-subs", "--write-auto-subs",
+                 "--sub-langs", langs, "--sub-format", "json3/best", "-o", str(ctx.work_dir / "subs.%(ext)s"), url],
+                error_message="Napisy/czat niedostępne",
+            )  # fmt: skip
+        except PluginError as exc:
+            ctx.log(f"{exc} – radar użyje samej transkrypcji", level="warning")
+        transcript_path = None
+        subs = scan.pick_subtitles(sorted(ctx.work_dir.glob("subs.*.json3")), language)
+        if subs is not None:
+            tr = scan.json3_to_transcript(subs, language, duration_ms)
+            if tr["words"]:
+                transcript_path = ctx.output_path("transcript.json")
+                transcript_path.write_text(json.dumps(tr, ensure_ascii=False), encoding="utf-8")
+        for f in ctx.work_dir.glob("subs.*.json3"):
+            f.unlink()
+        chat_path, chat_n = None, 0
+        raw_chat = ctx.work_dir / "subs.live_chat.json"
+        if raw_chat.is_file():
+            chat = scan.parse_live_chat(raw_chat)
+            raw_chat.unlink()  # contains author names and channel ids: never kept
+            if chat:
+                chat_path = ctx.output_path("chat.json")
+                chat_path.write_text(json.dumps(chat, ensure_ascii=False), encoding="utf-8")
+                chat_n = len(chat)
+
+        # 2) audio of the whole VOD (energy signal; Whisper input when there are no captions)
+        def on_line(line: str) -> None:
+            m = _PROGRESS.search(line)
+            if m:
+                ctx.progress(0.1 + 0.88 * float(m.group(1)) / 100, "Pobieranie dźwięku całego filmu")
+
+        run_tool(
+            ctx,
+            [ytdlp, "--no-playlist", "--newline", "--no-part", "-f", "ba[acodec^=mp4a]/ba", "-o",
+             str(ctx.work_dir / "audio.%(ext)s"), url],
+            on_line=on_line, error_message="Pobieranie dźwięku z YouTube nie powiodło się",
+        )  # fmt: skip
+        audio = sorted(ctx.work_dir.glob("audio.*"))
+        if not audio:
+            raise PluginError("yt-dlp nie zapisał dźwięku", code="no_output")
+        ctx.progress(1.0, "Gotowe")
+        return {
+            "audio_path": str(audio[0]),
+            "title": str(info.get("title") or "film"),
+            "url": url,
+            "channel": info.get("channel"),
+            "duration_ms": duration_ms,
+            "was_live": bool(info.get("was_live")),
+            "transcript_path": str(transcript_path) if transcript_path else None,
+            "transcript_source": "youtube" if transcript_path else None,
+            "need_asr": prefer_asr or transcript_path is None,
+            "chat_path": str(chat_path) if chat_path else None,
+            "chat_messages": chat_n,
+            "heatmap": scan.heatmap(info),
+            "chapters": scan.chapters(info),
+        }
+
+    def _youtube(self, ctx: Context, url: str, start: Fraction | None, end: Fraction | None) -> dict[str, Any]:
+        if not re.match(r"^https?://", url):
+            raise PluginError("To nie wygląda na link (http/https)", code="bad_url")
+        ytdlp = ctx.tool("yt-dlp")
+        ctx.progress(0.02, "Pobieranie informacji o filmie")
+        info = json.loads(
+            run_tool(
+                ctx,
+                [ytdlp, "-J", "--no-playlist", "--no-warnings", url],
+                error_message="yt-dlp nie odczytał filmu (prywatny? zły link?)",
+            )
+        )
+        title = str(info.get("title") or "film")
+        duration = info.get("duration")
+        if start is None and end is None and duration and duration > 20 * 60:
+            raise PluginError("Film ma ponad 20 minut. Podaj początek i koniec fragmentu.", code="range_required")
+        out_tmpl = str(ctx.work_dir / "source.%(ext)s")
+        args = [
+            ytdlp,
+            "--no-playlist",
+            "--newline",
+            "--no-part",
+            "-f",
+            FORMAT,
+            "--merge-output-format",
+            "mp4",
+            "--ffmpeg-location",
+            str(Path(ctx.tool("ffmpeg")).parent),
+            "-o",
+            out_tmpl,
+        ]
+        if start is not None or end is not None:
+            s = format_clock(start or Fraction(0))
+            e = format_clock(end) if end is not None else "inf"
+            args += ["--download-sections", f"*{s}-{e}", "--force-keyframes-at-cuts"]
+        args.append(url)
+
+        def on_line(line: str) -> None:
+            m = _PROGRESS.search(line)
+            if m:
+                ctx.progress(0.05 + 0.8 * float(m.group(1)) / 100, "Pobieranie z YouTube")
+
+        ctx.work_dir.mkdir(parents=True, exist_ok=True)
+        run_tool(ctx, args, on_line=on_line, error_message="Pobieranie z YouTube nie powiodło się")
+        files = sorted(p for p in ctx.work_dir.glob("source.*") if p.suffix.lower() in (".mp4", ".mkv", ".webm"))
+        if not files:
+            raise PluginError("yt-dlp nie zapisał pliku", code="no_output")
+        path = self._ensure_aac(ctx, files[0])
+        final = path.with_name(f"{safe_name(title)}{path.suffix}")
+        path.replace(final)
+        ctx.progress(1.0, "Pobrano")
+        return {
+            "path": str(final),
+            "title": title,
+            "original": False,
+            "in_ms": 0,
+            "out_ms": None,
+            "url": url,
+            "channel": info.get("channel"),
+            "was_live": bool(info.get("was_live")),
+        }
+
+    def _ensure_aac(self, ctx: Context, path: Path) -> Path:
+        out = run_tool(
+            ctx,
+            [
+                ctx.tool("ffprobe"),
+                "-v",
+                "error",
+                "-select_streams",
+                "a:0",
+                "-show_entries",
+                "stream=codec_name",
+                "-of",
+                "default=nw=1:nk=1",
+                str(path),
+            ],
+        )
+        codec = out.strip()
+        if codec in ("aac", "") and path.suffix.lower() == ".mp4":
+            return path
+        ctx.progress(0.9, "Konwersja dźwięku do AAC (Resolve nie czyta Opus)")
+        fixed = path.with_name("source_aac.mp4")
+        run_tool(
+            ctx,
+            [
+                ctx.tool("ffmpeg"),
+                "-hide_banner",
+                "-nostdin",
+                "-y",
+                "-i",
+                str(path),
+                "-map",
+                "0:v:0",
+                "-map",
+                "0:a:0?",
+                "-c:v",
+                "copy",
+                "-c:a",
+                "aac",
+                "-b:a",
+                "192k",
+                "-movflags",
+                "+faststart",
+                str(fixed),
+            ],
+            error_message="Konwersja dźwięku nie powiodła się",
+        )
+        path.unlink()
+        return fixed

@@ -1,0 +1,555 @@
+"""Reel lifecycle: create -> prepare job -> edit -> render (express MP4 or Resolve timeline)."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import logging
+import re
+import shutil
+import uuid
+from datetime import date, datetime
+from fractions import Fraction
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
+
+from sqlalchemy import select
+
+from studioflow_core.db.models import Format, Job, Reel
+from studioflow_core.db.session import Database
+from studioflow_core.events import EventBus
+from studioflow_core.jobs.engine import JobEngine
+from studioflow_core.schemas import ReelCreate, ReelOut, ReelPatch, ReelSpec
+from studioflow_core.services.settings import SettingsService
+from studioflow_core.services.system import ensure_space
+
+if TYPE_CHECKING:
+    from studioflow_core.services.assets import AssetService
+
+log = logging.getLogger(__name__)
+
+
+class NotFoundError(LookupError):
+    pass
+
+
+class ConflictError(Exception):
+    pass
+
+
+def reel_to_out(r: Reel) -> ReelOut:
+    return ReelOut(
+        id=r.id,
+        title=r.title,
+        format_id=r.format_id,
+        status=r.status,
+        source=r.source,
+        spec=ReelSpec.model_validate(r.spec or {}),
+        media=r.media,
+        captions=r.captions,
+        graphics=r.graphics or [],
+        outputs=r.outputs or {},
+        created_at=r.created_at.isoformat() if r.created_at else None,
+        updated_at=r.updated_at.isoformat() if r.updated_at else None,
+    )
+
+
+def _safe(text: str, limit: int = 60) -> str:
+    cleaned = re.sub(r'[<>:"/\\|?*\x00-\x1f]+', " ", text).strip().rstrip(".")
+    return re.sub(r"\s+", " ", cleaned)[:limit] or "rolka"
+
+
+def _clock_ms(text: str | None) -> int | None:
+    """User time ``h:mm:ss(.fff)`` -> integer milliseconds (exact, no floats)."""
+    if not text:
+        return None
+    parts = text.strip().replace(",", ".").split(":")
+    if len(parts) > 3 or any(not p or p.startswith("-") for p in parts):
+        raise ValueError(text)
+    total = Fraction(0)
+    for p in parts:
+        total = total * 60 + Fraction(p)
+    return round(total * 1000)
+
+
+def shift_captions(captions: list[dict[str, Any]], delta_ms: int, length_ms: int | None) -> list[dict[str, Any]]:
+    """Move captions after a change of the reel's in-point; drop what falls outside."""
+    out = []
+    for c in captions:
+        words = [{**w, "start_ms": w["start_ms"] - delta_ms, "end_ms": w["end_ms"] - delta_ms} for w in c["words"]]
+        words = [w for w in words if w["end_ms"] > 0 and (length_ms is None or w["start_ms"] < length_ms)]
+        if not words:
+            continue
+        start = max(0, c["start_ms"] - delta_ms)
+        end = c["end_ms"] - delta_ms if length_ms is None else min(length_ms, c["end_ms"] - delta_ms)
+        out.append({**c, "words": words, "start_ms": start, "end_ms": max(end, start + 1)})
+    return out
+
+
+def shift_graphics(items: list[dict[str, Any]], delta_ms: int, length_ms: int | None) -> list[dict[str, Any]]:
+    out = []
+    for g in items:
+        start, end = g["start_ms"] - delta_ms, g["end_ms"] - delta_ms
+        if end <= 0 or (length_ms is not None and start >= length_ms):
+            continue
+        start = max(0, start)
+        end = end if length_ms is None else min(end, length_ms)
+        out.append({**g, "start_ms": start, "end_ms": max(end, start + 1)})
+    return out
+
+
+class ReelService:
+    def __init__(
+        self, db: Database, engine: JobEngine, bus: EventBus, settings: SettingsService, data_dir: Path
+    ) -> None:
+        self.db, self.engine, self.bus, self.settings, self.data_dir = db, engine, bus, settings, data_dir
+        self.assets: AssetService | None = None  # set by the Hub (avoids an import cycle)
+        engine.when_done("reel-suggest", self._suggested)
+        engine.when_done("reel-prepare", self._prepared)
+        engine.when_done("reel-render", self._rendered)
+        engine.when_done("reel-resolve", self._sent_to_resolve)
+        engine.when_done("reel-relayout", self._relayouted)
+
+    # -- queries ---------------------------------------------------------------------
+    def list(self) -> list[ReelOut]:
+        with self.db.session() as s:
+            return [reel_to_out(r) for r in s.scalars(select(Reel).order_by(Reel.created_at.desc()).limit(200))]
+
+    def get(self, reel_id: str) -> ReelOut:
+        with self.db.session() as s:
+            r = s.get(Reel, reel_id)
+            if r is None:
+                raise NotFoundError(reel_id)
+            return reel_to_out(r)
+
+    def _publish(self, r: Reel) -> ReelOut:
+        out = reel_to_out(r)
+        self.bus.publish("reel.updated", out.model_dump(mode="json"))
+        return out
+
+    # -- commands --------------------------------------------------------------------
+    def create(self, req: ReelCreate, autopilot: dict[str, Any] | None = None) -> ReelOut:
+        """``autopilot``: graphics proposals are approved and the reel is delivered without clicks."""
+        src = req.source
+        if src.kind == "url" and not (src.url or "").strip():
+            raise ValueError("Podaj link do filmu")
+        if src.kind == "file" and not (src.path or "").strip():
+            raise ValueError("Podaj ścieżkę do pliku")
+        for t in (src.start, src.end):
+            if t:
+                try:
+                    _clock_ms(t)
+                except ValueError as exc:
+                    raise ValueError(f"Nieprawidłowy czas: {t}") from exc
+        ensure_space(self.data_dir, Path(self.settings.get().workspace))
+        spec = req.spec
+        client = ""
+        if req.format_id:
+            with self.db.session() as s:
+                fmt = s.get(Format, req.format_id)
+                if fmt is None:
+                    raise NotFoundError(req.format_id)
+                client = fmt.client
+                if spec is None:
+                    spec = ReelSpec.model_validate(fmt.spec)
+        spec = spec or ReelSpec()
+        title = (req.title or "").strip() or (Path(src.path).stem if src.kind == "file" and src.path else "Nowa rolka")
+        reel_id = str(uuid.uuid4())
+        with self.db.session() as s:
+            r = Reel(
+                id=reel_id,
+                title=title,
+                format_id=req.format_id,
+                status="preparing",
+                source={**src.model_dump(), "client": client, **({"autopilot": autopilot} if autopilot else {})},
+                spec=spec.model_dump(mode="json"),
+                outputs={"autopilot": {"stage": "preparing"}} if autopilot else {},
+            )
+            s.add(r)
+            s.flush()
+            out = self._publish(r)
+        self._submit_prepare(out)
+        return self.get(reel_id)
+
+    def _submit_prepare(self, reel: ReelOut) -> None:
+        src = reel.source
+        start_ms = _clock_ms(src.get("start")) or 0
+        frame_ms = (start_ms if src.get("kind") == "file" else 0) + 1000
+        job = self.engine.submit(
+            "reel-prepare",
+            title=f"Przygotowanie: {reel.title}",
+            owner=f"reel:{reel.id}",
+            params={
+                "reel_id": reel.id,
+                "source": {k: src.get(k) for k in ("kind", "url", "path", "start", "end")},
+                "frame_ms": frame_ms,
+                "language": reel.spec.language,
+                "glossary": reel.spec.glossary,
+                "style": reel.spec.style.model_dump(),
+                "asr": self.settings.asr(),
+            },
+        )
+        with self.db.session() as s:
+            r = s.get(Reel, reel.id)
+            assert r is not None
+            r.status = "preparing"
+            r.outputs = {**(r.outputs or {}), "prepare_job": job["id"]}
+            self._publish(r)
+
+    def retry_prepare(self, reel_id: str) -> ReelOut:
+        reel = self.get(reel_id)
+        if reel.status == "preparing" and self._active_job(reel_id):
+            raise ConflictError("Rolka jest właśnie przygotowywana")
+        self._submit_prepare(reel)
+        return self.get(reel_id)
+
+    def patch(self, reel_id: str, patch: ReelPatch) -> ReelOut:
+        with self.db.session() as s:
+            r = s.get(Reel, reel_id)
+            if r is None:
+                raise NotFoundError(reel_id)
+            if patch.title is not None:
+                r.title = patch.title.strip() or r.title
+            if patch.spec is not None:
+                r.spec = patch.spec.model_dump(mode="json")
+            if patch.captions is not None:
+                r.captions = [c.model_dump() for c in patch.captions]
+            if patch.graphics is not None:
+                bad = [g.id for g in patch.graphics if g.end_ms <= g.start_ms]
+                if bad:
+                    raise ValueError("Grafika musi kończyć się po początku")
+                r.graphics = [g.model_dump() for g in patch.graphics]
+            media = dict(r.media or {})
+            if patch.in_ms is not None or patch.out_ms is not None:
+                in_ms = patch.in_ms if patch.in_ms is not None else media.get("in_ms", 0)
+                out_ms = patch.out_ms if patch.out_ms is not None else media.get("out_ms")
+                if out_ms is not None and out_ms <= in_ms:
+                    raise ValueError("Koniec musi być po początku")
+                delta = in_ms - media.get("in_ms", 0)
+                length = out_ms - in_ms if out_ms is not None else None
+                if r.captions and patch.captions is None:
+                    r.captions = shift_captions(list(r.captions), delta, length)
+                if r.graphics and patch.graphics is None:
+                    r.graphics = shift_graphics(list(r.graphics), delta, length)
+                media["in_ms"], media["out_ms"] = in_ms, out_ms
+                r.media = media
+            s.flush()
+            return self._publish(r)
+
+    def delete(self, reel_id: str) -> None:
+        with self.db.session() as s:
+            r = s.get(Reel, reel_id)
+            if r is None:
+                raise NotFoundError(reel_id)
+            s.delete(r)
+        self.bus.publish("reel.deleted", {"id": reel_id})
+
+    def render(self, reel_id: str, target: str) -> dict[str, Any]:
+        reel = self.get(reel_id)
+        if reel.status != "ready" or not reel.media or reel.captions is None:
+            raise ConflictError("Rolka nie jest jeszcze gotowa")
+        ensure_space(self.data_dir, Path(self.settings.get().workspace))
+        m = reel.media
+        captions = [c.model_dump() for c in reel.captions]
+        params = {
+            "reel_id": reel.id,
+            "title": reel.title,
+            "source_path": m["source_path"],
+            "media": m["probe"],
+            "in_ms": m["in_ms"],
+            "out_ms": m["out_ms"],
+            "spec": reel.spec.model_dump(mode="json"),
+            "captions": captions,
+            "graphics": self._render_graphics(reel),
+        }
+        version = hashlib.sha256(
+            json.dumps([params["spec"], captions, params["graphics"], m["in_ms"], m["out_ms"]], sort_keys=True).encode()
+        ).hexdigest()[:6]
+        if target == "express":
+            params["file_name"] = f"{_safe(reel.title)}.mp4"
+            return self.engine.submit(
+                "reel-render", title=f"Render: {reel.title}", params=params, owner=f"reel:{reel.id}"
+            )
+        params["timeline_name"] = f"{_safe(reel.title, 50)} · SF {version}"
+        # Media for Resolve live next to the client's reels, not in the cache (which gets cleaned):
+        # a timeline must never lose its clips.
+        client = _safe((reel.source or {}).get("client") or "Bez klienta")
+        params["media_dir"] = str(
+            Path(self.settings.get().workspace) / client / "Resolve" / _safe(params["timeline_name"], 80)
+        )
+        params["copy_source"] = not m.get("original", False)
+        return self.engine.submit(
+            "reel-resolve", title=f"Do Resolve: {reel.title}", params=params, owner=f"reel:{reel.id}"
+        )
+
+    def _render_graphics(self, reel: ReelOut) -> list[dict[str, Any]]:
+        """Approved graphics with their library files (proposals not yet approved are left out)."""
+        length = (reel.media or {}).get("out_ms", 0) - (reel.media or {}).get("in_ms", 0)
+        out = []
+        for g in reel.graphics:
+            if not g.approved or self.assets is None:
+                continue
+            try:
+                files = self.assets.files(g.asset_id)
+            except NotFoundError:
+                log.warning("graphic %s: asset %s is gone", g.id, g.asset_id)
+                continue
+            end = min(g.end_ms, length) if length > 0 else g.end_ms
+            if end <= g.start_ms:
+                continue
+            item = g.model_dump(mode="json")
+            item.update(end_ms=end, files={k: v for k, v in files.items() if k in ("main", "base", "reveal")})
+            out.append(item)
+        return sorted(out, key=lambda i: (i["start_ms"], i["id"]))
+
+    def suggest_graphics(self, reel_id: str) -> dict[str, Any]:
+        """Propose coin logos / topic icons at the moments they are mentioned (free, no LLM)."""
+        reel = self.get(reel_id)
+        if reel.status != "ready" or not reel.media:
+            raise ConflictError("Rolka nie jest jeszcze gotowa")
+        m = reel.media
+        return self.engine.submit(
+            "reel-suggest",
+            title=f"Propozycje grafik: {reel.title}",
+            owner=f"reel:{reel.id}",
+            params={
+                "reel_id": reel.id,
+                "transcript_path": m["transcript_path"],
+                "shift_ms": m["in_ms"] - m.get("transcribed_in_ms", m["in_ms"]),
+                "length_ms": (m["out_ms"] - m["in_ms"]) if m.get("out_ms") is not None else None,
+                "topics": reel.spec.graphics.topics,
+                "as_of": date.today().isoformat(),
+            },
+        )
+
+    def _suggested(self, job: Job) -> None:
+        if job.status != "done" or not job.result or self.assets is None:
+            reel_id = job.params.get("reel_id")
+            if reel_id and self._autopilot_of(reel_id):
+                self._deliver(reel_id)  # graphics are a bonus: a failed proposal never blocks the reel
+            return
+        proposals = job.result["steps"]["suggest"]["proposals"]
+        reel = self.get(job.params["reel_id"])
+        autopilot = bool((reel.source or {}).get("autopilot"))
+        d = reel.spec.graphics
+        length = job.params.get("length_ms")
+        keep = [g.model_dump() for g in reel.graphics if g.approved]  # new proposals replace old ones
+        for p in proposals:
+            asset = self.assets.find_by_key(p["key"])
+            if asset is None:
+                asset = self.assets.create_from_files(
+                    files=p["files"],
+                    name=p["label"] if p["kind"] == "icon" else f"{p['label']} ({p.get('symbol', '').upper()})",
+                    kind="logo" if p["kind"] == "coin" else "icon",
+                    width=p["width"],
+                    height=p["height"],
+                    tags=" ".join(filter(None, [p.get("symbol"), p.get("coin_id"), p["kind"]])),
+                    source={
+                        "provider": "coingecko" if p["kind"] == "coin" else "iconify",
+                        "key": p["key"],
+                        "url": p["url"],
+                        "license": p.get("license", ""),
+                    },
+                )
+            start = max(0, int(p["at_ms"]) - 150)
+            if any(g["asset_id"] == asset.id and abs(g["start_ms"] - start) < 1500 for g in keep):
+                continue
+            end = start + d.duration_ms if length is None else min(start + d.duration_ms, int(length))
+            if end - start < 300:
+                continue
+            keep.append(
+                {
+                    "id": str(uuid.uuid4()),
+                    "asset_id": asset.id,
+                    "start_ms": start,
+                    "end_ms": end,
+                    "x": d.x,
+                    "y": d.y,
+                    "w": d.w,
+                    "anim_in": d.anim_in,
+                    "anim_out": d.anim_out,
+                    "approved": autopilot,
+                    "note": f"„{p['word']}” – {p['label']}",
+                }
+            )
+        with self.db.session() as s:
+            r = s.get(Reel, reel.id)
+            if r is None:
+                return
+            r.graphics = sorted(keep, key=lambda g: g["start_ms"])
+            self._publish(r)
+        if autopilot:
+            self._deliver(reel.id)
+
+    def relayout(self, reel_id: str) -> dict[str, Any]:
+        """Re-chunk captions from the transcript with the current style (discards manual edits)."""
+        reel = self.get(reel_id)
+        if reel.status != "ready" or not reel.media:
+            raise ConflictError("Rolka nie jest jeszcze gotowa")
+        return self.engine.submit(
+            "reel-relayout",
+            title=f"Napisy: {reel.title}",
+            owner=f"reel:{reel.id}",
+            params={
+                "reel_id": reel.id,
+                "transcript_path": reel.media["transcript_path"],
+                "style": reel.spec.style.model_dump(),
+                "shift_ms": reel.media["in_ms"] - reel.media.get("transcribed_in_ms", reel.media["in_ms"]),
+                "length_ms": (reel.media["out_ms"] - reel.media["in_ms"])
+                if reel.media.get("out_ms") is not None
+                else None,
+            },
+        )
+
+    def _relayouted(self, job: Job) -> None:
+        if job.status != "done" or not job.result:
+            return
+        with self.db.session() as s:
+            r = s.get(Reel, job.params["reel_id"])
+            if r is None:
+                return
+            caps = job.result["steps"]["captions"]["captions"]
+            if job.params.get("shift_ms"):
+                caps = shift_captions(caps, int(job.params["shift_ms"]), job.params.get("length_ms"))
+            r.captions = caps
+            self._publish(r)
+
+    def _active_job(self, reel_id: str) -> bool:
+        with self.db.session() as s:
+            return (
+                s.scalar(select(Job.id).where(Job.owner == f"reel:{reel_id}", Job.status.in_(("queued", "running"))))
+                is not None
+            )
+
+    # -- completion hooks (run on job worker threads) ------------------------------------
+    def _prepared(self, job: Job) -> None:
+        reel_id = job.params.get("reel_id")
+        with self.db.session() as s:
+            r = s.get(Reel, reel_id)
+            if r is None:
+                return
+            if job.status != "done" or not job.result:
+                r.status = "failed"
+                r.outputs = {**(r.outputs or {}), "error": (job.error or {}).get("message", "Błąd")}
+                self._publish(r)
+                return
+            st = job.result["steps"]
+            ingest, probe = st["ingest"], st["probe"]
+            out_ms = ingest.get("out_ms") if ingest.get("out_ms") is not None else probe["duration_ms"]
+            r.media = {
+                "source_path": ingest["path"],
+                "original": ingest.get("original", False),
+                "source_title": ingest.get("title"),
+                "in_ms": ingest.get("in_ms", 0),
+                "out_ms": out_ms,
+                "transcribed_in_ms": ingest.get("in_ms", 0),
+                "probe": probe,
+                "frame_path": st["frame"]["path"],
+                "transcript_path": st["transcribe"]["transcript_path"],
+                "asr": {k: st["transcribe"].get(k) for k in ("device", "model", "language")},
+            }
+            if r.title == "Nowa rolka" and ingest.get("title"):
+                r.title = str(ingest["title"])[:300]
+            r.captions = st["captions"]["captions"]
+            r.status = "ready"
+            outputs = dict(r.outputs or {})
+            outputs.pop("error", None)
+            r.outputs = outputs
+            self._publish(r)
+        if reel_id:
+            self._autopilot_continue(str(reel_id))
+
+    # -- autopilot -------------------------------------------------------------------------
+    def _autopilot_of(self, reel_id: str) -> dict[str, Any] | None:
+        with self.db.session() as s:
+            r = s.get(Reel, reel_id)
+            return ((r.source or {}).get("autopilot") or None) if r else None
+
+    def _autopilot_stage(self, reel_id: str, stage: str, error: str | None = None) -> None:
+        with self.db.session() as s:
+            r = s.get(Reel, reel_id)
+            if r is None:
+                return
+            state = {"stage": stage, **({"error": error} if error else {})}
+            r.outputs = {**(r.outputs or {}), "autopilot": state}
+            self._publish(r)
+
+    def _autopilot_continue(self, reel_id: str) -> None:
+        ap = self._autopilot_of(reel_id)
+        if not ap or self.get(reel_id).status != "ready":
+            return
+        if ap.get("graphics", True) and self.assets is not None:
+            try:
+                self.suggest_graphics(reel_id)
+                self._autopilot_stage(reel_id, "graphics")
+                return
+            except Exception as exc:  # noqa: BLE001 - continue without graphics
+                log.warning("autopilot graphics skipped: %s", exc)
+        self._deliver(reel_id)
+
+    def _deliver(self, reel_id: str) -> None:
+        ap = self._autopilot_of(reel_id)
+        if not ap:
+            return
+        target = ap.get("deliver", "express")
+        if target == "none":
+            self._autopilot_stage(reel_id, "done")
+            return
+        try:
+            self.render(reel_id, target)
+            self._autopilot_stage(reel_id, "rendering")
+        except Exception as exc:  # noqa: BLE001 - e.g. Resolve closed: the reel stays ready for a manual send
+            self._autopilot_stage(reel_id, "error", str(exc))
+
+    def _rendered(self, job: Job) -> None:
+        if job.status != "done" or not job.result:
+            reel_id = job.params.get("reel_id")
+            if job.status == "failed" and reel_id and self._autopilot_of(reel_id):
+                self._autopilot_stage(reel_id, "error", (job.error or {}).get("message", "Błąd"))
+            return
+        reel_id = job.params["reel_id"]
+        produced = Path(job.result["steps"]["render"]["path"])
+        with self.db.session() as s:
+            r = s.get(Reel, reel_id)
+            if r is None:
+                return
+            client = _safe((r.source or {}).get("client") or "Bez klienta")
+            folder = Path(self.settings.get().workspace) / client
+            folder.mkdir(parents=True, exist_ok=True)
+            dest = folder / f"{datetime.now():%Y-%m-%d} {produced.name}"
+            n = 2
+            while dest.exists():
+                dest = folder / f"{datetime.now():%Y-%m-%d} {produced.stem} ({n}){produced.suffix}"
+                n += 1
+            shutil.copy2(produced, dest)
+            r.outputs = {
+                **(r.outputs or {}),
+                "express": {
+                    "path": str(dest),
+                    "job": job.id,
+                    "encoder": job.result["steps"]["render"].get("encoder"),
+                    "at": datetime.now().isoformat(timespec="seconds"),
+                },
+            }
+            if (r.source or {}).get("autopilot"):
+                r.outputs = {**r.outputs, "autopilot": {"stage": "done"}}
+            self._publish(r)
+
+    def _sent_to_resolve(self, job: Job) -> None:
+        if job.status != "done" or not job.result:
+            reel_id = job.params.get("reel_id")
+            if job.status == "failed" and reel_id and self._autopilot_of(reel_id):
+                self._autopilot_stage(reel_id, "error", (job.error or {}).get("message", "Błąd"))
+            return
+        with self.db.session() as s:
+            r = s.get(Reel, job.params["reel_id"])
+            if r is None:
+                return
+            res = job.result["steps"]["resolve"]
+            r.outputs = {
+                **(r.outputs or {}),
+                "resolve": {**res, "job": job.id, "at": datetime.now().isoformat(timespec="seconds")},
+            }
+            if (r.source or {}).get("autopilot"):
+                r.outputs = {**r.outputs, "autopilot": {"stage": "done"}}
+            self._publish(r)

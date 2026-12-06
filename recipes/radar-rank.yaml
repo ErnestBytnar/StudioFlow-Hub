@@ -1,0 +1,22 @@
+id: radar-rank
+title: Clip Radar – wybór najlepszych momentów
+steps:
+  - id: llm
+    title: Ocena momentów przez AI
+    capability: llm.structured@1
+    when: $params.use_ai
+    inputs:
+      prompt_path: $params.prompt_path
+      schema: $params.schema
+      task: radar
+      nonce: $params.nonce
+    settings: $params.llm_settings
+    weight: 5
+  - id: finalize
+    title: Ranking i dopasowanie do zdań
+    capability: moments.finalize@1
+    inputs:
+      signals_path: $params.signals_path
+      count: $params.count
+      result_path: $steps.llm.result_path
+    weight: 0.3

@@ -1,0 +1,9 @@
+id: ai-test
+title: Test połączenia AI
+steps:
+  - id: llm
+    title: Zapytanie testowe
+    capability: llm.structured@1
+    inputs: { prompt_path: $params.prompt_path, schema: $params.schema, task: test, nonce: $params.nonce }
+    settings: $params.llm_settings
+    weight: 1

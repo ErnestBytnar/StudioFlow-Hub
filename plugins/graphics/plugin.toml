@@ -1,0 +1,29 @@
+[plugin]
+id      = "sf.graphics"
+name    = "Grafiki: biblioteka, wykresy coinów, animacje"
+version = "1.0.0"
+sdk     = ">=1.0,<2.0"
+runtime = "python-isolated"
+entry   = "graphics_plugin:GraphicsPlugin"
+
+[runtime.python]
+python = "3.12"
+
+# Import from a file or a link (network only for links).
+[[provides]]
+capability = "graphics.import@1"
+locality   = "local"
+
+# Market data from the public CoinGecko API (no key, no user data sent).
+[[provides]]
+capability = "chart.crypto@1"
+locality   = "cloud"
+
+# Coin list (CoinGecko) and icons (Iconify) for proposals from the transcript.
+[[provides]]
+capability = "graphics.suggest@1"
+locality   = "cloud"
+
+[[provides]]
+capability = "graphics.render_items@1"
+locality   = "local"
