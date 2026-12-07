@@ -44,6 +44,9 @@ Napisy v1 miały jeden styl (wersaliki, obrys, podświetlone bieżące słowo). 
 
 ## Dalej (z analizy rolek klientów)
 
-1. Szablon „Ranking / Tier lista” (Klein, Marek): lista przez całą rolkę, logo coina wyskakuje przy mówiącym i leci na pozycję; uzupełniany z transkryptu.
+1. ~~Szablon „Ranking / Tier lista”~~: zrobione (2026-12-07).
+   - Szablony `ranking` i `tier_list` (`motion/templates/lists.ts`) na całą klatkę, pozycje w polu tekstowym `9 Aster @1.2`.
+   - Logo z biblioteki przez ukryty parametr `logos` (etykieta → id zasobu); rdzeń dokłada pliki jako `extra_files`.
+   - `graphics.suggest@2` (wtyczka 2.1.0) wykrywa ranking z wypowiedzi: słowo „numer/miejsce/pozycja” + liczba albo liczebnik plus coin w pobliżu, min. 3 pozycje.
 2. Wycinanie postaci (CPU): tekst za osobą i grafiki omijające twarz (faza 2 ADR 0004).
 3. Karta wideo z neonową ramką (MaxData) i propozycje przebitek.

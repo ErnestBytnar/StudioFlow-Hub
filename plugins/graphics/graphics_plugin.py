@@ -85,10 +85,12 @@ class GraphicsPlugin(Plugin):
         coins = [keywords.Coin(c["id"], c["symbol"], c["name"], c.get("image") or "") for c in market]
         items = director.plan(words, coins, layout or {}, length_ms, stamps=stamps)
         logos: dict[str, dict[str, Any]] = {}
-        for i, it in enumerate(items):
+        wanted = [
+            (i, c) for i, it in enumerate(items) for c in [it.get("coin"), *it.get("logo_coins", {}).values()] if c
+        ]
+        for i, coin in wanted:
             ctx.check_cancelled()
-            coin = it.get("coin")
-            if not coin or coin["id"] in logos or not coin["image"]:
+            if coin["id"] in logos or not coin["image"]:
                 continue
             ctx.progress(0.3 + 0.7 * i / max(1, len(items)), f"Logo: {coin['name']}")
             try:

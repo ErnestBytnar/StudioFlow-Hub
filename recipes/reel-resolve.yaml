@@ -2,7 +2,7 @@ id: reel-resolve
 title: Rolka do DaVinci Resolve
 steps:
   - id: graphics
-    title: Animacje grafik i napisów
+    title: Animacje grafik
     capability: motion.render@1
     inputs:
       items: $params.graphics
@@ -10,6 +10,16 @@ steps:
       out_w: $params.spec.output.width
       out_h: $params.spec.output.height
       brand: $params.spec.brand
+      engine: $params.engine
+    weight: 3
+  - id: captions
+    title: Animowane napisy
+    capability: motion.render@1
+    inputs:
+      items: $params.caption_layer
+      fps: $params.media.fps
+      out_w: $params.spec.output.width
+      out_h: $params.spec.output.height
       engine: $params.engine
     weight: 3
   - id: compose
@@ -23,6 +33,7 @@ steps:
       out_ms: $params.out_ms
       spec: $params.spec
       graphics: $steps.graphics.clips
+      caption_clips: $steps.captions.clips
     weight: 0.3
   - id: resolve
     title: Timeline w Resolve

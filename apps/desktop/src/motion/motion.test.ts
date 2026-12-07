@@ -90,3 +90,15 @@ describe("templates", () => {
     expect(b && b.x >= 0 && b.y >= 0 && b.x + b.w <= 1080 && b.y + b.h <= 1920).toBe(true);
   });
 });
+
+describe("lists", () => {
+  it("parses ranking and tier entries with times", async () => {
+    const { parseEntries } = await import("./templates/lists");
+    expect(parseEntries("9 Aster @1.2\n8. Toncoin @0:03,5\nS Samochód\n\nzła linia")).toEqual([
+      { key: "9", label: "Aster", at: 1200 },
+      { key: "8", label: "Toncoin", at: 3500 },
+      { key: "S", label: "Samochód", at: 5300 },
+      { key: "ZŁA", label: "linia", at: 7100 },
+    ]);
+  });
+});

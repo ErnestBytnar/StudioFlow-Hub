@@ -102,6 +102,7 @@ class ReelPlugin(Plugin):
         out_ms: int | None,
         spec: dict[str, Any],
         graphics: list[dict[str, Any]] | None = None,
+        caption_clips: list[dict[str, Any]] | None = None,
     ) -> dict[str, Any]:
         """``graphics``: clips from motion.render@1 (full frame, alpha, with start_frame); the clip
         with id "captions" is the caption layer and goes on the top track."""
@@ -124,7 +125,7 @@ class ReelPlugin(Plugin):
             out_w=out_w,
             out_h=out_h,
             extra={"layout": spec.get("layout"), "style": style},
-            graphics=graphics or [],
+            graphics=[*(graphics or []), *(caption_clips or [])],
         )
         otio_path = ctx.output_path("reel.otio")
         import opentimelineio as otio

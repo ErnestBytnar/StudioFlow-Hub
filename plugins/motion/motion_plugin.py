@@ -21,7 +21,7 @@ from studioflow_sdk import Context, Plugin, PluginError, capability
 from studioflow_sdk.plugin import Cancelled
 
 ORIGIN = "https://sf.render"
-BATCH = 12  # frames per browser round trip
+BATCH = 24  # frames per browser round trip (PNGs of a batch are encoded in parallel)
 _NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 ROLES = ("main", "base", "reveal", "data")
 
@@ -125,7 +125,12 @@ class MotionPlugin(Plugin):
                     path = it["files"].get(role)
                     if path and Path(path).is_file():
                         assets[it["asset_id"]][role] = server.asset_url(path)
-        job_items = [{k: v for k, v in it.items() if k != "files"} for it in items]
+            # Lists (ranking, tier list) show several logos: asset id -> {role: path}.
+            for aid, files in (it.get("extra_files") or {}).items():
+                for role, path in files.items():
+                    if role in ROLES and Path(path).is_file():
+                        assets.setdefault(aid, {})[role] = server.asset_url(path)
+        job_items = [{k: v for k, v in it.items() if k not in ("files", "extra_files")} for it in items]
 
         ctx.progress(0.02, "Uruchamianie silnika grafik (Edge)")
         clips = []

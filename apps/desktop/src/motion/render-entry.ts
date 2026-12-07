@@ -104,27 +104,25 @@ const opts = () => ({
   motionBlur: true,
 });
 
-const crop = document.createElement("canvas");
-const cropCtx = crop.getContext("2d") as CanvasRenderingContext2D;
-
-/** The graphic's area as PNG, base64 (transparent pixels compress to almost nothing, so this
- * moves far less data than raw RGBA; FFmpeg decodes the PNG stream itself). */
-async function pngBase64(b: Bounds): Promise<string> {
-  if (crop.width !== b.w || crop.height !== b.h) {
-    crop.width = b.w;
-    crop.height = b.h;
-  }
-  cropCtx.clearRect(0, 0, b.w, b.h);
-  cropCtx.drawImage(canvas, b.x, b.y, b.w, b.h, 0, 0, b.w, b.h);
-  const blob = await new Promise<Blob>((resolve, reject) =>
+/** A copy of the graphic's area encoded as PNG, base64. ``toBlob`` copies the pixels right away
+ * and encodes off the main thread, so several frames are encoded in parallel (callers await the
+ * promises later). Transparent pixels compress to almost nothing; FFmpeg decodes the PNG stream. */
+function pngBase64(b: Bounds): Promise<string> {
+  const crop = document.createElement("canvas");
+  crop.width = b.w;
+  crop.height = b.h;
+  (crop.getContext("2d") as CanvasRenderingContext2D).drawImage(canvas, b.x, b.y, b.w, b.h, 0, 0, b.w, b.h);
+  return new Promise<Blob>((resolve, reject) =>
     crop.toBlob((x) => (x ? resolve(x) : reject(new Error("PNG"))), "image/png"),
+  ).then(
+    (blob) =>
+      new Promise<string>((resolve, reject) => {
+        const r = new FileReader();
+        r.onload = () => resolve(String(r.result).slice(String(r.result).indexOf(",") + 1));
+        r.onerror = () => reject(r.error);
+        r.readAsDataURL(blob);
+      }),
   );
-  return new Promise((resolve, reject) => {
-    const r = new FileReader();
-    r.onload = () => resolve(String(r.result).slice(String(r.result).indexOf(",") + 1));
-    r.onerror = () => reject(r.error);
-    r.readAsDataURL(blob);
-  });
 }
 
 function same(a: Uint8ClampedArray, b: Uint8ClampedArray): boolean {
@@ -147,7 +145,7 @@ async function frames(index: number, times: number[]): Promise<string[]> {
   const cap = captionsOf(item);
   const b = bounds[index];
   if (!b) return times.map(() => "");
-  const out: string[] = [];
+  const out: (string | Promise<string>)[] = [];
   for (const ms of times) {
     const t0 = performance.now();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -156,9 +154,8 @@ async function frames(index: number, times: number[]): Promise<string[]> {
     else drawItem(ctx, item, ms, opts());
     const t1 = performance.now();
     const px = ctx.getImageData(b.x, b.y, b.w, b.h).data;
-    const t2 = performance.now();
     stats.draw += t1 - t0;
-    stats.read += t2 - t1;
+    stats.read += performance.now() - t1;
     stats.frames += 1;
     if (last && last.index === index && same(px, last.pixels)) {
       stats.held += 1;
@@ -166,10 +163,12 @@ async function frames(index: number, times: number[]): Promise<string[]> {
       continue;
     }
     last = { index, pixels: px };
-    out.push(await pngBase64(b));
-    stats.encode += performance.now() - t2;
+    out.push(pngBase64(b));
   }
-  return out;
+  const t2 = performance.now();
+  const done = await Promise.all(out); // encoding runs in parallel; this is the time left waiting
+  stats.encode += performance.now() - t2;
+  return done;
 }
 
 declare global {

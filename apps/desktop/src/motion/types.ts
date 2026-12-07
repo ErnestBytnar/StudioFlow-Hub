@@ -78,6 +78,8 @@ export interface ParamSpec {
   min?: number;
   max?: number;
   step?: number;
+  /** Filled in by the Hub (e.g. logo asset ids), not shown in the inspector. */
+  hidden?: boolean;
   /** For kind "asset": which library kinds fit (logo, icon, picture, chart). */
   assetKinds?: readonly string[];
 }

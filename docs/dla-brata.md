@@ -113,6 +113,11 @@ W polu „Klient” możesz przypisać grafikę do klienta (np. jego logo). Pust
    - **Akcent słowa**: pieczątka typu „UWAGA”, „SPADKI”, „WZROSTY” z ikoną;
    - **Pasek z podpisem**: np. „Obserwuj po więcej”;
    - **Pasek postępu**: cienki pasek u góry przez całą rolkę;
+   - **Ranking (lista 1–10)**, jak u Kleina:
+     - u góry tytuł, z boku numery;
+     - przy każdej pozycji logo coina wyskakuje przy mówiącym, leci na swoje miejsce, a u góry pojawia się nagłówek („Zcash?”);
+     - pozycje wpisujesz w polu „Pozycje”, jedna w linii: `9 Aster @1.2` (miejsce, nazwa, sekunda od początku grafiki);
+   - **Tier lista (S–F)**, jak u Marka: rzędy S, A, B, C, D, F zapełniają się w trakcie rolki. Linia `S Samochód @3` wrzuca „Samochód” do rzędu S w 3. sekundzie. Coin z biblioteki dostaje logo, a reszta to napis w kolorze akcentu;
    - **„Z biblioteki”**: logo coina (staje się plakietką), wykres coina (animowany wykres na żywo) albo dowolny obraz.
 2. Na podglądzie 9:16 **kliknij grafikę i przeciągnij ją**. Niebieski róg zmienia rozmiar.
 3. Na liście kliknij grafikę. Rozwinie się **inspektor**:
@@ -125,7 +130,8 @@ W polu „Klient” możesz przypisać grafikę do klienta (np. jego logo). Pust
    - liczba z ceną przy coinie („82 tysiące dolarów” przy Bitcoinie) → **karta ceny**;
    - inne mocne liczby („+40%”, „3 razy”) → **duża liczba**;
    - pierwsza wzmianka coina (także odmieniona: „bitcoina”, „solany”) → **plakietka**;
-   - „uwaga”, „spadki”, „wzrosty”, „krach”… → **akcent słowa** (najwyżej 2 na rolkę).
+   - „uwaga”, „spadki”, „wzrosty”, „krach”… → **akcent słowa** (najwyżej 2 na rolkę);
+   - gdy klient robi ranking („Aster, numer 9 … Toncoin, miejsce 8”, min. 3 pozycje) → jeden **ranking** na całą rolkę z logo coinów. Te coiny nie dostają już osobnych plakietek.
 
    Hub pilnuje rytmu: min. 3 s między grafikami, ok. jedna na 5 s, nic w ostatniej sekundzie. Karty stawia obok głowy, a liczby i akcenty nad wykresem, z dala od napisów i przycisków TikToka/Reels.
    Propozycje są **fioletowe** i **nie trafią do renderu, dopóki ich nie zatwierdzisz** („Zatwierdź” albo „✓ Zatwierdź wszystkie”). Ponowne „Zaproponuj” zastępuje niezatwierdzone propozycje. Stare grafiki z wcześniejszej wersji (emoji) zostają, dopóki ich nie usuniesz (×).
@@ -163,6 +169,7 @@ Po pierwszych dniach pracy daj znać:
 - [ ] Czy **grafiki w Resolve** stoją dokładnie tam, gdzie na podglądzie w Hubie, i pojawiają się w dobrym momencie.
 - [ ] Czy **propozycje grafik** trafiają w sedno. Których coinów lub słów brakuje, a co proponuje niepotrzebnie?
 - [ ] Jakie **grafiki i animacje** najczęściej robisz ręcznie, a ich tu jeszcze nie ma (zrzuty tweetów, porównania dwóch coinów, odliczanie…)?
+- [ ] **Ranking i tier lista:** czy wyglądają jak u Kleina i Marka? Czy „Zaproponuj” wykrywa ranking z wypowiedzi (jak klient mówi miejsca)? Odeślij rolkę, przy której nie wykrył.
 - [ ] **Style klientów:** czy przyciski Marek / Klein / MaxData dają napisy bliskie ich rolkom? Co odbiega (krój, kolor, wielkość, położenie, które słowa są kluczowe)? Zrzut ekranu + jedno zdanie wystarczy.
 - [ ] Jak długo trwa render z nowymi napisami (log: „Animacje grafik i napisów”) przy otwartym Resolve.
 - [ ] **Nowe szablony grafik:** które wyglądają profesjonalnie, a które trzeba poprawić? Ustaw w „Styl grafik” kolory i czcionki każdego klienta i zapisz format. Odeślij po jednej wyrenderowanej rolce na klienta.

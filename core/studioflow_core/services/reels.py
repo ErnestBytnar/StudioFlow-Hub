@@ -269,7 +269,9 @@ class ReelService:
             "out_ms": m["out_ms"],
             "spec": reel.spec.model_dump(mode="json"),
             "captions": captions,
-            "graphics": self._render_graphics(reel) + self._caption_layer(reel, captions),
+            "graphics": self._render_graphics(reel),
+            # Separate step (own cache): editing a graphic does not re-render the captions.
+            "caption_layer": self._caption_layer(reel, captions),
             # Render page of the motion engine (part of the UI build); its file stamp is part of
             # the cache key, so a rebuilt engine re-renders graphics.
             "engine": str(self.ui_dist / "motion.html") if self.ui_dist else "",
@@ -320,6 +322,22 @@ class ReelService:
             }
         ]
 
+    def _list_logo_files(self, params: dict[str, Any] | None) -> dict[str, dict[str, str]]:
+        """Logo files of a list template (ranking/tier list): asset id -> {"main": path}."""
+        try:
+            ids = json.loads((params or {}).get("logos") or "{}")
+        except (TypeError, ValueError):
+            return {}
+        out: dict[str, dict[str, str]] = {}
+        for aid in ids.values() if isinstance(ids, dict) else ():
+            try:
+                files = self.assets.files(str(aid)) if self.assets else {}
+            except NotFoundError:
+                continue
+            if files.get("main"):
+                out[str(aid)] = {"main": files["main"]}
+        return out
+
     def _render_graphics(self, reel: ReelOut) -> list[dict[str, Any]]:
         """Approved graphics with their library files (proposals not yet approved are left out)."""
         length = (reel.media or {}).get("out_ms", 0) - (reel.media or {}).get("in_ms", 0)
@@ -340,6 +358,8 @@ class ReelService:
                 continue
             item = g.model_dump(mode="json")
             item.update(end_ms=end, files={k: v for k, v in files.items() if k in ("main", "base", "reveal", "data")})
+            if extra := self._list_logo_files(g.params):
+                item["extra_files"] = extra
             out.append(item)
         return sorted(out, key=lambda i: (i["start_ms"], i["id"]))
 
@@ -400,11 +420,17 @@ class ReelService:
             if any(g.get("template") == p["template"] and abs(g["start_ms"] - start) < 1500 for g in keep):
                 continue
             coin = p.get("coin") or {}
+            params = dict(p.get("params") or {})
+            if p.get("logo_coins"):
+                # Lists (ranking): label -> logo asset, read by the template.
+                params["logos"] = json.dumps(
+                    {label: logo_ids[c["id"]] for label, c in p["logo_coins"].items() if c["id"] in logo_ids}
+                )
             keep.append(
                 {
                     "id": str(uuid.uuid4()),
                     "template": p["template"],
-                    "params": p.get("params") or {},
+                    "params": params,
                     "asset_id": logo_ids.get(coin.get("id", "")),
                     "start_ms": start,
                     "end_ms": end,

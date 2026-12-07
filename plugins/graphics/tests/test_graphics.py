@@ -75,3 +75,22 @@ def test_svg_and_trim(tmp_path: Path):
     )
     im = images.load_rgba(svg)
     assert im.mode == "RGBA" and im.width == pytest.approx(2 * im.height, rel=0.05)
+
+
+def test_spoken_ranking_becomes_one_list_with_logos():
+    w = words(("Solana,", 1000), ("numer", 1500), ("dziewięć.", 1800), ("Ethereum", 4000), ("miejsce", 4500),
+              ("ósme", 4800), ("A", 7000), ("Bitcoin", 7300), ("numer", 7800), ("7", 8000),
+              ("uwaga", 11000))  # fmt: skip
+    out = director.plan(w, coins(), {"layout": "full"}, 20000)
+    rank = out[0]
+    assert rank["template"] == "ranking" and rank["start_ms"] == 0 and rank["end_ms"] == 19850
+    assert rank["params"]["entries"].splitlines() == ["9 Solana @1.0", "8 Ethereum @4.0", "7 Bitcoin @7.3"]
+    assert set(rank["logo_coins"]) == {"SOLANA", "ETHEREUM", "BITCOIN"}
+    # The listed coins get no separate badges.
+    assert not [i for i in out if i["template"] == "coin_badge"]
+    assert director.rank_of("dziesiąte") == 10 and director.rank_of("11") is None
+
+
+def test_no_ranking_without_three_places():
+    w = words(("Solana", 1000), ("numer", 1500), ("jeden", 1800), ("Bitcoin", 4000))
+    assert all(i["template"] != "ranking" for i in director.plan(w, coins(), {"layout": "full"}, 20000))

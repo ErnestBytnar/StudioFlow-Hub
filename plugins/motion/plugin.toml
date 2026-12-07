@@ -1,7 +1,7 @@
 [plugin]
 id      = "sf.motion"
 name    = "Grafiki: silnik animacji (szablony, render przez Edge)"
-version = "1.0.1"
+version = "1.0.2"
 sdk     = ">=1.0,<2.0"
 runtime = "python-isolated"
 entry   = "motion_plugin:MotionPlugin"

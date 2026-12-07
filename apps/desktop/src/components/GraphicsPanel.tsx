@@ -468,16 +468,18 @@ function Inspector({
           </select>
         </Row>
       )}
-      {tpl.params.map((spec) => (
-        <ParamField
-          key={spec.key}
-          spec={spec}
-          value={params[spec.key]}
-          onChange={(v) =>
-            onPatch({ params: { ...params, [spec.key]: v as string | number | boolean | null } })
-          }
-        />
-      ))}
+      {tpl.params
+        .filter((spec) => !spec.hidden)
+        .map((spec) => (
+          <ParamField
+            key={spec.key}
+            spec={spec}
+            value={params[spec.key]}
+            onChange={(v) =>
+              onPatch({ params: { ...params, [spec.key]: v as string | number | boolean | null } })
+            }
+          />
+        ))}
       <div className="grid grid-cols-3 gap-1">
         <Select
           label={t("editor.animIn")}

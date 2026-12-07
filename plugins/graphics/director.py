@@ -162,6 +162,82 @@ def slots(layout: dict[str, Any]) -> Slots:
     return Slots(away_from_captions(card, 0.06), away_from_captions(number, 0.07), away_from_captions(stamp, 0.05))
 
 
+# -- ranking ("Aster, numer 9") -------------------------------------------------------------
+
+RANK_WORDS = {"numer", "numerem", "numerze", "miejsce", "miejscu", "miejsca", "pozycja", "pozycji", "pozycję", "top"}
+CARDINALS = {"jeden": 1, "dwa": 2, "trzy": 3, "cztery": 4, "pięć": 5, "sześć": 6, "siedem": 7, "osiem": 8,
+             "dziewięć": 9, "dziesięć": 10}  # fmt: skip
+ORDINALS = (("pierwsz", 1), ("drug", 2), ("trzec", 3), ("czwart", 4), ("piąt", 5), ("szóst", 6), ("siódm", 7),
+            ("ósm", 8), ("dziewiąt", 9), ("dziesiąt", 10))  # fmt: skip
+MIN_RANKS = 3
+
+
+def rank_of(word: str) -> int | None:
+    w = re.sub(r"[^\wąćęłńóśźż]", "", word.lower())
+    if w.isdigit():
+        n = int(w)
+        return n if 1 <= n <= 10 else None
+    if w in CARDINALS:
+        return CARDINALS[w]
+    for stem, n in ORDINALS:
+        if w.startswith(stem):
+            return n
+    return None
+
+
+def ranking_plan(
+    words: list[dict[str, Any]], mentions: list[tuple[int, Coin, str]], length_ms: int | None
+) -> dict[str, Any] | None:
+    """A ranking video ("Aster, numer 9 … Toncoin, miejsce 8"): one list over the reel, each coin
+    popping in when it is named and flying onto its place. None when fewer than 3 places."""
+    cues: list[tuple[int, int]] = []
+    for i, w in enumerate(words):
+        if re.sub(r"[^\wąćęłńóśźż]", "", w["text"].lower()) not in RANK_WORDS:
+            continue
+        near = [words[j] for j in (i + 1, i + 2, i - 1) if 0 <= j < len(words)]
+        for x in near:
+            if (r := rank_of(x["text"])) is not None:
+                cues.append((int(w["start_ms"]), r))
+                break
+    entries: dict[int, tuple[int, Coin]] = {}
+    for at, r in cues:
+        near = [(abs(m_at - at), m_at, c) for m_at, c, _ in mentions if -5000 <= m_at - at <= 2500]
+        if not near:
+            continue
+        _, m_at, coin = min(near, key=lambda x: x[0])
+        entries[r] = (min(m_at, at), coin)
+    if len(entries) < MIN_RANKS:
+        return None
+    first = min(at for at, _ in entries.values())
+    start = max(0, first - 1500)
+    end = length_ms - 150 if length_ms else max(at for at, _ in entries.values()) + 4000
+    places = 10 if max(entries) <= 10 else max(entries)
+    lines = [
+        f"{r} {coin.name} @{(at - start) / 1000:.1f}"
+        for r, (at, coin) in sorted(entries.items(), key=lambda e: e[1][0])
+    ]
+    return {
+        "template": "ranking",
+        "params": {"title": "RANKING KRYPTOWALUT", "entries": "\n".join(lines), "places": places, "side": "left",
+                   "suffix": "?", "pop_y": 0.6, "logos": ""},
+        "start_ms": start,
+        "end_ms": end,
+        "x": 0.5,
+        "y": 0.5,
+        "w": 1.0,
+        "rotation": 0,
+        "anim_in": "fade",
+        "anim_out": "fade",
+        "note": f"Ranking: {len(entries)} pozycji",
+        "word": "",
+        "at_ms": first,
+        "logo_coins": {
+            coin.name.upper(): {"id": coin.id, "symbol": coin.symbol, "name": coin.name, "image": coin.image}
+            for _, coin in entries.values()
+        },
+    }  # fmt: skip
+
+
 @dataclass
 class Plan:
     template: str
@@ -188,6 +264,11 @@ def plan(
         c = match(w["text"])
         if c:
             mentions.append((int(w["start_ms"]), c, w["text"]))
+    rank = ranking_plan(words, mentions, length_ms)
+    if rank is not None:
+        # The list shows every coin of the ranking: no separate badges for them.
+        listed = {c["id"] for c in rank["logo_coins"].values()}
+        mentions = [m for m in mentions if m[1].id not in listed]
     numbers = spoken_numbers(words)
     for n in numbers:
         # The coin said just before the number (or right after it: "82 tysiące za bitcoina").
@@ -271,4 +352,6 @@ def plan(
         if p.coin is not None:
             item["coin"] = {"id": p.coin.id, "symbol": p.coin.symbol, "name": p.coin.name, "image": p.coin.image}
         out.append(item)
+    if rank is not None:
+        out.insert(0, rank)
     return out
