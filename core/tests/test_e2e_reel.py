@@ -130,3 +130,31 @@ def test_reel_from_local_file_to_express_mp4(client, tmp_path):
     clips = steps["graphics"]["clips"] + steps["captions"]["clips"]
     # 25 fps; the caption layer (own step, own cache) spans the whole 3 s reel on top
     assert [(c["id"], c["start_frame"], c["frames"]) for c in clips] == [("g1", 12, 38), ("captions", 0, 75)]
+
+
+@pytest.mark.skipif("ffmpeg" not in find_tools(), reason="tools not downloaded")
+def test_rough_cut_of_raw_footage(client, tmp_path):
+    src = make_test_video(tmp_path / "Surówka Marek" / "C0001 ą.mp4", seconds=4)
+    reel = client.post("/api/reels", json={"source": {"kind": "file", "path": str(src), "start": "0:00.5"}}).json()
+    reel = wait(client, reel["id"], lambda r: r["status"] in ("ready", "failed"))
+    assert reel["status"] == "ready", reel
+    rid = reel["id"]
+    # Fake transcript: 8 words from 0 to 2.38 s of the transcribed range (starts at 0.5 s), no
+    # duration, so the reel ends with the last word. 0.5 s = 12.5 frames -> frame 12 (480 ms).
+    assert client.post(f"/api/reels/{rid}/roughcut", json={"max_pause_ms": 80}).status_code == 200
+    reel = wait(client, rid, lambda r: (r["media"] or {}).get("cuts"))
+    cuts = reel["media"]["cuts"]
+    assert cuts == [[480, 2880]], cuts
+    words = [w for c in reel["captions"] for w in c["words"]]
+    assert len(words) == 8 and words[-1]["end_ms"] <= 2400
+
+    job = client.post(f"/api/reels/{rid}/render", json={"target": "express"}).json()
+    end = time.monotonic() + 600
+    while (j := client.get(f"/api/jobs/{job['id']}").json())["status"] not in ("done", "failed"):
+        assert time.monotonic() < end
+        time.sleep(0.5)
+    assert j["status"] == "done", j["error"]
+    assert j["result"]["steps"]["compose"]["duration_ms"] == 2400  # 60 frames at 25 fps
+
+    reel = client.delete(f"/api/reels/{rid}/roughcut").json()
+    assert "cuts" not in reel["media"]

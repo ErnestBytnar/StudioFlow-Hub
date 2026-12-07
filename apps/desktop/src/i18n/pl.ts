@@ -19,6 +19,7 @@ export const pl = {
     goFormats: "Przejdź do formatów",
     goGraphics: "Przejdź do biblioteki grafik",
     suggestGraphics: "Zaproponuj grafiki (bieżąca rolka)",
+    roughCut: "Wytnij pauzy i duble (bieżąca rolka)",
     goSettings: "Przejdź do ustawień",
     renderExpress: "Renderuj MP4 (bieżąca rolka)",
     sendResolve: "Wyślij do Resolve (bieżąca rolka)",
@@ -219,6 +220,14 @@ export const pl = {
     glossaryHint: "np. Bitcoin, Ethereum, Solana, BTC, ETH, long, short",
     language: "Język",
     trim: "Zakres rolki",
+    roughCut: {
+      run: "Wytnij pauzy i duble",
+      hint: "Automat bez AI: skraca pauzy, wycina „yyy” i powtórzone zdania (zostaje późniejsze ujęcie). Napisy i grafiki przesuwają się razem z treścią.",
+      done: "Wycięto {saved} · {parts} części · duble: {retakes} · wypełniacze: {fillers}",
+      clear: "Przywróć całość",
+      clearHint:
+        "Usuwa cięcia. Napisy zostaną ułożone od nowa z transkryptu (ręczne poprawki napisów przepadną).",
+    },
     graphics: "Grafiki",
     addGraphic: "+ Dodaj grafikę",
     closeLibrary: "Wróć do źródła",

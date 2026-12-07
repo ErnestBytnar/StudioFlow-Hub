@@ -20,6 +20,7 @@ from studioflow_core.db.session import Database
 from studioflow_core.events import EventBus
 from studioflow_core.jobs.engine import JobEngine
 from studioflow_core.schemas import CaptionStyle, ReelCreate, ReelOut, ReelPatch, ReelSpec
+from studioflow_core.services import timemap
 from studioflow_core.services.settings import SettingsService
 from studioflow_core.services.system import ensure_space
 
@@ -106,6 +107,24 @@ def shift_graphics(items: list[dict[str, Any]], delta_ms: int, length_ms: int | 
     return out
 
 
+def media_fps(m: dict[str, Any]) -> Fraction:
+    fps = m["probe"]["fps"]
+    return Fraction(int(fps["num"]), int(fps["den"]))
+
+
+def media_pieces(m: dict[str, Any]) -> list[timemap.Piece]:
+    """What the reel plays: the rough cut's kept pieces, or the whole in..out range."""
+    return timemap.pieces(m.get("cuts") or [[int(m["in_ms"]), int(m["out_ms"])]], media_fps(m))
+
+
+def reel_length(m: dict[str, Any] | None) -> int:
+    if not m:
+        return 0
+    if m.get("cuts"):
+        return timemap.length(media_pieces(m), media_fps(m))
+    return int(m.get("out_ms") or 0) - int(m.get("in_ms") or 0)
+
+
 class ReelService:
     def __init__(
         self, db: Database, engine: JobEngine, bus: EventBus, settings: SettingsService, data_dir: Path
@@ -118,6 +137,7 @@ class ReelService:
         engine.when_done("reel-render", self._rendered)
         engine.when_done("reel-resolve", self._sent_to_resolve)
         engine.when_done("reel-relayout", self._relayouted)
+        engine.when_done("reel-roughcut", self._rough_cut_done)
 
     # -- queries ---------------------------------------------------------------------
     def list(self) -> list[ReelOut]:
@@ -234,6 +254,24 @@ class ReelService:
                 out_ms = patch.out_ms if patch.out_ms is not None else media.get("out_ms")
                 if out_ms is not None and out_ms <= in_ms:
                     raise ValueError("Koniec musi być po początku")
+                if media.get("cuts") and out_ms is not None:
+                    # Keep the rough cut inside the new range; a wider range extends the edge pieces.
+                    old = media_pieces(media)
+                    cuts = [[max(a, in_ms), min(b, out_ms)] for a, b in media["cuts"] if b > in_ms and a < out_ms]
+                    cuts = cuts or [[in_ms, out_ms]]
+                    if in_ms < media["cuts"][0][0]:
+                        cuts[0][0] = in_ms
+                    if out_ms > media["cuts"][-1][1]:
+                        cuts[-1][1] = out_ms
+                    media.update(in_ms=in_ms, out_ms=out_ms, cuts=timemap.snap(cuts, media_fps(media)))
+                    new = media_pieces(media)
+                    if r.captions and patch.captions is None:
+                        r.captions = timemap.remap_captions(list(r.captions), old, new)
+                    if r.graphics and patch.graphics is None:
+                        r.graphics = timemap.remap_graphics(list(r.graphics), old, new)
+                    r.media = media
+                    s.flush()
+                    return self._publish(r)
                 delta = in_ms - media.get("in_ms", 0)
                 length = out_ms - in_ms if out_ms is not None else None
                 if r.captions and patch.captions is None:
@@ -267,6 +305,7 @@ class ReelService:
             "media": m["probe"],
             "in_ms": m["in_ms"],
             "out_ms": m["out_ms"],
+            "segments": m.get("cuts"),  # rough cut: source pieces played back to back
             "spec": reel.spec.model_dump(mode="json"),
             "captions": captions,
             "graphics": self._render_graphics(reel),
@@ -277,7 +316,9 @@ class ReelService:
             "engine": str(self.ui_dist / "motion.html") if self.ui_dist else "",
         }
         version = hashlib.sha256(
-            json.dumps([params["spec"], captions, params["graphics"], m["in_ms"], m["out_ms"]], sort_keys=True).encode()
+            json.dumps(
+                [params["spec"], captions, params["graphics"], m["in_ms"], m["out_ms"], m.get("cuts")], sort_keys=True
+            ).encode()
         ).hexdigest()[:6]
         if target == "express":
             params["file_name"] = f"{_safe(reel.title)}.mp4"
@@ -299,8 +340,7 @@ class ReelService:
     @staticmethod
     def _caption_layer(reel: ReelOut, captions: list[dict[str, Any]]) -> list[dict[str, Any]]:
         """The captions as one motion-engine layer over the whole reel (on top of the graphics)."""
-        m = reel.media or {}
-        length = int(m.get("out_ms", 0)) - int(m.get("in_ms", 0))
+        length = reel_length(reel.media)
         if length <= 0 or not any(c.get("words") for c in captions):
             return []
         style = reel.spec.style.model_dump(mode="json")
@@ -340,7 +380,7 @@ class ReelService:
 
     def _render_graphics(self, reel: ReelOut) -> list[dict[str, Any]]:
         """Approved graphics with their library files (proposals not yet approved are left out)."""
-        length = (reel.media or {}).get("out_ms", 0) - (reel.media or {}).get("in_ms", 0)
+        length = reel_length(reel.media)
         out = []
         for g in reel.graphics:
             if not g.approved:
@@ -368,16 +408,13 @@ class ReelService:
         reel = self.get(reel_id)
         if reel.status != "ready" or not reel.media:
             raise ConflictError("Rolka nie jest jeszcze gotowa")
-        m = reel.media
         return self.engine.submit(
             "reel-suggest",
             title=f"Propozycje grafik: {reel.title}",
             owner=f"reel:{reel.id}",
             params={
                 "reel_id": reel.id,
-                "transcript_path": m["transcript_path"],
-                "shift_ms": m["in_ms"] - m.get("transcribed_in_ms", m["in_ms"]),
-                "length_ms": (m["out_ms"] - m["in_ms"]) if m.get("out_ms") is not None else None,
+                **self._transcript_params(reel),
                 "topics": reel.spec.graphics.topics,
                 "layout": {
                     "layout": reel.spec.layout,
@@ -465,14 +502,113 @@ class ReelService:
             owner=f"reel:{reel.id}",
             params={
                 "reel_id": reel.id,
-                "transcript_path": reel.media["transcript_path"],
                 "style": reel.spec.style.model_dump(),
-                "shift_ms": reel.media["in_ms"] - reel.media.get("transcribed_in_ms", reel.media["in_ms"]),
-                "length_ms": (reel.media["out_ms"] - reel.media["in_ms"])
-                if reel.media.get("out_ms") is not None
-                else None,
+                **self._transcript_params(reel),
             },
         )
+
+    def _transcript_params(self, reel: ReelOut) -> dict[str, Any]:
+        """Transcript for jobs that place things in reel time (captions, graphics plan).
+
+        Without a rough cut the job shifts the transcript by ``shift_ms``; with one, the words are
+        mapped to reel time here (cut words left out) and the job gets that copy unshifted."""
+        m = reel.media or {}
+        if not m.get("cuts"):
+            return {
+                "transcript_path": m["transcript_path"],
+                "shift_ms": m["in_ms"] - m.get("transcribed_in_ms", m["in_ms"]),
+                "length_ms": (m["out_ms"] - m["in_ms"]) if m.get("out_ms") is not None else None,
+            }
+        ps = media_pieces(m)
+        key = hashlib.sha256(json.dumps([m["transcript_path"], m["cuts"]]).encode()).hexdigest()[:12]
+        dest = self.data_dir / "reels" / reel.id / f"transcript-cut-{key}.json"
+        if not dest.is_file():
+            data = json.loads(Path(m["transcript_path"]).read_text(encoding="utf-8"))
+            offset = int(m.get("transcribed_in_ms", 0))
+            data["words"] = timemap.map_words(data.get("words") or [], offset, ps)
+            segs = []
+            for seg in data.get("segments") or []:
+                span = timemap.map_span(int(seg["start_ms"]) + offset, int(seg["end_ms"]) + offset, ps)
+                if span:
+                    segs.append({**seg, "start_ms": span[0], "end_ms": span[1]})
+            data["segments"] = segs
+            data["duration_ms"] = reel_length(m)
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            tmp = dest.with_suffix(".tmp")
+            tmp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+            tmp.replace(dest)
+        return {"transcript_path": str(dest), "shift_ms": 0, "length_ms": reel_length(m)}
+
+    # -- rough cut (ADR 0006) ----------------------------------------------------------
+    def rough_cut(self, reel_id: str, max_pause_ms: int = 220) -> dict[str, Any]:
+        """Cut pauses, fillers and retakes out of the reel's range (no AI)."""
+        reel = self.get(reel_id)
+        if reel.status != "ready" or not reel.media:
+            raise ConflictError("Rolka nie jest jeszcze gotowa")
+        return self.engine.submit(
+            "reel-roughcut",
+            title=f"Cięcie pauz i dubli: {reel.title}",
+            owner=f"reel:{reel.id}",
+            params={
+                "reel_id": reel.id,
+                "transcript_path": reel.media["transcript_path"],
+                "max_pause_ms": int(max_pause_ms),
+            },
+        )
+
+    def _rough_cut_done(self, job: Job) -> None:
+        if job.status != "done" or not job.result:
+            return
+        plan = job.result["steps"]["plan"]
+        with self.db.session() as s:
+            r = s.get(Reel, job.params["reel_id"])
+            if r is None or not r.media:
+                return
+            media = dict(r.media)
+            fps = media_fps(media)
+            off, lo, hi = int(media.get("transcribed_in_ms", 0)), int(media["in_ms"]), int(media["out_ms"])
+            keep = [[max(lo, a + off), min(hi, b + off)] for a, b in plan["keep"] if b + off > lo and a + off < hi]
+            cuts = timemap.snap(keep, fps)
+            if not cuts:
+                log.warning("rough cut of %s kept nothing; ignored", r.id)
+                return
+            old = media_pieces(media)
+            media["cuts"] = cuts
+            media["cut_removed"] = [
+                {**x, "start_ms": int(x["start_ms"]) + off, "end_ms": int(x["end_ms"]) + off}
+                for x in plan.get("removed") or []
+                if int(x["end_ms"]) + off > lo and int(x["start_ms"]) + off < hi
+            ]
+            new = media_pieces(media)
+            if r.captions:
+                r.captions = timemap.remap_captions(list(r.captions), old, new)
+            if r.graphics:
+                r.graphics = timemap.remap_graphics(list(r.graphics), old, new)
+            r.media = media
+            self._publish(r)
+
+    def clear_rough_cut(self, reel_id: str) -> ReelOut:
+        """Back to the whole range: graphics move back, captions are laid out again."""
+        with self.db.session() as s:
+            r = s.get(Reel, reel_id)
+            if r is None:
+                raise NotFoundError(reel_id)
+            if not r.media or not r.media.get("cuts"):
+                return self._publish(r)
+            media = dict(r.media)
+            old = media_pieces(media)
+            media.pop("cuts", None)
+            media.pop("cut_removed", None)
+            new = media_pieces(media)
+            if r.graphics:
+                r.graphics = timemap.remap_graphics(list(r.graphics), old, new)
+            if r.captions:
+                r.captions = timemap.remap_captions(list(r.captions), old, new)
+            r.media = media
+            s.flush()
+            out = self._publish(r)
+        self.relayout(reel_id)  # restored parts need their captions back
+        return out
 
     def _relayouted(self, job: Job) -> None:
         if job.status != "done" or not job.result:

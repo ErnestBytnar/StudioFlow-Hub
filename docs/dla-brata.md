@@ -150,14 +150,29 @@ Render grafik korzysta z **Microsoft Edge** (jest w każdym Windows; Hub otwiera
 - Hub sam ustawia timeline na 1080×1920 i fps materiału. Nie trzeba zmieniać ustawień projektu (domyślne 24 kl./s Ci nie przeszkadza).
 - Gdy Resolve jest otwarty, rozpoznawanie mowy działa na procesorze, żeby nie zabierać pamięci karty. Jest wtedy wolniejsze, to normalne. Przy zamkniętym Resolve Hub używa karty graficznej.
 
-## 6. Aparat i pliki
+## 6. Surówka z dysku: automatyczne cięcie
+
+Gdy klient (np. Marek) przysyła surowe nagranie z aparatu:
+
+1. **Nowa rolka → plik z dysku**, wskaż nagranie. Hub zrobi transkrypcję jak przy VOD.
+2. W edytorze pod „Zakres rolki” kliknij **„Wytnij pauzy i duble”** (albo `Ctrl+K` → „Wytnij pauzy i duble”). Automat, bez AI i bez internetu:
+   - skraca pauzy do ok. 0,2 s;
+   - wycina „yyy” i „eee”;
+   - przy powtórzonym zdaniu zostawia **późniejsze** ujęcie.
+3. Po chwili pojawi się fioletowe podsumowanie, np. „Wycięto 0:12.3 · 24 części · duble: 3”. Podgląd od razu przeskakuje wycięte fragmenty. Napisy i grafiki przesuwają się razem z treścią, a Twoje poprawki napisów zostają.
+4. Nie pasuje? **„Przywróć całość”** usuwa cięcia. Napisy ułożą się wtedy od nowa z transkryptu, więc ręczne poprawki napisów przepadną.
+5. Render i „Wyślij do Resolve” jak zwykle. W Resolve **każde cięcie to osobny klip** na osi, więc możesz je dalej przesuwać i skracać.
+
+Jeszcze nie ma (w drodze): zoomów na cięciach, które ukrywają skok obrazu, i przywracania pojedynczych wyciętych fragmentów kliknięciem.
+
+## 7. Aparat i pliki
 
 - **Nagrywaj w H.265 (XAVC HS)**, jeśli możesz. Komputer dekoduje go sprzętowo (Quick Sync), więc wszystko działa szybciej niż przy H.264 4:2:2, który idzie tylko na procesorze.
 - Pionowe nagrania z aparatu są obsługiwane: Hub odczytuje obrót z pliku.
 - Dźwięk z YouTube Hub zawsze pobiera w AAC, bo Resolve nie czyta Opusa. Nie musisz nic konwertować.
 - Klipuj tylko materiały, do których klient ma prawa.
 
-## 7. Do sprawdzenia i odesłania
+## 8. Do sprawdzenia i odesłania
 
 Po pierwszych dniach pracy daj znać:
 
@@ -170,6 +185,7 @@ Po pierwszych dniach pracy daj znać:
 - [ ] Czy **propozycje grafik** trafiają w sedno. Których coinów lub słów brakuje, a co proponuje niepotrzebnie?
 - [ ] Jakie **grafiki i animacje** najczęściej robisz ręcznie, a ich tu jeszcze nie ma (zrzuty tweetów, porównania dwóch coinów, odliczanie…)?
 - [ ] **Ranking i tier lista:** czy wyglądają jak u Kleina i Marka? Czy „Zaproponuj” wykrywa ranking z wypowiedzi (jak klient mówi miejsca)? Odeślij rolkę, przy której nie wykrył.
+- [ ] **Cięcie surówki:** wytnij pauzy i duble w 1–2 surowych nagraniach od Marka. Czy coś ważnego wypadło? Czy zostały duble? Napisz, w której sekundzie, i jeśli możesz, odeślij 1–2 minuty takiego nagrania (dostroję wykrywanie dubli).
 - [ ] **Style klientów:** czy przyciski Marek / Klein / MaxData dają napisy bliskie ich rolkom? Co odbiega (krój, kolor, wielkość, położenie, które słowa są kluczowe)? Zrzut ekranu + jedno zdanie wystarczy.
 - [ ] Jak długo trwa render z nowymi napisami (log: „Animacje grafik i napisów”) przy otwartym Resolve.
 - [ ] **Nowe szablony grafik:** które wyglądają profesjonalnie, a które trzeba poprawić? Ustaw w „Styl grafik” kolory i czcionki każdego klienta i zapisz format. Odeślij po jednej wyrenderowanej rolce na klienta.

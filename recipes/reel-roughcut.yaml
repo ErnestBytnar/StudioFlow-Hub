@@ -1,0 +1,7 @@
+id: reel-roughcut
+title: Cięcie pauz i dubli
+steps:
+  - id: plan
+    title: Cięcie pauz, wypełniaczy i dubli
+    capability: roughcut.plan@1
+    inputs: { transcript_path: $params.transcript_path, max_pause_ms: $params.max_pause_ms }

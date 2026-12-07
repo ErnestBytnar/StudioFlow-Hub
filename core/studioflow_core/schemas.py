@@ -185,6 +185,10 @@ class RenderRequest(BaseModel):
     target: Literal["express", "resolve"]
 
 
+class RoughCutRequest(BaseModel):
+    max_pause_ms: int = Field(default=220, ge=80, le=2000, description="Dłuższe pauzy są skracane do tej długości")
+
+
 class JobOut(BaseModel):
     id: str
     recipe: str

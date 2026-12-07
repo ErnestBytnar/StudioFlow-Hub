@@ -1,0 +1,161 @@
+"""build_reel against a fake Resolve API (the real one needs Resolve Studio running)."""
+
+from fractions import Fraction
+from pathlib import Path
+
+import bridge_plugin
+from studioflow_sdk import reel_otio
+from studioflow_sdk.testing import RecordingContext, invoke
+
+
+class FakeItem:
+    def __init__(self, info):
+        self.info = info
+        self.props = {}
+
+    def GetTrackTypeAndIndex(self):
+        return ["video", self.info["trackIndex"]]
+
+    def SetProperty(self, key, value):
+        self.props[key] = value
+        return True
+
+
+class FakeClip:
+    def __init__(self, path):
+        self.path = path
+
+    def GetClipProperty(self, key):
+        return self.path if key == "File Path" else ""
+
+    def SetThirdPartyMetadata(self, meta):
+        return True
+
+
+class FakeFolder:
+    def __init__(self, name):
+        self.name, self.clips, self.subs = name, [], []
+
+    def GetName(self):
+        return self.name
+
+    def GetSubFolderList(self):
+        return self.subs
+
+    def GetClipList(self):
+        return self.clips
+
+
+class FakeTimeline:
+    def __init__(self, name):
+        self.name, self.tracks, self.settings, self.markers = name, 1, {}, []
+
+    def GetName(self):
+        return self.name
+
+    def SetSetting(self, key, value):
+        self.settings[key] = value
+        return True
+
+    def GetStartFrame(self):
+        return 90000
+
+    def GetTrackCount(self, kind):
+        return self.tracks
+
+    def AddTrack(self, kind):
+        self.tracks += 1
+
+    def AddMarker(self, *args):
+        self.markers.append(args)
+
+
+class FakeMediaPool:
+    def __init__(self):
+        self.root, self.appended, self.timeline = FakeFolder("root"), [], None
+
+    def GetRootFolder(self):
+        return self.root
+
+    def AddSubFolder(self, parent, name):
+        f = FakeFolder(name)
+        parent.subs.append(f)
+        return f
+
+    def SetCurrentFolder(self, folder):
+        self.folder = folder
+
+    def ImportMedia(self, paths):
+        clips = [FakeClip(p) for p in paths]
+        self.folder.clips.extend(clips)
+        return clips
+
+    def CreateEmptyTimeline(self, name):
+        self.timeline = FakeTimeline(name)
+        return self.timeline
+
+    def AppendToTimeline(self, infos):
+        self.appended.extend(infos)
+        return [FakeItem(i) for i in infos]
+
+
+class FakeProject:
+    def __init__(self):
+        self.mp, self.timelines = FakeMediaPool(), []
+
+    def GetMediaPool(self):
+        return self.mp
+
+    def GetName(self):
+        return "Projekt"
+
+    def GetTimelineCount(self):
+        return len(self.timelines)
+
+    def SetCurrentTimeline(self, tl):
+        if tl not in self.timelines:
+            self.timelines.append(tl)
+        return True
+
+
+class FakeResolve:
+    def __init__(self):
+        self.project = FakeProject()
+
+    def GetProjectManager(self):
+        return self
+
+    def GetCurrentProject(self):
+        return self.project
+
+    def OpenPage(self, page):
+        return True
+
+
+def test_rough_cut_pieces_become_separate_clips(tmp_path: Path, monkeypatch):
+    import opentimelineio as otio
+
+    src = tmp_path / "Łódź surówka" / "Marek 01.mp4"
+    src.parent.mkdir()
+    src.write_bytes(b"x")
+    layer = {
+        "role": "full",
+        "crop": {"x": 0, "y": 0, "w": 1080, "h": 1920},
+        "slot": {"x": 0, "y": 0, "w": 1080, "h": 1920},
+    }
+    tl = reel_otio.build_timeline(
+        title="Cięcia", source=str(src), fps=Fraction(25), in_ms=0, out_ms=3000, layers=[layer], has_audio=True,
+        out_w=1080, out_h=1920, extra={}, segments=[[0, 1000], [2000, 2600]],
+    )  # fmt: skip
+    otio_path = tmp_path / "reel.otio"
+    otio.adapters.write_to_file(tl, str(otio_path))
+    fake = FakeResolve()
+    monkeypatch.setattr(bridge_plugin, "connect", lambda: fake)
+    out = invoke(
+        bridge_plugin.ResolveBridge(), "resolve.build_reel@1", RecordingContext(tmp_path / "ctx"),
+        otio_path=str(otio_path), timeline_name="Cięcia · SF 1", sf_id="r1", src_width=1080, src_height=1920,
+    )  # fmt: skip
+    assert out["created"] and not out["warnings"]
+    placed = [(i["startFrame"], i["endFrame"], i["recordFrame"]) for i in fake.project.mp.appended]
+    assert placed == [(0, 24, 90000), (50, 64, 90025)]
+    assert all("mediaType" not in i for i in fake.project.mp.appended)  # audio comes with the video clips

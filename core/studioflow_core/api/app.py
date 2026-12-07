@@ -42,6 +42,7 @@ from studioflow_core.schemas import (
     ReelOut,
     ReelPatch,
     RenderRequest,
+    RoughCutRequest,
     SecretIn,
     StorageOut,
     SystemOut,
@@ -278,6 +279,16 @@ def create_app(hub: Hub) -> FastAPI:
     @errors
     def relayout_reel(reel_id: str) -> JobOut:
         return JobOut.model_validate(hub.reels.relayout(reel_id))
+
+    @app.post("/api/reels/{reel_id}/roughcut", dependencies=secured, tags=["reels"])
+    @errors
+    def rough_cut_reel(reel_id: str, body: RoughCutRequest) -> JobOut:
+        return JobOut.model_validate(hub.reels.rough_cut(reel_id, body.max_pause_ms))
+
+    @app.delete("/api/reels/{reel_id}/roughcut", dependencies=secured, tags=["reels"])
+    @errors
+    def clear_rough_cut_reel(reel_id: str) -> ReelOut:
+        return hub.reels.clear_rough_cut(reel_id)
 
     def _reel_file(reel_id: str, kind: str) -> Path:
         reel = hub.reels.get(reel_id)

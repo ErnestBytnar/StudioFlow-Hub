@@ -183,23 +183,30 @@ class ResolveBridge(Plugin):
         for track_index, layer in enumerate(plan["video"], start=1):
             if track_index > int(tl.GetTrackCount("video") or 0):
                 tl.AddTrack("video")
-            info = {
-                "mediaPoolItem": src_clip,
-                "startFrame": layer["start_frame"],
-                "endFrame": layer["start_frame"] + layer["frames"] - 1,
-                "trackIndex": track_index,
-                "recordFrame": start,
-            }
-            if track_index > 1 or not plan.get("audio"):
-                info["mediaType"] = 1  # video only; audio comes with the bottom layer
-            items = mp.AppendToTimeline([info]) or []
+            # One timeline clip per kept piece (a rough cut): every cut stays editable in Resolve.
+            infos = []
+            for piece in layer.get("segments") or [layer]:
+                info = {
+                    "mediaPoolItem": src_clip,
+                    "startFrame": piece["start_frame"],
+                    "endFrame": piece["start_frame"] + piece["frames"] - 1,
+                    "trackIndex": track_index,
+                    "recordFrame": start + piece.get("record_frame", 0),
+                }
+                if track_index > 1 or not plan.get("audio"):
+                    info["mediaType"] = 1  # video only; audio comes with the bottom layer
+                infos.append(info)
+            items = mp.AppendToTimeline(infos) or []
             video_items = [it for it in items if it and it.GetTrackTypeAndIndex()[0] == "video"]
             if not video_items:
                 raise PluginError("Resolve nie wstawił klipu na oś", code="append_failed")
+            if len(video_items) < len(infos):
+                warnings.append(f"{layer['role']}: wstawiono {len(video_items)} z {len(infos)} części")
             props = transform_for(layer["crop"], layer["slot"], src_width, src_height, plan["width"], plan["height"])
-            for key, value in props.items():
-                if not video_items[0].SetProperty(key, value):
-                    warnings.append(f"{layer['role']}: {key}")
+            for item in video_items:
+                for key, value in props.items():
+                    if not item.SetProperty(key, value) and f"{layer['role']}: {key}" not in warnings:
+                        warnings.append(f"{layer['role']}: {key}")
             ctx.progress(0.4 + 0.15 * track_index, f"Warstwa {layer['role']}")
 
         for g in plan.get("graphics", []):

@@ -31,6 +31,7 @@ steps:
       media: $params.media
       in_ms: $params.in_ms
       out_ms: $params.out_ms
+      segments: $params.segments
       spec: $params.spec
       graphics: $steps.graphics.clips
       caption_clips: $steps.captions.clips

@@ -404,6 +404,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/reels/{reel_id}/roughcut": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Rough Cut Reel */
+        post: operations["rough_cut_reel_api_reels__reel_id__roughcut_post"];
+        /** Clear Rough Cut Reel */
+        delete: operations["clear_rough_cut_reel_api_reels__reel_id__roughcut_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/reels/{reel_id}/files/{kind}": {
         parameters: {
             query?: never;
@@ -1980,6 +1998,15 @@ export interface components {
              */
             target: "express" | "resolve";
         };
+        /** RoughCutRequest */
+        RoughCutRequest: {
+            /**
+             * Max Pause Ms
+             * @description Dłuższe pauzy są skracane do tej długości
+             * @default 220
+             */
+            max_pause_ms: number;
+        };
         /** SecretIn */
         SecretIn: {
             /** Value */
@@ -3141,6 +3168,76 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["JobOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    rough_cut_reel_api_reels__reel_id__roughcut_post: {
+        parameters: {
+            query?: {
+                token?: string | null;
+            };
+            header?: never;
+            path: {
+                reel_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoughCutRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    clear_rough_cut_reel_api_reels__reel_id__roughcut_delete: {
+        parameters: {
+            query?: {
+                token?: string | null;
+            };
+            header?: never;
+            path: {
+                reel_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReelOut"];
                 };
             };
             /** @description Validation Error */

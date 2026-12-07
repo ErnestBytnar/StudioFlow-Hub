@@ -872,7 +872,13 @@ Wyniki z 2026-12-06: [`docs/spikes.md`](docs/spikes.md). Potwierdzone: tryb A dz
 - Rough cut także jako krok przed shortami (wycięcie ciszy/wypełniaczy wewnątrz wybranego fragmentu).
 - **DoD**: surowe nagranie gadającej głowy (np. z ZV-E10 II) → recenzowalny rough cut w Resolve w kilka minut, bez dotykania materiału ręcznie.
 
-> **Status (2026-12-07):** [ADR 0006](docs/adr/0006-surowka-do-rolki.md). Zrobione: wtyczka `sf.roughcut` (`roughcut.plan@1`), czyli cięcie pauz, wypełniaczy i dubli z czasów słów, bez AI. Dalej: cięcia w rolce (OTIO z wieloma klipami), mapowanie czasu, punch-in, przegląd w edytorze.
+> **Status (2026-12-07):** [ADR 0006](docs/adr/0006-surowka-do-rolki.md). Zrobione:
+> - wtyczka `sf.roughcut` (`roughcut.plan@1`), czyli cięcie pauz, wypełniaczy i dubli z czasów słów, bez AI;
+> - cięcia w rolce (`media.cuts`, OTIO z osobnym klipem na każdą część, render ekspresowy i Resolve);
+> - mapowanie czasu napisów i grafik;
+> - przycisk „Wytnij pauzy i duble” w edytorze.
+>
+> Dalej: punch-in na cięciach, przegląd i przywracanie fragmentów w edytorze, kilka plików naraz.
 >
 > **Wymaganie użytkownika (2026-12-07): „surówka z dysku → gotowa rolka”.** Przykład: brat dostaje od Marka nagrania z aparatu (dysk/karta) i trzeba je profesjonalnie pociąć i zmontować. Cel: automat, a gdzie się nie da, automat robi większość i brat tylko zatwierdza.
 >

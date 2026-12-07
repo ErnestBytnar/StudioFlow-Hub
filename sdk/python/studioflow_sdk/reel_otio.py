@@ -32,6 +32,17 @@ def url_to_path(url: str) -> Path:
     return Path(p)
 
 
+def segment_frames(segments: list[tuple[int, int]] | list[list[int]], fps: Fraction) -> list[tuple[int, int]]:
+    """Source ranges in ms -> (start frame, frame count), frame-snapped; empty ones dropped.
+    The reel is these ranges back to back (a rough cut); one range = a plain trim."""
+    out: list[tuple[int, int]] = []
+    for a, b in segments:
+        fa, fb = round(Fraction(int(a), 1000) * fps), round(Fraction(int(b), 1000) * fps)
+        if fb > fa:
+            out.append((fa, fb - fa))
+    return out
+
+
 def build_timeline(
     *,
     title: str,
@@ -45,13 +56,20 @@ def build_timeline(
     out_h: int,
     extra: dict[str, Any],
     graphics: list[dict[str, Any]] | None = None,
+    segments: list[tuple[int, int]] | list[list[int]] | None = None,
 ) -> otio_t.schema.Timeline:
+    """``segments``: source ranges (ms) kept by a rough cut, in order; each becomes its own clip
+    on every layer track (separate, editable cuts in Resolve). Default: ``in_ms..out_ms``."""
     import opentimelineio as otio
 
     rate = float(fps)
-    start_f = round(Fraction(in_ms, 1000) * fps)
-    dur_f = round(Fraction(out_ms - in_ms, 1000) * fps)
-    rng = otio.opentime.TimeRange(otio.opentime.RationalTime(start_f, rate), otio.opentime.RationalTime(dur_f, rate))
+    parts = segment_frames(segments or [(in_ms, out_ms)], fps)
+    if not parts:
+        raise ValueError("empty reel range")
+    ranges = [
+        otio.opentime.TimeRange(otio.opentime.RationalTime(f, rate), otio.opentime.RationalTime(n, rate))
+        for f, n in parts
+    ]
     tl = otio.schema.Timeline(name=title)
     tl.global_start_time = otio.opentime.RationalTime(round(3600 * fps), rate)  # 01:00:00:00 like Resolve
     tl.metadata[SF] = {
@@ -60,17 +78,19 @@ def build_timeline(
         "fps": {"num": fps.numerator, "den": fps.denominator},
         "in_ms": in_ms,
         "out_ms": out_ms,
+        "cuts": len(parts) - 1,
         **extra,
     }
     for i, layer in enumerate(layers, start=1):
         track = otio.schema.Track(name=f"V{i} {layer['role']}", kind=otio.schema.TrackKind.Video)
-        clip = otio.schema.Clip(
-            name=layer["role"],
-            media_reference=otio.schema.ExternalReference(target_url=path_to_url(source)),
-            source_range=rng,
-        )
-        clip.metadata[SF] = {"role": layer["role"], "crop": layer["crop"], "slot": layer["slot"]}
-        track.append(clip)
+        for k, rng in enumerate(ranges):
+            clip = otio.schema.Clip(
+                name=layer["role"] if len(ranges) == 1 else f"{layer['role']} {k + 1}",
+                media_reference=otio.schema.ExternalReference(target_url=path_to_url(source)),
+                source_range=rng,
+            )
+            clip.metadata[SF] = {"role": layer["role"], "crop": layer["crop"], "slot": layer["slot"]}
+            track.append(clip)
         tl.tracks.append(track)
     # The caption layer (motion engine, id "captions") always gets the top track.
     caps = [g for g in graphics or [] if g.get("id") == "captions"]
@@ -94,13 +114,14 @@ def build_timeline(
         tl.tracks.append(track)
     if has_audio:
         a = otio.schema.Track(name="A1", kind=otio.schema.TrackKind.Audio)
-        aclip = otio.schema.Clip(
-            name="audio",
-            media_reference=otio.schema.ExternalReference(target_url=path_to_url(source)),
-            source_range=rng,
-        )
-        aclip.metadata[SF] = {"role": "audio"}
-        a.append(aclip)
+        for rng in ranges:
+            aclip = otio.schema.Clip(
+                name="audio",
+                media_reference=otio.schema.ExternalReference(target_url=path_to_url(source)),
+                source_range=rng,
+            )
+            aclip.metadata[SF] = {"role": "audio"}
+            a.append(aclip)
         tl.tracks.append(a)
     return tl
 
@@ -129,7 +150,11 @@ def _plain(value: Any) -> Any:
 
 
 def read_plan(otio_path: str | Path) -> dict[str, Any]:
-    """Flatten the reel timeline into a render plan (used by both compilers)."""
+    """Flatten the reel timeline into a render plan (used by both compilers).
+
+    ``video`` has one entry per layer track and ``audio`` one entry; their ``segments`` are the
+    source pieces ({start_frame, frames, record_frame}) back to back. ``start_frame``/``frames``
+    of the entry describe the whole span (first piece's start, total record length)."""
     import opentimelineio as otio
 
     tl = otio.adapters.read_from_file(str(otio_path))
@@ -146,20 +171,24 @@ def read_plan(otio_path: str | Path) -> dict[str, Any]:
         "graphics": [],
     }
     for track in tl.tracks:
+        layer: dict[str, Any] | None = None
         for clip in track.find_clips():
             m = _plain(clip.metadata.get(SF, {}))
             sr = clip.source_range
-            entry = {
-                "path": str(url_to_path(clip.media_reference.target_url)),
+            piece = {
                 "start_frame": round(sr.start_time.value),
                 "frames": round(sr.duration.value),
                 "record_frame": round(clip.range_in_parent().start_time.value),
-                **m,
             }
             if m.get("role") == "graphic":
-                plan["graphics"].append(entry)
-            elif m.get("role") == "audio":
-                plan["audio"] = entry
-            else:
-                plan["video"].append(entry)
+                plan["graphics"].append({"path": str(url_to_path(clip.media_reference.target_url)), **piece, **m})
+                continue
+            if layer is None:
+                layer = {"path": str(url_to_path(clip.media_reference.target_url)), **piece, **m, "segments": []}
+                if m.get("role") == "audio":
+                    plan["audio"] = layer
+                else:
+                    plan["video"].append(layer)
+            layer["segments"].append(piece)
+            layer["frames"] = piece["record_frame"] + piece["frames"] - layer["record_frame"]
     return plan

@@ -14,6 +14,7 @@ import { t } from "../i18n";
 import { chunkText, editChunkText } from "../lib/captions";
 import { defaultRegion, slots } from "../lib/geometry";
 import { formatMs, parseClockMs } from "../lib/time";
+import { type CutMedia, piecesOf, reelLength, skipTo, toReel, toSource } from "../lib/timemap";
 import { CAPTION_PRESETS, EMPHASIS_MODES } from "../motion/captions";
 import { CLIENT_LOOKS, type ClientLook } from "../motion/looks";
 import { useUi } from "../store";
@@ -102,11 +103,10 @@ export function ReelEditor({ reel }: { reel: Reel }) {
 
 function Editor({ reel }: { reel: Reel }) {
   const qc = useQueryClient();
-  const media = reel.media as Record<string, unknown> & {
-    probe: { width: number; height: number };
-    in_ms: number;
-    out_ms: number;
-  };
+  const media = reel.media as Record<string, unknown> &
+    CutMedia & {
+      probe: { width: number; height: number };
+    };
   const srcW = media.probe.width;
   const srcH = media.probe.height;
   const [spec, setSpec] = useState<ReelSpec>(reel.spec);
@@ -175,13 +175,20 @@ function Editor({ reel }: { reel: Reel }) {
   const [videoOk, setVideoOk] = useState(true);
   const [playing, setPlaying] = useState(false);
   const [clock, setClock] = useState(0);
-  const inMs = media.in_ms;
-  const outMs = media.out_ms;
-  const lengthMs = outMs - inMs;
+  // A rough cut plays the kept source pieces back to back (lib/timemap).
+  const cutsKey = JSON.stringify([media.in_ms, media.out_ms, media.cuts ?? null]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: recomputed only when the cut changes
+  const pieces = useMemo(() => piecesOf(media), [cutsKey]);
+  const inMs = pieces[0]?.srcIn ?? media.in_ms;
+  const lengthMs = reelLength(pieces);
+  const reelTime = useCallback(
+    (srcMs: number) => toReel(srcMs, pieces) ?? toReel(skipTo(srcMs, pieces) ?? inMs, pieces) ?? 0,
+    [pieces, inMs],
+  );
   const timeMs = useCallback(() => {
     const v = videoRef.current;
-    return v && videoOk ? Math.max(0, v.currentTime * 1000 - inMs) : 0;
-  }, [inMs, videoOk]);
+    return v && videoOk ? reelTime(v.currentTime * 1000) : 0;
+  }, [reelTime, videoOk]);
   // Until the video has a decoded frame (or if it cannot play), draw the still frame instead.
   const mediaEl = useCallback(() => {
     const v = videoRef.current;
@@ -191,22 +198,33 @@ function Editor({ reel }: { reel: Reel }) {
   useEffect(() => {
     const v = videoRef.current;
     if (!v) return;
-    const onTime = () => {
-      if (v.currentTime * 1000 >= outMs) {
-        v.currentTime = inMs / 1000;
-      }
-      setClock(Math.max(0, v.currentTime * 1000 - inMs));
+    // Checked every animation frame while playing: cut-out parts are jumped over on time
+    // (timeupdate fires only ~4x a second).
+    let raf = 0;
+    const tick = () => {
+      const to = skipTo(v.currentTime * 1000, pieces, 25);
+      if (to !== null) v.currentTime = to / 1000;
+      setClock(reelTime(v.currentTime * 1000));
+      if (!v.paused) raf = requestAnimationFrame(tick);
     };
+    const onPlay = () => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(tick);
+    };
+    const onTime = () => setClock(reelTime(v.currentTime * 1000));
     const onMeta = () => {
-      v.currentTime = inMs / 1000 + 0.5;
+      v.currentTime = toSource(500, pieces) / 1000;
     };
+    v.addEventListener("play", onPlay);
     v.addEventListener("timeupdate", onTime);
     v.addEventListener("loadedmetadata", onMeta);
     return () => {
+      cancelAnimationFrame(raf);
+      v.removeEventListener("play", onPlay);
       v.removeEventListener("timeupdate", onTime);
       v.removeEventListener("loadedmetadata", onMeta);
     };
-  }, [inMs, outMs]);
+  }, [pieces, reelTime]);
 
   const togglePlay = useCallback(() => {
     const v = videoRef.current;
@@ -234,7 +252,7 @@ function Editor({ reel }: { reel: Reel }) {
 
   const seek = (ms: number) => {
     const v = videoRef.current;
-    if (v) v.currentTime = (inMs + ms) / 1000;
+    if (v) v.currentTime = toSource(ms, pieces) / 1000;
   };
 
   // --- actions --------------------------------------------------------------------
@@ -336,6 +354,7 @@ function Editor({ reel }: { reel: Reel }) {
               </div>
             )}
             <TrimFields reel={reel} />
+            <RoughCut reel={reel} lengthMs={lengthMs} />
           </div>
           <div className="flex shrink-0 flex-col items-center">
             <div className="label mb-1 self-start">{t("editor.preview")}</div>
@@ -738,6 +757,58 @@ function TrimFields({ reel }: { reel: Reel }) {
         onBlur={(e) => commit("out_ms", e.target.value)}
       />
       {err && <span className="text-err">{err}</span>}
+    </div>
+  );
+}
+
+/** Rough cut of raw footage (ADR 0006): pauses, fillers and retakes cut without AI. */
+function RoughCut({ reel, lengthMs }: { reel: Reel; lengthMs: number }) {
+  const qc = useQueryClient();
+  const media = reel.media as unknown as CutMedia & { cut_removed?: { reason: string }[] };
+  const cut = useMutation({
+    mutationFn: () => api.roughCut(reel.id),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["jobs"] }),
+  });
+  const clear = useMutation({ mutationFn: () => api.clearRoughCut(reel.id) });
+  const cuts = media.cuts ?? [];
+  const removed = media.cut_removed ?? [];
+  const count = (reason: string) => removed.filter((r) => r.reason === reason).length;
+  return (
+    <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
+      {cuts.length ? (
+        <>
+          <span className="text-ai">
+            {t("editor.roughCut.done", {
+              saved: formatMs(media.out_ms - media.in_ms - lengthMs),
+              parts: String(cuts.length),
+              retakes: String(count("retake")),
+              fillers: String(count("filler")),
+            })}
+          </span>
+          <button
+            type="button"
+            className="btn py-1 text-xs"
+            disabled={clear.isPending}
+            onClick={() => clear.mutate()}
+            title={t("editor.roughCut.clearHint")}
+          >
+            {t("editor.roughCut.clear")}
+          </button>
+        </>
+      ) : (
+        <button
+          type="button"
+          className="btn py-1 text-xs"
+          disabled={cut.isPending}
+          onClick={() => cut.mutate()}
+          title={t("editor.roughCut.hint")}
+        >
+          {t("editor.roughCut.run")}
+        </button>
+      )}
+      {(cut.error || clear.error) && (
+        <span className="text-err">{((cut.error || clear.error) as Error).message}</span>
+      )}
     </div>
   );
 }

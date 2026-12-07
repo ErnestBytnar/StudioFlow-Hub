@@ -102,3 +102,47 @@ def test_graphics_overlay_timing_and_lanes(tmp_path: Path):
     assert r_during[0] > 200 and r_during[1] < 60, r_during
     assert not (r_before[0] > 200 and r_before[1] < 60), r_before
     assert not (r_after[0] > 200 and r_after[1] < 60), r_after
+
+
+def _color_thirds(dest: Path) -> Path:
+    """3 s at 25 fps: red, then green, then blue (one second each), with a tone."""
+    graph = (
+        "color=c=red:s=1920x1080:r=25:d=1[a];color=c=lime:s=1920x1080:r=25:d=1[b];"
+        "color=c=blue:s=1920x1080:r=25:d=1[c];[a][b][c]concat=n=3:v=1:a=0[v]"
+    )
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    subprocess.run(
+        [TOOLS["ffmpeg"], "-hide_banner", "-loglevel", "error", "-y", "-filter_complex", graph,
+         "-f", "lavfi", "-i", "sine=frequency=440:duration=3", "-map", "[v]", "-map", "0:a",
+         "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", str(dest)],
+        check=True,
+    )  # fmt: skip
+    return dest
+
+
+def test_rough_cut_keeps_only_the_kept_pieces(tmp_path: Path):
+    from studioflow_sdk import reel_otio
+
+    src = _color_thirds(tmp_path / "surówka ą" / "Marek 01.mp4")
+    media = {"width": 1920, "height": 1080, "fps": {"num": 25, "den": 1}, "duration_ms": 3000, "has_audio": True}
+    plugin = ReelPlugin()
+    comp = invoke(
+        plugin, "reel.compose@1", RecordingContext(tmp_path / "c", tools=TOOLS), title="Cięcia", source_path=str(src),
+        media=media, in_ms=0, out_ms=3000, spec={"layout": "full"}, segments=[[0, 1000], [2000, 3000]],
+    )  # fmt: skip
+    assert comp["duration_ms"] == 2000
+    plan = reel_otio.read_plan(comp["otio_path"])
+    assert [(p["start_frame"], p["frames"], p["record_frame"]) for p in plan["video"][0]["segments"]] == [
+        (0, 25, 0),
+        (50, 25, 25),
+    ]
+    assert plan["video"][0]["frames"] == 50 and len(plan["audio"]["segments"]) == 2
+    out = invoke(plugin, "reel.render@1", RecordingContext(tmp_path / "r", tools=TOOLS), otio_path=comp["otio_path"])
+    v = next(s for s in probe(out["path"]) if s["codec_type"] == "video")
+    assert abs(float(v["duration"]) - 2.0) < 0.1
+    # The green middle second is cut: red until 1 s, then blue.
+    red, blue = _pixel(out["path"], 0.5, 540, 960), _pixel(out["path"], 1.5, 540, 960)
+    assert red[0] > 200 and red[2] < 60, red
+    assert blue[2] > 200 and blue[1] < 60, blue
+    last_red, first_blue = _pixel(out["path"], 0.96, 540, 960), _pixel(out["path"], 1.0, 540, 960)
+    assert last_red[0] > 200 and first_blue[2] > 200, (last_red, first_blue)

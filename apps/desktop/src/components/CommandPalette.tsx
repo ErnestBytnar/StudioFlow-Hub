@@ -53,6 +53,7 @@ export function CommandPalette() {
                 { label: t("palette.renderExpress"), fn: () => render("express") },
                 { label: t("palette.sendResolve"), fn: () => render("resolve") },
                 { label: t("palette.suggestGraphics"), fn: () => api.suggestGraphics(reelId) },
+                { label: t("palette.roughCut"), fn: () => api.roughCut(reelId) },
               ]
             : []),
         ].map((item) => (

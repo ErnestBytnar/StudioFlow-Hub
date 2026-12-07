@@ -16,9 +16,18 @@ Brat dostaje od klientów surowe nagrania z aparatu (np. Marek: gadająca głowa
    - **duble**: zdanie powtórzone w ciągu 3 kolejnych zdań (fałszywy start albo drugie podejście, ten sam początek, podobieństwo słów ≥ 0,6) wypada, a zostaje późniejsze;
    - wynik: `keep` (zakresy źródła w ms, po kolei) i `removed` z powodem (`silence|filler|retake`) i tekstem, do przeglądu przez brata.
 2. **Ta sama rolka, ten sam edytor.** Surówka to kolejny punkt startu rolki (jak VOD z YouTube). Plan cięć trafia do rolki, a reszta przepływu (styl klienta, napisy, grafiki, MP4/Resolve) się nie zmienia.
-3. **Kolejne kroki integracji** (do zrobienia):
-   1. `ReelSpec.cuts`: zakresy `keep`. Compose buduje OTIO z wieloma klipami na ścieżkę (każde cięcie to osobny, edytowalny klip w Resolve), a render ekspresowy skleja odcinki.
-   2. **Mapowanie czasu** źródło → rolka po cięciach: napisy i grafiki przesuwają się razem z treścią. Plan grafik i napisy liczą się na czasie rolki.
+3. **Kolejne kroki integracji:**
+   1. ~~Cięcia w rolce~~ (zrobione 2026-12-07):
+      - `media.cuts`: zachowane zakresy źródła w ms, wyrównane do klatek, wewnątrz `in_ms..out_ms`. `media.cut_removed`: co wycięto i dlaczego;
+      - API: `POST/DELETE /api/reels/{id}/roughcut`, przepis `reel-roughcut`;
+      - compose: `segments` → OTIO z jednym klipem na część na każdej ścieżce. Bridge wstawia każdą część osobno;
+      - render ekspresowy czyta źródło raz (`select` po numerach klatek), dźwięk to `atrim` + 4 ms fade + `concat`, żeby cięcia nie klikały.
+   2. ~~Mapowanie czasu~~ (zrobione 2026-12-07):
+      - jedno mapowanie: `core/.../services/timemap.py`, a w UI `lib/timemap.ts`;
+      - początki części w rolce liczone z pełnych klatek, tak samo jak w OTIO;
+      - napisy i grafiki przemapowane przy cięciu (ręczne poprawki zostają);
+      - plan grafik i przeliczenie napisów dostają transkrypt w czasie rolki (wycięte słowa pominięte);
+      - podgląd przeskakuje wycięte fragmenty (sprawdzane co klatkę animacji).
    3. **Punch-in** na cięciach: naprzemienny zoom 100% / 112–120% na twarz, żeby ukryć skoki obrazu. W Resolve jako Zoom klipu, w ekspresowym jako crop.
    4. **Przegląd w edytorze**: transkrypt z przekreślonymi wyciętymi słowami (fiolet = decyzja automatu); klik przywraca fragment. Niepewne cięcia jako markery w Resolve.
    5. Wiele plików naraz (kolejne ujęcia), obrót z metadanych, LUT S-Log3 → Rec.709, głośność −14 LUFS, muzyka z duckingiem.

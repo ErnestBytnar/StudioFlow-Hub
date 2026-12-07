@@ -19,31 +19,54 @@ def _sec(frames: int, fps: Fraction) -> str:
     return f"{float(Fraction(frames) / fps):.6f}"
 
 
+def _pieces(entry: dict[str, Any]) -> list[dict[str, int]]:
+    return entry.get("segments") or [
+        {"start_frame": entry["start_frame"], "frames": entry["frames"], "record_frame": 0}
+    ]
+
+
 def build_render_args(plan: dict[str, Any]) -> tuple[list[str], list[str]]:
-    """Return (input args, filter/mapping args) for the express render of a plan."""
+    """Return (input args, filter/mapping args) for the express render of a plan.
+
+    A rough cut (several source pieces) reads the source once over the whole span and keeps
+    the pieces' frames with ``select``; audio pieces get 4 ms fades so the cuts do not click."""
     fps: Fraction = plan["fps"]
     w, h = plan["width"], plan["height"]
-    inputs: list[tuple[str, int, int]] = []
+    inputs: list[tuple[Any, ...]] = []
     input_args: list[str] = []
+    graph: list[str] = []
 
     def input_index(entry: dict[str, Any]) -> int:
-        key = (entry["path"], entry["start_frame"], entry["frames"])
+        pieces = _pieces(entry)
+        key = (entry["path"], tuple((p["start_frame"], p["frames"]) for p in pieces))
         if key not in inputs:
             inputs.append(key)
-            input_args.extend(
-                ["-ss", _sec(entry["start_frame"], fps), "-t", _sec(entry["frames"], fps), "-i", entry["path"]]
-            )
+            first = pieces[0]["start_frame"]
+            span = max(p["start_frame"] + p["frames"] for p in pieces) - first
+            input_args.extend(["-ss", _sec(first, fps), "-t", _sec(span, fps), "-i", entry["path"]])
         return inputs.index(key)
+
+    def video_in(entry: dict[str, Any]) -> str:
+        """Filter chain start for the entry's video, cut to its pieces."""
+        idx = input_index(entry)
+        pieces = _pieces(entry)
+        if len(pieces) == 1:
+            return f"[{idx}:v]"
+        first = pieces[0]["start_frame"]
+        keep = "+".join(
+            f"between(n,{p['start_frame'] - first},{p['start_frame'] - first + p['frames'] - 1})" for p in pieces
+        )
+        return f"[{idx}:v]select='{keep}',setpts=N*{fps.denominator}/{fps.numerator}/TB,"
 
     total = max((v["frames"] for v in plan["video"]), default=0)
     rate = f"{fps.numerator}/{fps.denominator}"
-    graph = [f"color=c=black:s={w}x{h}:r={rate}:d={_sec(total, fps)}[bg]"]
+    graph.append(f"color=c=black:s={w}x{h}:r={rate}:d={_sec(total, fps)}[bg]")
     last = "bg"
     for i, v in enumerate(plan["video"]):
-        idx = input_index(v)
         c, s = v["crop"], v["slot"]
+        src = video_in(v)  # "[i:v]" or "[i:v]select=…,setpts=…," (a rough cut)
         graph.append(
-            f"[{idx}:v]crop={c['w']}:{c['h']}:{c['x']}:{c['y']},scale={s['w']}:{s['h']}:flags=lanczos,setsar=1[l{i}]"
+            f"{src}crop={c['w']}:{c['h']}:{c['x']}:{c['y']},scale={s['w']}:{s['h']}:flags=lanczos,setsar=1[l{i}]"
         )
         graph.append(f"[{last}][l{i}]overlay=x={s['x']}:y={s['y']}:eof_action=pass[o{i}]")
         last = f"o{i}"
@@ -56,10 +79,24 @@ def build_render_args(plan: dict[str, Any]) -> tuple[list[str], list[str]]:
         graph.append(f"[{last}][g{k}]overlay=x=0:y=0:eof_action=pass:enable='between(t,{start},{end})'[go{k}]")
         last = f"go{k}"
     graph.append(f"[{last}]format=yuv420p[vout]")
-    maps = ["-filter_complex", ";".join(graph), "-map", "[vout]"]
-    if plan.get("audio"):
-        maps += ["-map", f"{input_index(plan['audio'])}:a:0"]
-    maps += ["-r", rate, "-fps_mode", "cfr", "-t", _sec(total, fps)]
+    maps = ["-map", "[vout]"]
+    audio = plan.get("audio")
+    if audio:
+        idx = input_index(audio)
+        pieces = _pieces(audio)
+        if len(pieces) == 1:
+            maps += ["-map", f"{idx}:a:0"]
+        else:
+            first = pieces[0]["start_frame"]
+            for k, p in enumerate(pieces):
+                a, n = p["start_frame"] - first, p["frames"]
+                graph.append(
+                    f"[{idx}:a:0]atrim=start={_sec(a, fps)}:end={_sec(a + n, fps)},asetpts=PTS-STARTPTS,"
+                    f"afade=t=in:d=0.004,afade=t=out:st={float(Fraction(n) / fps) - 0.004:.6f}:d=0.004[ap{k}]"
+                )
+            graph.append("".join(f"[ap{k}]" for k in range(len(pieces))) + f"concat=n={len(pieces)}:v=0:a=1[aout]")
+            maps += ["-map", "[aout]"]
+    maps = ["-filter_complex", ";".join(graph), *maps, "-r", rate, "-fps_mode", "cfr", "-t", _sec(total, fps)]
     return input_args, maps
 
 
@@ -103,9 +140,11 @@ class ReelPlugin(Plugin):
         spec: dict[str, Any],
         graphics: list[dict[str, Any]] | None = None,
         caption_clips: list[dict[str, Any]] | None = None,
+        segments: list[list[int]] | None = None,
     ) -> dict[str, Any]:
         """``graphics``: clips from motion.render@1 (full frame, alpha, with start_frame); the clip
-        with id "captions" is the caption layer and goes on the top track."""
+        with id "captions" is the caption layer and goes on the top track. ``segments``: source
+        ranges (ms) kept by a rough cut, played back to back (default: ``in_ms..out_ms``)."""
         out_ms = out_ms if out_ms is not None else int(media["duration_ms"])
         if out_ms <= in_ms:
             raise PluginError("Pusty zakres rolki", code="bad_range")
@@ -126,12 +165,14 @@ class ReelPlugin(Plugin):
             out_h=out_h,
             extra={"layout": spec.get("layout"), "style": style},
             graphics=[*(graphics or []), *(caption_clips or [])],
+            segments=segments,
         )
         otio_path = ctx.output_path("reel.otio")
         import opentimelineio as otio
 
         otio.adapters.write_to_file(tl, str(otio_path))
-        return {"otio_path": str(otio_path), "duration_ms": out_ms - in_ms, "layers": layers}
+        frames = sum(n for _, n in timeline.segment_frames(segments or [(in_ms, out_ms)], fps))
+        return {"otio_path": str(otio_path), "duration_ms": round(Fraction(frames) / fps * 1000), "layers": layers}
 
     @capability("reel.render@1")
     def render(

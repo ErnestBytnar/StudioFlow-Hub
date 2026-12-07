@@ -31,7 +31,7 @@ Szczegóły i liczby: `docs/spikes.md`, ARCHITEKTURA.md §0.1 i §2.6.
 ## Status
 
 - Klienci brata: Klein, MaxData, Marek (ich style wolno odtwarzać wiernie, ADR 0005).
-- W toku: **surówka z dysku → rolka** ([ADR 0006](docs/adr/0006-surowka-do-rolki.md)); jest `sf.roughcut` (`roughcut.plan@1`), a integracja z rolką jest następna.
+- W toku: **surówka z dysku → rolka** ([ADR 0006](docs/adr/0006-surowka-do-rolki.md)). Są `sf.roughcut` (`roughcut.plan@1`) i cięcia w rolce (`media.cuts`). Czas źródło ↔ rolka liczą tylko `services/timemap.py` (rdzeń) i `lib/timemap.ts` (UI); inne miejsca kodu nie mogą robić tego samodzielnie.
 - Render: grafiki i napisy to osobne kroki `motion.render@1` (`graphics`, `captions`) z osobnym cache.
 - Aktualny etap: **Etap 1 w wersji z ADR 0001: fundament + przepływ „VOD → rolka”** (Etap 0b pominięty), plus **grafiki v1 z Etapu 3** wg [ADR 0002](docs/adr/0002-grafiki-v1.md): biblioteka, wykresy coinów, propozycje z transkryptu, animacje, oraz **grafiki v2 (faza 1: silnik motion, 11 szablonów, pakiet marki, plan grafik)** wg [ADR 0004](docs/adr/0004-grafiki-v2-motion.md), oraz **Clip Radar + Autopilot v1 z Etapu 4** wg [ADR 0003](docs/adr/0003-clip-radar-autopilot-llm.md): sygnały (czat, głos, heatmap) + LLM `llm.structured@1` z trzema dostawcami (Gemini darmowy limit – domyślny, Claude płatny, Ollama lokalnie) albo „Bez AI”. UI na razie w przeglądarce, Tauri przy pakowaniu.
 - Testy stanowiska brata: `spikes/etap0/` (README dla brata). Weryfikacja na tej maszynie:
