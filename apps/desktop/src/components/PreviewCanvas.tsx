@@ -1,85 +1,10 @@
 import { useEffect, useRef } from "react";
-import type { CaptionChunk, CaptionStyle, GraphicItem, ReelSpec } from "../api/client";
-import { activeChunk, activeWordIndex, displayWord } from "../lib/captions";
+import type { CaptionChunk, GraphicItem, ReelSpec } from "../api/client";
 import { fitCrop, slots } from "../lib/geometry";
+import { drawCaptions } from "../motion/captions";
 import { boxOf, brandOf, drawItem } from "../motion/engine";
 import { previewAssets } from "../motion/preview";
 import type { Brand } from "../motion/types";
-
-const SINGLE = new Set(["a", "i", "o", "u", "w", "z"]);
-
-function splitLines(words: string[], lines: number): number[][] {
-  const n = words.length;
-  if (lines < 2 || n < 2) return [words.map((_, i) => i)];
-  let best = -1;
-  let bestCost = Number.POSITIVE_INFINITY;
-  for (let k = 1; k < n; k++) {
-    if (SINGLE.has(words[k - 1].toLowerCase())) continue;
-    const a = words.slice(0, k).join(" ").length;
-    const b = words.slice(k).join(" ").length;
-    if (Math.abs(a - b) < bestCost) {
-      bestCost = Math.abs(a - b);
-      best = k;
-    }
-  }
-  if (best < 0) return [words.map((_, i) => i)];
-  return [Array.from({ length: best }, (_, i) => i), Array.from({ length: n - best }, (_, i) => best + i)];
-}
-
-function popScale(elapsed: number): number {
-  if (elapsed < 80) return 0.7 + 0.38 * (elapsed / 80);
-  if (elapsed < 150) return 1.08 - 0.08 * ((elapsed - 80) / 70);
-  return 1;
-}
-
-function drawCaptions(
-  ctx: CanvasRenderingContext2D,
-  chunk: CaptionChunk,
-  ms: number,
-  st: CaptionStyle,
-  k: number,
-) {
-  const words = chunk.words.map((w) => displayWord(w.text, st));
-  if (!words.length) return;
-  const anim = st.animation;
-  const perWord = anim === "highlight" || anim === "pop_highlight" || anim === "reveal";
-  const active = perWord ? activeWordIndex(chunk, ms) : -1;
-  const pop = anim === "pop" || anim === "pop_highlight" ? popScale(ms - chunk.start_ms) : 1;
-  const size = st.size * k;
-  const font = (s: number) => `bold ${s}px "${st.font}", "Arial Black", sans-serif`;
-  const lines = splitLines(words, st.lines);
-  const lineH = size * 1.15;
-  const cx = 540 * k;
-  const cy0 = 1920 * st.position * k - ((lines.length - 1) * lineH) / 2;
-  ctx.lineJoin = "round";
-  ctx.textBaseline = "middle";
-  lines.forEach((idxs, li) => {
-    const scales = idxs.map((i) => (i === active && anim !== "reveal" ? 1.12 : 1) * pop);
-    ctx.font = font(size);
-    const space = ctx.measureText(" ").width;
-    const widths = idxs.map((i, j) => {
-      ctx.font = font(size * scales[j]);
-      return ctx.measureText(words[i]).width;
-    });
-    const total = widths.reduce((a, b) => a + b, 0) + space * (idxs.length - 1);
-    let x = cx - total / 2;
-    const y = cy0 + li * lineH;
-    idxs.forEach((i, j) => {
-      const hidden = anim === "reveal" && i > active;
-      ctx.font = font(size * scales[j]);
-      if (!hidden) {
-        if (st.outline > 0) {
-          ctx.lineWidth = st.outline * 2 * k;
-          ctx.strokeStyle = st.outline_color;
-          ctx.strokeText(words[i], x, y);
-        }
-        ctx.fillStyle = i === active && anim !== "reveal" ? st.highlight : st.color;
-        ctx.fillText(words[i], x, y);
-      }
-      x += widths[j] + space;
-    });
-  });
-}
 
 /** Draw the reel's graphics with the motion engine (the same code renders the final clips). */
 function drawGraphics(
@@ -156,8 +81,7 @@ export function PreviewCanvas({ media, spec, captions, graphics = [], timeMs, sr
       }
       const ms = timeMs();
       drawGraphics(ctx, gs, brandOf(sp.brand), ms, k);
-      const chunk = activeChunk(caps, ms);
-      if (chunk) drawCaptions(ctx, chunk, ms, sp.style, k);
+      drawCaptions(ctx, caps, ms, sp.style, { scale: k });
     };
     draw();
     return () => cancelAnimationFrame(raf);

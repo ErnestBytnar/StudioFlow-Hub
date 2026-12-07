@@ -2,7 +2,7 @@ id: reel-render
 title: Render rolki (ekspresowy)
 steps:
   - id: graphics
-    title: Animacje grafik
+    title: Animacje grafik i napisów
     capability: motion.render@1
     inputs:
       items: $params.graphics
@@ -22,7 +22,6 @@ steps:
       in_ms: $params.in_ms
       out_ms: $params.out_ms
       spec: $params.spec
-      captions: $params.captions
       graphics: $steps.graphics.clips
     weight: 0.3
   - id: render

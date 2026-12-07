@@ -19,7 +19,7 @@ from studioflow_core.db.models import Format, Job, Reel
 from studioflow_core.db.session import Database
 from studioflow_core.events import EventBus
 from studioflow_core.jobs.engine import JobEngine
-from studioflow_core.schemas import ReelCreate, ReelOut, ReelPatch, ReelSpec
+from studioflow_core.schemas import CaptionStyle, ReelCreate, ReelOut, ReelPatch, ReelSpec
 from studioflow_core.services.settings import SettingsService
 from studioflow_core.services.system import ensure_space
 
@@ -70,6 +70,14 @@ def _clock_ms(text: str | None) -> int | None:
     for p in parts:
         total = total * 60 + Fraction(p)
     return round(total * 1000)
+
+
+def _caption_half(style: CaptionStyle) -> float:
+    """Half the height of the caption block, as a fraction of the frame (graphics keep away)."""
+    if style.preset == "classic":
+        return style.lines * style.size * 1.15 / 2 / 1920 + 0.02
+    # Motion-engine looks: a lead-in line plus up to two key-word lines (captions.ts LOOKS).
+    return style.size * 3.6 / 2 / 1920 + 0.02
 
 
 def shift_captions(captions: list[dict[str, Any]], delta_ms: int, length_ms: int | None) -> list[dict[str, Any]]:
@@ -261,7 +269,7 @@ class ReelService:
             "out_ms": m["out_ms"],
             "spec": reel.spec.model_dump(mode="json"),
             "captions": captions,
-            "graphics": self._render_graphics(reel),
+            "graphics": self._render_graphics(reel) + self._caption_layer(reel, captions),
             # Render page of the motion engine (part of the UI build); its file stamp is part of
             # the cache key, so a rebuilt engine re-renders graphics.
             "engine": str(self.ui_dist / "motion.html") if self.ui_dist else "",
@@ -285,6 +293,32 @@ class ReelService:
         return self.engine.submit(
             "reel-resolve", title=f"Do Resolve: {reel.title}", params=params, owner=f"reel:{reel.id}"
         )
+
+    @staticmethod
+    def _caption_layer(reel: ReelOut, captions: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        """The captions as one motion-engine layer over the whole reel (on top of the graphics)."""
+        m = reel.media or {}
+        length = int(m.get("out_ms", 0)) - int(m.get("in_ms", 0))
+        if length <= 0 or not any(c.get("words") for c in captions):
+            return []
+        style = reel.spec.style.model_dump(mode="json")
+        return [
+            {
+                "id": "captions",
+                "template": "captions",
+                "params": {"chunks": captions, "style": style},
+                "start_ms": 0,
+                "end_ms": length,
+                "x": 0.5,
+                "y": style["position"],
+                "w": 1.0,
+                "rotation": 0,
+                "anim_in": "none",
+                "anim_out": "none",
+                "idle": "none",
+                "approved": True,
+            }
+        ]
 
     def _render_graphics(self, reel: ReelOut) -> list[dict[str, Any]]:
         """Approved graphics with their library files (proposals not yet approved are left out)."""
@@ -330,6 +364,7 @@ class ReelService:
                     "split": reel.spec.split,
                     "order": reel.spec.order,
                     "caption_y": reel.spec.style.position,
+                    "caption_half": _caption_half(reel.spec.style),
                 },
                 "as_of": date.today().isoformat(),
             },

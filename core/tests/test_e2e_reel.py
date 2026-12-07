@@ -127,4 +127,5 @@ def test_reel_from_local_file_to_express_mp4(client, tmp_path):
         time.sleep(0.5)
     assert j["status"] == "done", j["error"]
     clips = j["result"]["steps"]["graphics"]["clips"]
-    assert [(c["id"], c["start_frame"], c["frames"]) for c in clips] == [("g1", 12, 38)]  # 25 fps
+    # 25 fps; the caption layer (motion engine) spans the whole 3 s reel on top
+    assert [(c["id"], c["start_frame"], c["frames"]) for c in clips] == [("g1", 12, 38), ("captions", 0, 75)]

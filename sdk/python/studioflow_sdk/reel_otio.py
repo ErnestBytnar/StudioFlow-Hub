@@ -41,7 +41,6 @@ def build_timeline(
     out_ms: int,
     layers: list[dict[str, Any]],
     has_audio: bool,
-    ass_path: str,
     out_w: int,
     out_h: int,
     extra: dict[str, Any],
@@ -73,7 +72,9 @@ def build_timeline(
         clip.metadata[SF] = {"role": layer["role"], "crop": layer["crop"], "slot": layer["slot"]}
         track.append(clip)
         tl.tracks.append(track)
-    lanes = assign_lanes(graphics or [])
+    # The caption layer (motion engine, id "captions") always gets the top track.
+    caps = [g for g in graphics or [] if g.get("id") == "captions"]
+    lanes = assign_lanes([g for g in graphics or [] if g.get("id") != "captions"]) + ([caps] if caps else [])
     for lane_no, lane in enumerate(lanes, start=1):
         track = otio.schema.Track(name=f"V{len(layers) + lane_no} graphics {lane_no}", kind=otio.schema.TrackKind.Video)
         pos = 0
@@ -91,17 +92,6 @@ def build_timeline(
             track.append(clip)
             pos = g["start_frame"] + g["frames"]
         tl.tracks.append(track)
-    cap_track = otio.schema.Track(name=f"V{len(layers) + len(lanes) + 1} captions", kind=otio.schema.TrackKind.Video)
-    cap = otio.schema.Clip(
-        name="captions",
-        media_reference=otio.schema.ExternalReference(target_url=path_to_url(ass_path)),
-        source_range=otio.opentime.TimeRange(
-            otio.opentime.RationalTime(0, rate), otio.opentime.RationalTime(dur_f, rate)
-        ),
-    )
-    cap.metadata[SF] = {"role": "captions", "format": "ass"}
-    cap_track.append(cap)
-    tl.tracks.append(cap_track)
     if has_audio:
         a = otio.schema.Track(name="A1", kind=otio.schema.TrackKind.Audio)
         aclip = otio.schema.Clip(
@@ -152,7 +142,6 @@ def read_plan(otio_path: str | Path) -> dict[str, Any]:
         "fps": fps,
         "meta": meta,
         "video": [],
-        "captions": None,
         "audio": None,
         "graphics": [],
     }
@@ -169,8 +158,6 @@ def read_plan(otio_path: str | Path) -> dict[str, Any]:
             }
             if m.get("role") == "graphic":
                 plan["graphics"].append(entry)
-            elif m.get("role") == "captions":
-                plan["captions"] = entry
             elif m.get("role") == "audio":
                 plan["audio"] = entry
             else:

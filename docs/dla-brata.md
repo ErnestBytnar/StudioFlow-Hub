@@ -41,6 +41,16 @@
    - Przycisk „✓ liczba” zatwierdza wszystkie napisy naraz.
    - Kliknięcie czasu przy napisie przewija film do tego miejsca.
    - Po zmianie liczby słów lub znaków w linii kliknij „Przelicz podział napisów”.
+   - **Styl klienta jednym kliknięciem** (panel „Styl napisów”): **Marek**, **Marek – szeryf**, **Klein**, **MaxData**.
+     - Każdy przycisk ustawia wygląd napisów i kolory grafik klienta, a potem dzieli napisy od nowa. Ręczne poprawki napisów wtedy znikają, więc wybierz styl **przed** poprawianiem.
+     - Na koniec „Zapisz format klienta”, żeby każda kolejna rolka miała ten styl od razu.
+   - **Wygląd napisów:**
+     - *Klasyczny*: jak dotąd, słowo po słowie z podświetleniem;
+     - *Kinetyczny*: drobne słowa i duża, pochylona fraza kluczowa w kolorze akcentu, schodkowo;
+     - *Redakcyjny*: szeryfowy;
+     - *Czysty*: drobny tekst i kluczowe słowo wersalikami.
+   - **Słowa kluczowe** Hub wybiera sam: liczby, mocne i długie słowa, koniec frazy. Żeby wybrać samemu, w tekście napisu otocz słowo gwiazdkami: `byli *nastawieni*`. Gwiazdki nie pojawią się na filmie.
+   - Podgląd napisów w Hubie to ten sam kod co render, więc wygląda identycznie.
 6. **Pierwsza rolka nowego klienta:** ustaw kadry i styl, wpisz nazwę klienta i formatu i kliknij **„Zapisz format klienta”**. Każdą następną rolkę tego klienta robisz wtedy prawie bez ustawiania.
 7. **Wynik:**
    - **„Renderuj MP4”:** gotowy plik trafia do `<folder z gotowymi rolkami>\<klient>\<data> <tytuł>.mp4`. Przyciski „Otwórz” i „Pokaż w folderze” są pod podglądem.
@@ -127,7 +137,7 @@ Render grafik korzysta z **Microsoft Edge** (jest w każdym Windows; Hub otwiera
 ## 5. Praca z Resolve
 
 - Timeline od Huba ma w nazwie `· SF xxxxxx`. Każda zmiana w Hubie (kadry, napisy, zakres) tworzy po wysłaniu **nowy** timeline z innym kodem. Poprzednia wersja zostaje nietknięta.
-- W tej wersji napisy trafiają do Resolve jako **przezroczysta warstwa wideo** na najwyższej ścieżce, a nie jako edytowalny tekst. Żeby zmienić napis, popraw go w Hubie i wyślij jeszcze raz.
+- W tej wersji napisy trafiają do Resolve jako **przezroczysta warstwa wideo** na najwyższej ścieżce (nad grafikami), a nie jako edytowalny tekst. Żeby zmienić napis, popraw go w Hubie i wyślij jeszcze raz.
 - Materiał trafia do binu **StudioFlow** w Media Pool.
 - Pliki dla Resolve (fragment VOD, nakładka napisów, grafiki) Hub kopiuje do `<folder z gotowymi rolkami>\<klient>\Resolve\<nazwa timeline'u>\`. **Nie usuwaj tego folderu, dopóki pracujesz nad tym timelinem**, bo Resolve pokaże „Media Offline”. Po oddaniu rolki stare foldery możesz usuwać.
 - **Grafiki** trafiają na osobne ścieżki nad kadrami, każda jako osobny klip z przezroczystością. Możesz je w Resolve przesuwać w czasie, skracać albo usuwać. Żeby zmienić wygląd grafiki, zmień ją w Hubie i wyślij jeszcze raz.
@@ -153,6 +163,8 @@ Po pierwszych dniach pracy daj znać:
 - [ ] Czy **grafiki w Resolve** stoją dokładnie tam, gdzie na podglądzie w Hubie, i pojawiają się w dobrym momencie.
 - [ ] Czy **propozycje grafik** trafiają w sedno. Których coinów lub słów brakuje, a co proponuje niepotrzebnie?
 - [ ] Jakie **grafiki i animacje** najczęściej robisz ręcznie, a ich tu jeszcze nie ma (zrzuty tweetów, porównania dwóch coinów, odliczanie…)?
+- [ ] **Style klientów:** czy przyciski Marek / Klein / MaxData dają napisy bliskie ich rolkom? Co odbiega (krój, kolor, wielkość, położenie, które słowa są kluczowe)? Zrzut ekranu + jedno zdanie wystarczy.
+- [ ] Jak długo trwa render z nowymi napisami (log: „Animacje grafik i napisów”) przy otwartym Resolve.
 - [ ] **Nowe szablony grafik:** które wyglądają profesjonalnie, a które trzeba poprawić? Ustaw w „Styl grafik” kolory i czcionki każdego klienta i zapisz format. Odeślij po jednej wyrenderowanej rolce na klienta.
 - [ ] Ile trwa krok „Animacje grafik” w logu renderu (linia „Silnik: … klatek”) i czy przy otwartym Resolve komputer nie zwalnia.
 - [ ] **Radar:** czy najwyżej ocenione momenty to naprawdę te, które byś wyciął? Zapisz 2–3 przykłady trafionych i nietrafionych (link + czas). Z tego nauczymy Radar gustu każdego klienta.

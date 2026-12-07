@@ -73,7 +73,7 @@ function stubCtx(): Ctx2D {
 }
 
 let scratch: Ctx2D | null = null;
-function measureCtx(): Ctx2D {
+export function measureCtx(): Ctx2D {
   if (!scratch) {
     const hasCanvas = typeof OffscreenCanvas !== "undefined" || typeof document !== "undefined";
     scratch = hasCanvas ? (newCanvas(8, 8).getContext("2d") as Ctx2D) : stubCtx();

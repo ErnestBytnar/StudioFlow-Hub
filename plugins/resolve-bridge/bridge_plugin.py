@@ -132,7 +132,6 @@ class ResolveBridge(Plugin):
         self,
         ctx: Context,
         otio_path: str,
-        overlay_path: str | None,
         timeline_name: str,
         sf_id: str,
         src_width: int,
@@ -157,12 +156,9 @@ class ResolveBridge(Plugin):
             ctx.progress(0.1, "Kopiowanie mediów do folderu klienta")
             if copy_source:
                 source_path = keep(source_path)
-            if overlay_path:
-                overlay_path = keep(overlay_path)
             for g in plan.get("graphics", []):
                 g["path"] = keep(g["path"])
         src_clip = _import(mp, folder, source_path, sf_id)
-        overlay_clip = _import(mp, folder, overlay_path, sf_id) if overlay_path else None
 
         ctx.progress(0.4, "Tworzenie timeline'u 9:16")
         mp.SetCurrentFolder(folder)
@@ -206,7 +202,6 @@ class ResolveBridge(Plugin):
                     warnings.append(f"{layer['role']}: {key}")
             ctx.progress(0.4 + 0.15 * track_index, f"Warstwa {layer['role']}")
 
-        lanes = max((g.get("lane", 1) for g in plan.get("graphics", [])), default=0)
         for g in plan.get("graphics", []):
             # Full-frame clips with alpha: placed 1:1, no transform needed.
             track_index = len(plan["video"]) + int(g.get("lane", 1))
@@ -227,29 +222,6 @@ class ResolveBridge(Plugin):
             )
             if not placed:
                 warnings.append(f"grafika {g.get('id')}: nie wstawiono")
-
-        if overlay_clip is not None:
-            track_index = len(plan["video"]) + lanes + 1
-            while track_index > int(tl.GetTrackCount("video") or 0):
-                tl.AddTrack("video")
-            frames = max(v["frames"] for v in plan["video"])
-            items = (
-                mp.AppendToTimeline(
-                    [
-                        {
-                            "mediaPoolItem": overlay_clip,
-                            "startFrame": 0,
-                            "endFrame": frames - 1,
-                            "trackIndex": track_index,
-                            "recordFrame": start,
-                            "mediaType": 1,
-                        }
-                    ]
-                )
-                or []
-            )
-            if not items:
-                warnings.append("napisy: nie wstawiono nakładki")
 
         tl.AddMarker(0, "Purple", "StudioFlow", f"Rolka {timeline_name}", 1, f"sf:{sf_id}")
         resolve.OpenPage("edit")

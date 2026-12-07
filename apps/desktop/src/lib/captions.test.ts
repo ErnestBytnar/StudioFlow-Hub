@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { CaptionChunk } from "../api/client";
-import { activeWordIndex, displayWord, editChunkText } from "./captions";
+import { autoEmphasis, layoutChunk } from "../motion/captions";
+import { chunkText, editChunkText } from "./captions";
 import { fitCrop, slots } from "./geometry";
 import { parseClockMs } from "./time";
 
@@ -10,8 +11,8 @@ const chunk: CaptionChunk = {
   end_ms: 900,
   approved: false,
   words: [
-    { text: "Bitcoin", start_ms: 0, end_ms: 400 },
-    { text: "rośnie.", start_ms: 450, end_ms: 900 },
+    { text: "Bitcoin", start_ms: 0, end_ms: 400, emph: null },
+    { text: "rośnie.", start_ms: 450, end_ms: 900, emph: null },
   ],
 };
 
@@ -30,12 +31,31 @@ describe("captions", () => {
     expect(out.words[2].end_ms).toBe(900);
     for (const w of out.words) expect(Number.isInteger(w.start_ms)).toBe(true);
   });
-  it("uppercases Polish letters and strips punctuation", () => {
-    const style = { uppercase: true, punctuation: false } as never;
-    expect(displayWord("żółć.", style)).toBe("ŻÓŁĆ");
+  it("marks key words with *stars* and keeps them when shown again", () => {
+    const out = editChunkText(chunk, "Bitcoin *rośnie.*");
+    expect(out.words.map((w) => w.emph)).toEqual([false, true]);
+    expect(chunkText(out)).toBe("Bitcoin *rośnie.*");
+    expect(editChunkText(chunk, "Bitcoin rośnie").words[0].emph).toBeNull();
   });
-  it("finds the active word", () => {
-    expect(activeWordIndex(chunk, 500)).toBe(1);
+  it("guesses the key phrase: numbers, then long words at the end", () => {
+    const w = (t: string) => ({ text: t, start_ms: 0, end_ms: 1 });
+    const flags = (s: string) => autoEmphasis(s.split(" ").map(w));
+    expect(flags("nie patrzeć na aplikację giełdową")).toEqual([false, false, false, true, true]);
+    expect(flags("cena to 82 tysiące")).toEqual([false, false, true, true]);
+    expect(flags("i to jest")).toEqual([false, false, false]);
+  });
+  it("puts a key word on its own line and never ends a line with a one-letter word", () => {
+    const words = "idę w górę"
+      .split(" ")
+      .map((t, i) => ({ text: t, start_ms: i * 100, end_ms: i * 100 + 90 }));
+    const style = { size: 78, position: 0.4, color: "#fff", highlight: "#f80", punctuation: false } as never;
+    const L = layoutChunk(
+      { id: "c", start_ms: 0, end_ms: 300, words: words.map((x, i) => ({ ...x, emph: i === 2 })) },
+      { ...(style as object), preset: "kinetic" } as never,
+    );
+    const lineOf = (i: number) => L.words.find((p) => p.i === i)?.y;
+    expect(lineOf(1)).toBe(lineOf(2)); // "w" moves to the key word's line
+    expect(lineOf(0)).not.toBe(lineOf(2));
   });
 });
 

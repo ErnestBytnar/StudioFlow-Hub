@@ -35,6 +35,9 @@ class CaptionStyle(BaseModel):
     max_chars: int = Field(default=16, ge=4, le=60)
     max_words: int = Field(default=3, ge=1, le=12)
     lines: int = Field(default=1, ge=1, le=2)
+    # Motion-engine caption look (apps/desktop/src/motion/captions.ts) and how key words are chosen.
+    preset: Literal["classic", "kinetic", "editorial", "clean"] = "classic"
+    emphasis: Literal["auto", "manual", "off"] = "auto"
 
 
 # Presets of the motion engine (apps/desktop/src/motion/presets.ts). "draw" = v1 charts.
@@ -117,6 +120,7 @@ class Word(BaseModel):
     text: str
     start_ms: int
     end_ms: int
+    emph: bool | None = None  # key word chosen in the editor; None = chosen automatically
 
 
 class CaptionChunk(BaseModel):

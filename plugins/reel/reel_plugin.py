@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 
 import geometry
-from captions import build_chunks, style_with_defaults, to_ass
+from captions import build_chunks, style_with_defaults
 from studioflow_sdk import Context, Plugin, PluginError, capability
 from studioflow_sdk import reel_otio as timeline
 from studioflow_sdk.procs import run_ffmpeg
@@ -19,7 +19,7 @@ def _sec(frames: int, fps: Fraction) -> str:
     return f"{float(Fraction(frames) / fps):.6f}"
 
 
-def build_render_args(plan: dict[str, Any], *, captions_file: str | None) -> tuple[list[str], list[str]]:
+def build_render_args(plan: dict[str, Any]) -> tuple[list[str], list[str]]:
     """Return (input args, filter/mapping args) for the express render of a plan."""
     fps: Fraction = plan["fps"]
     w, h = plan["width"], plan["height"]
@@ -55,10 +55,7 @@ def build_render_args(plan: dict[str, Any], *, captions_file: str | None) -> tup
         graph.append(f"[{len(inputs) - 1}:v]setpts=PTS-STARTPTS+{start}/TB[g{k}]")
         graph.append(f"[{last}][g{k}]overlay=x=0:y=0:eof_action=pass:enable='between(t,{start},{end})'[go{k}]")
         last = f"go{k}"
-    tail = f"[{last}]"
-    if captions_file:
-        tail += f"ass={captions_file},"
-    graph.append(f"{tail}format=yuv420p[vout]")
+    graph.append(f"[{last}]format=yuv420p[vout]")
     maps = ["-filter_complex", ";".join(graph), "-map", "[vout]"]
     if plan.get("audio"):
         maps += ["-map", f"{input_index(plan['audio'])}:a:0"]
@@ -104,10 +101,10 @@ class ReelPlugin(Plugin):
         in_ms: int,
         out_ms: int | None,
         spec: dict[str, Any],
-        captions: list[dict[str, Any]],
         graphics: list[dict[str, Any]] | None = None,
     ) -> dict[str, Any]:
-        """``graphics``: clips from graphics.render_items@1 (full frame, alpha, with start_frame)."""
+        """``graphics``: clips from motion.render@1 (full frame, alpha, with start_frame); the clip
+        with id "captions" is the caption layer and goes on the top track."""
         out_ms = out_ms if out_ms is not None else int(media["duration_ms"])
         if out_ms <= in_ms:
             raise PluginError("Pusty zakres rolki", code="bad_range")
@@ -116,8 +113,6 @@ class ReelPlugin(Plugin):
         out_h = int(spec.get("output", {}).get("height", geometry.OUT_H))
         layers = geometry.layers(spec, int(media["width"]), int(media["height"]))
         style = style_with_defaults(spec.get("style"))
-        ass = ctx.output_path("captions.ass")
-        ass.write_text(to_ass(captions, style, out_w, out_h), encoding="utf-8")
         tl = timeline.build_timeline(
             title=title,
             source=source_path,
@@ -126,7 +121,6 @@ class ReelPlugin(Plugin):
             out_ms=out_ms,
             layers=layers,
             has_audio=bool(media.get("has_audio")),
-            ass_path=str(ass),
             out_w=out_w,
             out_h=out_h,
             extra={"layout": spec.get("layout"), "style": style},
@@ -136,16 +130,14 @@ class ReelPlugin(Plugin):
         import opentimelineio as otio
 
         otio.adapters.write_to_file(tl, str(otio_path))
-        return {"otio_path": str(otio_path), "ass_path": str(ass), "duration_ms": out_ms - in_ms, "layers": layers}
+        return {"otio_path": str(otio_path), "duration_ms": out_ms - in_ms, "layers": layers}
 
     @capability("reel.render@1")
     def render(
         self, ctx: Context, otio_path: str, file_name: str = "rolka.mp4", encoder: str = "auto"
     ) -> dict[str, Any]:
         plan = timeline.read_plan(otio_path)
-        cap = plan.get("captions")
-        cwd = Path(cap["path"]).parent if cap else None
-        inputs, maps = build_render_args(plan, captions_file=Path(cap["path"]).name if cap else None)
+        inputs, maps = build_render_args(plan)
         out = ctx.output_path(file_name)
         duration = float(Fraction(max(v["frames"] for v in plan["video"])) / plan["fps"])
         audio = ["-c:a", "aac", "-b:a", "192k", "-ar", "48000"] if plan.get("audio") else []
@@ -158,7 +150,6 @@ class ReelPlugin(Plugin):
                     [*inputs, *maps, *ENCODERS[enc], *audio, "-movflags", "+faststart", str(out)],
                     duration_s=duration,
                     label=f"Render rolki ({enc})",
-                    cwd=cwd,
                 )
                 return {"path": str(out), "encoder": enc}
             except PluginError as exc:
@@ -167,41 +158,3 @@ class ReelPlugin(Plugin):
                 ctx.check_cancelled()
         assert last_err is not None
         raise last_err
-
-    @capability("captions.overlay@1")
-    def overlay(self, ctx: Context, otio_path: str) -> dict[str, Any]:
-        """Captions as a 1080x1920 ProRes 4444 clip with alpha, for the Resolve timeline."""
-        plan = timeline.read_plan(otio_path)
-        cap = plan.get("captions")
-        if not cap:
-            raise PluginError("Rolka nie ma napisów", code="no_captions")
-        fps: Fraction = plan["fps"]
-        frames = max(v["frames"] for v in plan["video"])
-        rate = f"{fps.numerator}/{fps.denominator}"
-        out = ctx.output_path("napisy_alpha.mov")
-        run_ffmpeg(
-            ctx,
-            [
-                "-f",
-                "lavfi",
-                "-i",
-                f"color=c=black@0.0:s={plan['width']}x{plan['height']}:r={rate}:d={_sec(frames, fps)},format=rgba",
-                "-vf",
-                f"ass={Path(cap['path']).name}",
-                "-frames:v",
-                str(frames),
-                "-c:v",
-                "prores_aw",  # ProRes 4444 with alpha, ~9x faster than prores_ks
-                "-profile:v",
-                "4",
-                "-pix_fmt",
-                "yuva444p10le",
-                "-vendor",
-                "apl0",
-                str(out),
-            ],
-            duration_s=float(Fraction(frames) / fps),
-            label="Napisy z kanałem alfa",
-            cwd=Path(cap["path"]).parent,
-        )
-        return {"path": str(out), "frames": frames}

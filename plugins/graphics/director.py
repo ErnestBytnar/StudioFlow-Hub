@@ -140,6 +140,8 @@ class Slots:
 def slots(layout: dict[str, Any]) -> Slots:
     kind = layout.get("layout", "face_chart")
     caption_y = float(layout.get("caption_y", 0.40))
+    # Half the height of the caption block (kinetic captions with key-word lines are taller).
+    caption_half = float(layout.get("caption_half", 0.05))
     if kind == "face_chart":
         split = float(layout.get("split", 0.42))
         face_top = layout.get("order", "face_top") == "face_top"
@@ -153,8 +155,8 @@ def slots(layout: dict[str, Any]) -> Slots:
 
     def away_from_captions(p: tuple[float, float], half_h: float) -> tuple[float, float]:
         x, y = p
-        if abs(y - caption_y) < half_h + 0.05:
-            y = caption_y + (half_h + 0.06) * (1 if y >= caption_y else -1)
+        if abs(y - caption_y) < half_h + caption_half:
+            y = caption_y + (half_h + caption_half + 0.01) * (1 if y >= caption_y else -1)
         return x, min(max(y, half_h + 0.02), 0.78 - half_h)
 
     return Slots(away_from_captions(card, 0.06), away_from_captions(number, 0.07), away_from_captions(stamp, 0.05))

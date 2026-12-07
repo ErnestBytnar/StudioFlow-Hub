@@ -1,6 +1,6 @@
 import itertools
 
-from captions import build_chunks, split_lines, to_ass
+from captions import build_chunks
 
 
 def w(text, start, end):
@@ -42,16 +42,3 @@ def test_gaps_are_bridged_and_times_are_integers():
         assert a["end_ms"] <= b["start_ms"]
         if b["start_ms"] - a["words"][-1]["end_ms"] <= 400:
             assert a["end_ms"] == b["start_ms"]
-
-
-def test_two_lines_never_break_after_single_letter():
-    assert split_lines(["idę", "w", "górę"], 2) == [[0], [1, 2]]
-
-
-def test_ass_contains_polish_uppercase_and_highlight():
-    chunks = build_chunks(WORDS, {"max_words": 3})
-    ass = to_ass(chunks, {"animation": "pop_highlight", "highlight": "#FFD400"}, 1080, 1920)
-    assert "PlayResX: 1080" in ass and "PlayResY: 1920" in ass
-    assert "GÓRĘ" in ass and "górę." not in ass  # uppercase, punctuation removed
-    assert "&H0000D4FF" in ass  # highlight colour in ASS BGR order
-    assert "\\t(0,80," in ass  # pop animation

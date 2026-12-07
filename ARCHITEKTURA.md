@@ -808,7 +808,9 @@ Wyniki z 2026-12-06: [`docs/spikes.md`](docs/spikes.md). Potwierdzone: tryb A dz
 > - pakiet marki klienta;
 > - plan grafik z transkryptu z miejscami zależnymi od układu.
 >
-> Dalej: rozmieszczenie ze śledzeniem twarzy, reżyser AI, edytor osi czasu.
+> - **napisy kinetyczne** w tym samym silniku ([ADR 0005](docs/adr/0005-napisy-kinetyczne.md)): wyglądy klasyczny, kinetyczny, redakcyjny i czysty; słowa kluczowe; style klientów (Marek, Klein, MaxData) jednym kliknięciem.
+>
+> Dalej: szablon ranking/tier lista, wycinanie postaci, rozmieszczenie ze śledzeniem twarzy, reżyser AI, edytor osi czasu.
 >
 > **Wcześniej (2026-12-06):** zrobione **grafiki v1** wg [ADR 0002](docs/adr/0002-grafiki-v1.md):
 > - biblioteka grafik (Iconify, logo coinów z CoinGecko, pliki i linki);

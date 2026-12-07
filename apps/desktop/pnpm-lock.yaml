@@ -17,6 +17,9 @@ importers:
       '@fontsource/montserrat':
         specifier: ^5.3.1
         version: 5.3.1
+      '@fontsource/playfair-display':
+        specifier: ^5.3.1
+        version: 5.3.1
       '@tanstack/react-query':
         specifier: ^5.108.5
         version: 5.108.5(@types/react@19.3.3)(react@19.3.1)
@@ -154,6 +157,9 @@ packages:
 
   '@fontsource/montserrat@5.3.1':
     resolution: {integrity: sha512-VdIu3cnNYsyqT7MNt6IV9vLdSjFnoI+ZoZwSoY6Rs28fWKsd9kZ76JcwE2i9ONC98Tkadvrhjy838WMnGa+NwQ==}
+
+  '@fontsource/playfair-display@5.3.1':
+    resolution: {integrity: sha512-PiMKXAJBm2zIICOFnOMVF/RR4i3ebwyrS/YSMq6w1qLEkQchKAJjHuDG73ikB0VPQ5yZk/h2K6tUxX+oFrubiQ==}
 
   '@jridgewell/gen-mapping@0.3.13':
     resolution: {integrity: sha512-2kkt/7niJ6MgEPxF0bYdQ6etZaA+fQvDcLKckhy1yIQOzaoKjBBjSj63/aLVjYE3qhRt5dvM+uUyfCg6UKCBbA==}
@@ -1146,6 +1152,8 @@ snapshots:
   '@fontsource/inter@5.3.1': {}
 
   '@fontsource/montserrat@5.3.1': {}
+
+  '@fontsource/playfair-display@5.3.1': {}
 
   '@jridgewell/gen-mapping@0.3.13':
     dependencies:

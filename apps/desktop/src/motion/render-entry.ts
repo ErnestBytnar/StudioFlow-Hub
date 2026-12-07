@@ -1,7 +1,9 @@
 /** Render page for plugin sf.motion (headless Edge): the same engine as the preview, driven
- * frame by frame. Only the part of the frame a graphic can cover is sent back (RGBA, base64). */
+ * frame by frame. Only the part of the frame a graphic can cover is sent back (PNG, base64).
+ * An item with template "captions" is the reel's caption layer (params: chunks, style). */
 
 import "./fonts";
+import { type CapChunk, type CapStyle, captionBounds, captionFontSpecs, drawCaptions } from "./captions";
 import { brandOf, clipBounds, drawItem, ensureFonts } from "./engine";
 import type { AssetRole, AssetSource, Brand, ImageLike, MotionItem } from "./types";
 
@@ -68,9 +70,30 @@ async function load(j: Job): Promise<{ bounds: (Bounds | null)[] }> {
       }
     }
   }
+  for (const it of j.items) {
+    const cap = captionsOf(it);
+    if (cap && document.fonts) {
+      for (const f of captionFontSpecs(cap.style)) {
+        waits.push(
+          document.fonts.load(f, "ĄĘŚĆŻŹŁÓŃąęśćżźłóń 0123456789").then(
+            () => undefined,
+            () => undefined,
+          ),
+        );
+      }
+    }
+  }
   await Promise.all(waits);
-  bounds = j.items.map((it) => clipBounds(it, opts(), j.fps));
+  bounds = j.items.map((it) => {
+    const cap = captionsOf(it);
+    return cap ? captionBounds(cap.chunks, cap.style) : clipBounds(it, opts(), j.fps);
+  });
   return { bounds };
+}
+
+function captionsOf(it: MotionItem): { chunks: CapChunk[]; style: CapStyle } | null {
+  if (it.template !== "captions" || !it.params) return null;
+  return { chunks: (it.params.chunks ?? []) as CapChunk[], style: it.params.style as CapStyle };
 }
 
 const opts = () => ({
@@ -121,6 +144,7 @@ const stats = { draw: 0, read: 0, encode: 0, frames: 0, held: 0 };
 async function frames(index: number, times: number[]): Promise<string[]> {
   if (!job) throw new Error("load() first");
   const item = job.items[index];
+  const cap = captionsOf(item);
   const b = bounds[index];
   if (!b) return times.map(() => "");
   const out: string[] = [];
@@ -128,7 +152,8 @@ async function frames(index: number, times: number[]): Promise<string[]> {
     const t0 = performance.now();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(b.x, b.y, b.w, b.h);
-    drawItem(ctx, item, ms, opts());
+    if (cap) drawCaptions(ctx, cap.chunks, ms, cap.style);
+    else drawItem(ctx, item, ms, opts());
     const t1 = performance.now();
     const px = ctx.getImageData(b.x, b.y, b.w, b.h).data;
     const t2 = performance.now();

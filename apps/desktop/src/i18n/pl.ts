@@ -132,6 +132,33 @@ export const pl = {
     delete: "Usuń",
     confirmDelete: "Usunąć rolkę „{title}”? (pliki w folderze wyników zostają)",
   },
+  captions: {
+    looks: "Styl klienta (jednym kliknięciem)",
+    lookHint:
+      "Ustawia styl napisów i grafik klienta i dzieli napisy od nowa (ręczne poprawki napisów znikną)",
+    lookNames: {
+      marek: "Marek",
+      marek_serif: "Marek – szeryf",
+      klein: "Klein",
+      maxdata: "MaxData",
+    },
+    preset: "Wygląd napisów",
+    presets: {
+      classic: "Klasyczny (słowo po słowie)",
+      kinetic: "Kinetyczny (słowo kluczowe)",
+      editorial: "Redakcyjny (szeryf)",
+      clean: "Czysty (wersaliki kluczowe)",
+    },
+    emphasis: "Słowa kluczowe",
+    emphasisHint: "Słowo kluczowe jest większe i w kolorze akcentu",
+    emphasisModes: {
+      auto: "Automatycznie",
+      manual: "Tylko oznaczone *gwiazdkami*",
+      off: "Bez wyróżnień",
+    },
+    keyColor: "Kolor słów kluczowych",
+    starHint: "W tekście napisu otocz słowo *gwiazdkami*, żeby je wyróżnić. Bez gwiazdek Hub wybiera sam.",
+  },
   editor: {
     source: "Źródło",
     preview: "Podgląd 9:16",

@@ -1003,7 +1003,7 @@ export interface components {
             /** End Ms */
             end_ms: number;
             /** Words */
-            words: components["schemas"]["Word"][];
+            words: components["schemas"]["Word-Input"][];
             /**
              * Approved
              * @default false
@@ -1019,7 +1019,7 @@ export interface components {
             /** End Ms */
             end_ms: number;
             /** Words */
-            words: components["schemas"]["Word"][];
+            words: components["schemas"]["Word-Output"][];
             /**
              * Approved
              * @default false
@@ -1099,6 +1099,18 @@ export interface components {
              * @default 1
              */
             lines: number;
+            /**
+             * Preset
+             * @default classic
+             * @enum {string}
+             */
+            preset: "classic" | "kinetic" | "editorial" | "clean";
+            /**
+             * Emphasis
+             * @default auto
+             * @enum {string}
+             */
+            emphasis: "auto" | "manual" | "off";
         };
         /** CaptionStyle */
         "CaptionStyle-Output": {
@@ -1173,6 +1185,18 @@ export interface components {
              * @default 1
              */
             lines: number;
+            /**
+             * Preset
+             * @default classic
+             * @enum {string}
+             */
+            preset: "classic" | "kinetic" | "editorial" | "clean";
+            /**
+             * Emphasis
+             * @default auto
+             * @enum {string}
+             */
+            emphasis: "auto" | "manual" | "off";
         };
         /** ChartIn */
         ChartIn: {
@@ -2036,13 +2060,26 @@ export interface components {
             ctx?: Record<string, never>;
         };
         /** Word */
-        Word: {
+        "Word-Input": {
             /** Text */
             text: string;
             /** Start Ms */
             start_ms: number;
             /** End Ms */
             end_ms: number;
+            /** Emph */
+            emph?: boolean | null;
+        };
+        /** Word */
+        "Word-Output": {
+            /** Text */
+            text: string;
+            /** Start Ms */
+            start_ms: number;
+            /** End Ms */
+            end_ms: number;
+            /** Emph */
+            emph: boolean | null;
         };
     };
     responses: never;

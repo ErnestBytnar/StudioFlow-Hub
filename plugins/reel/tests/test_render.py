@@ -28,17 +28,6 @@ def test_compose_and_express_render_with_polish_path(tmp_path):
             "chart": {"x": 0.05, "y": 0.05, "w": 0.6, "h": 0.9},
         },
     }
-    captions = [
-        {
-            "id": "c1",
-            "start_ms": 0,
-            "end_ms": 1500,
-            "words": [
-                {"text": "Zażółć", "start_ms": 0, "end_ms": 700},
-                {"text": "jaźń", "start_ms": 700, "end_ms": 1500},
-            ],
-        }
-    ]
     plugin = ReelPlugin()
     ctx = RecordingContext(tmp_path / "compose", tools=TOOLS)
     comp = invoke(
@@ -51,7 +40,6 @@ def test_compose_and_express_render_with_polish_path(tmp_path):
         in_ms=500,
         out_ms=2500,
         spec=spec,
-        captions=captions,
     )
     rctx = RecordingContext(tmp_path / "render ż", tools=TOOLS)
     out = invoke(plugin, "reel.render@1", rctx, otio_path=comp["otio_path"], file_name="rolka.mp4")
@@ -61,11 +49,6 @@ def test_compose_and_express_render_with_polish_path(tmp_path):
     assert any(s["codec_type"] == "audio" for s in streams)
     assert abs(float(v["duration"]) - 2.0) < 0.1
     assert any(m == "progress" for m, _ in rctx.events)
-
-    octx = RecordingContext(tmp_path / "overlay", tools=TOOLS)
-    ov = invoke(plugin, "captions.overlay@1", octx, otio_path=comp["otio_path"])
-    ovs = probe(ov["path"])[0]
-    assert ovs["codec_name"] == "prores" and ovs["pix_fmt"].startswith("yuva")
 
 
 def _alpha_box(dest: Path, seconds: float) -> Path:
@@ -99,14 +82,19 @@ def test_graphics_overlay_timing_and_lanes(tmp_path: Path):
     graphics = [
         {"id": "a", "path": str(box), "start_frame": 25, "frames": 20},
         {"id": "b", "path": str(box), "start_frame": 30, "frames": 10},  # overlaps "a" -> second lane
+        {"id": "captions", "path": str(box), "start_frame": 0, "frames": 10},  # caption layer -> top track
     ]
     plugin = ReelPlugin()
     comp = invoke(
         plugin, "reel.compose@1", RecordingContext(tmp_path / "c", tools=TOOLS), title="G", source_path=str(src),
-        media=media, in_ms=0, out_ms=3000, spec={"layout": "full"}, captions=[], graphics=graphics,
+        media=media, in_ms=0, out_ms=3000, spec={"layout": "full"}, graphics=graphics,
     )  # fmt: skip
     plan = reel_otio.read_plan(comp["otio_path"])
-    assert sorted((g["id"], g["record_frame"], g["lane"]) for g in plan["graphics"]) == [("a", 25, 1), ("b", 30, 2)]
+    assert sorted((g["id"], g["record_frame"], g["lane"]) for g in plan["graphics"]) == [
+        ("a", 25, 1),
+        ("b", 30, 2),
+        ("captions", 0, 3),
+    ]
     out = invoke(plugin, "reel.render@1", RecordingContext(tmp_path / "r", tools=TOOLS), otio_path=comp["otio_path"])
     r_before = _pixel(out["path"], 0.6, 250, 250)
     r_during = _pixel(out["path"], 1.4, 250, 250)

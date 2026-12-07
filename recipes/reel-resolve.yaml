@@ -2,7 +2,7 @@ id: reel-resolve
 title: Rolka do DaVinci Resolve
 steps:
   - id: graphics
-    title: Animacje grafik
+    title: Animacje grafik i napisów
     capability: motion.render@1
     inputs:
       items: $params.graphics
@@ -22,20 +22,13 @@ steps:
       in_ms: $params.in_ms
       out_ms: $params.out_ms
       spec: $params.spec
-      captions: $params.captions
       graphics: $steps.graphics.clips
     weight: 0.3
-  - id: overlay
-    title: Napisy z kanałem alfa
-    capability: captions.overlay@1
-    inputs: { otio_path: $steps.compose.otio_path }
-    weight: 2
   - id: resolve
     title: Timeline w Resolve
     capability: resolve.build_reel@1
     inputs:
       otio_path: $steps.compose.otio_path
-      overlay_path: $steps.overlay.path
       timeline_name: $params.timeline_name
       media_dir: $params.media_dir
       copy_source: $params.copy_source

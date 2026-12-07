@@ -14,6 +14,8 @@ import { t } from "../i18n";
 import { chunkText, editChunkText } from "../lib/captions";
 import { defaultRegion, slots } from "../lib/geometry";
 import { formatMs, parseClockMs } from "../lib/time";
+import { CAPTION_PRESETS, EMPHASIS_MODES } from "../motion/captions";
+import { CLIENT_LOOKS, type ClientLook } from "../motion/looks";
 import { useUi } from "../store";
 import { GraphicsOverlay } from "./GraphicsOverlay";
 import { GraphicsPanel, graphicFromAsset } from "./GraphicsPanel";
@@ -444,7 +446,22 @@ function Editor({ reel }: { reel: Reel }) {
           onDefaults={(d) => updateSpec({ ...spec, graphics: d })}
         />
 
-        <StylePanel style={spec.style} onChange={updateStyle} onRelayout={() => relayout.mutate()} />
+        <StylePanel
+          style={spec.style}
+          onChange={updateStyle}
+          onRelayout={() => relayout.mutate()}
+          onLook={async (look) => {
+            // Caption style + brand together; then re-split the captions for the new style.
+            const next = {
+              ...spec,
+              style: { ...spec.style, ...look.style } as CaptionStyle,
+              brand: { ...spec.brand, ...look.brand } as ReelSpec["brand"],
+            };
+            updateSpec(next);
+            await api.patchReel(reel.id, { spec: next });
+            relayout.mutate();
+          }}
+        />
 
         <section>
           <div className="mb-1 flex items-center justify-between">
@@ -503,40 +520,94 @@ function StylePanel({
   style,
   onChange,
   onRelayout,
+  onLook,
 }: {
   style: CaptionStyle;
   onChange: (p: Partial<CaptionStyle>) => void;
   onRelayout: () => void;
+  onLook: (look: ClientLook) => void;
 }) {
+  const classic = (style.preset ?? "classic") === "classic";
   return (
     <section>
       <div className="label mb-1">{t("editor.style")}</div>
-      <Field label={t("editor.font")}>
-        <input
-          className="field w-44"
-          list="sf-fonts"
-          value={style.font}
-          onChange={(e) => onChange({ font: e.target.value })}
-        />
-        <datalist id="sf-fonts">
-          {FONTS.map((f) => (
-            <option key={f} value={f} />
+      <div className="mb-2">
+        <span className="label">{t("captions.looks")}</span>
+        <div className="mt-1 flex flex-wrap gap-1">
+          {CLIENT_LOOKS.map((l) => (
+            <button
+              key={l.id}
+              type="button"
+              className="btn px-2 py-1 text-xs"
+              title={t("captions.lookHint")}
+              onClick={() => onLook(l)}
+            >
+              <span
+                className="mr-1 inline-block h-2 w-2 rounded-full"
+                style={{ background: l.style.highlight ?? "#fff" }}
+              />
+              {t(`captions.lookNames.${l.id}`)}
+            </button>
           ))}
-        </datalist>
-      </Field>
-      <Field label={t("editor.animation")}>
+        </div>
+      </div>
+      <Field label={t("captions.preset")}>
         <select
           className="field w-44"
-          value={style.animation}
-          onChange={(e) => onChange({ animation: e.target.value as CaptionStyle["animation"] })}
+          value={style.preset ?? "classic"}
+          onChange={(e) => onChange({ preset: e.target.value as CaptionStyle["preset"] })}
         >
-          {(["pop_highlight", "highlight", "pop", "reveal", "none"] as const).map((a) => (
-            <option key={a} value={a}>
-              {t(`editor.animations.${a}`)}
+          {CAPTION_PRESETS.map((p) => (
+            <option key={p} value={p}>
+              {t(`captions.presets.${p}`)}
             </option>
           ))}
         </select>
       </Field>
+      <Field label={t("captions.emphasis")}>
+        <select
+          className="field w-44"
+          title={t("captions.emphasisHint")}
+          value={style.emphasis ?? "auto"}
+          onChange={(e) => onChange({ emphasis: e.target.value as CaptionStyle["emphasis"] })}
+        >
+          {EMPHASIS_MODES.map((m) => (
+            <option key={m} value={m}>
+              {t(`captions.emphasisModes.${m}`)}
+            </option>
+          ))}
+        </select>
+      </Field>
+      {classic && (
+        <>
+          <Field label={t("editor.font")}>
+            <input
+              className="field w-44"
+              list="sf-fonts"
+              value={style.font}
+              onChange={(e) => onChange({ font: e.target.value })}
+            />
+            <datalist id="sf-fonts">
+              {FONTS.map((f) => (
+                <option key={f} value={f} />
+              ))}
+            </datalist>
+          </Field>
+          <Field label={t("editor.animation")}>
+            <select
+              className="field w-44"
+              value={style.animation}
+              onChange={(e) => onChange({ animation: e.target.value as CaptionStyle["animation"] })}
+            >
+              {(["pop_highlight", "highlight", "pop", "reveal", "none"] as const).map((a) => (
+                <option key={a} value={a}>
+                  {t(`editor.animations.${a}`)}
+                </option>
+              ))}
+            </select>
+          </Field>
+        </>
+      )}
       <Field label={t("editor.size")}>
         <input
           type="range"
@@ -559,29 +630,33 @@ function StylePanel({
       <Field label={t("editor.color")}>
         <input type="color" value={style.color} onChange={(e) => onChange({ color: e.target.value })} />
       </Field>
-      <Field label={t("editor.highlight")}>
+      <Field label={classic ? t("editor.highlight") : t("captions.keyColor")}>
         <input
           type="color"
           value={style.highlight}
           onChange={(e) => onChange({ highlight: e.target.value })}
         />
       </Field>
-      <Field label={t("editor.outline")}>
-        <input
-          type="range"
-          min={0}
-          max={16}
-          value={style.outline}
-          onChange={(e) => onChange({ outline: Number(e.target.value) })}
-        />
-      </Field>
-      <Field label={t("editor.uppercase")}>
-        <input
-          type="checkbox"
-          checked={style.uppercase}
-          onChange={(e) => onChange({ uppercase: e.target.checked })}
-        />
-      </Field>
+      {classic && (
+        <>
+          <Field label={t("editor.outline")}>
+            <input
+              type="range"
+              min={0}
+              max={16}
+              value={style.outline}
+              onChange={(e) => onChange({ outline: Number(e.target.value) })}
+            />
+          </Field>
+          <Field label={t("editor.uppercase")}>
+            <input
+              type="checkbox"
+              checked={style.uppercase}
+              onChange={(e) => onChange({ uppercase: e.target.checked })}
+            />
+          </Field>
+        </>
+      )}
       <Field label={t("editor.punctuation")}>
         <input
           type="checkbox"
@@ -632,6 +707,7 @@ function StylePanel({
       >
         {t("editor.relayout")}
       </button>
+      {!classic && <p className="mt-1 text-xs text-fg-2">{t("captions.starHint")}</p>}
     </section>
   );
 }
