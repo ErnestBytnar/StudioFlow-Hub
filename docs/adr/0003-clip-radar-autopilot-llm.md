@@ -67,6 +67,13 @@ Po teście na 84-minutowym filmie bez napisów (transkrypcja całości na CPU tr
 4. **Gemini przeciążony (503)**: trzy ponowienia (5/20/45 s), potem drugi darmowy model `gemini-3.8-flash`.
 5. Momenty, z których zrobiono już rolki, zostają na liście po ponownej ocenie.
 
+## Uzupełnienie 2 (2026-12-07): hook na ekranie, zapas, reklamy, cięcie w autopilocie
+
+1. Hook momentu trafia do rolki (`ReelCreate.hook`) jako szablon `hook_title` (id `hook`, 0–2,4 s). Autopilot zatwierdza go sam (chyba że grafiki są wyłączone), a „Zrób rolkę” daje fioletową propozycję. Nowe „Zaproponuj” go nie usuwa.
+2. Fragment z YouTube jest pobierany i transkrybowany z zapasem 10 s z każdej strony (`ingest.source@1` 1.2.0: `in_ms`/`out_ms` to okno, `trim_in_ms`/`trim_out_ms` to rolka). Poszerzenie zakresu w edytorze dokłada napisy tylko w nowym kawałku (`relayout` z `merge_range`, łącznie z fragmentem przyciętym starą granicą).
+3. Sygnały: zdania z reklamą lub kodem rabatowym („sponsor”, „link w opisie”, „kod rabatowy”…) obniżają ocenę okna (×(1 − 1,2 × udział), min. ×0,3) i dają tag „reklama / sponsor?”, który widzi też LLM.
+4. Format może mieć `auto_cut` ([ADR 0006](0006-surowka-do-rolki.md)): autopilot czeka na cięcie i dopiero potem planuje grafiki.
+
 ## Konsekwencje
 
 - Zweryfikowane na prawdziwym 65-minutowym polskim livestreamie (2026-12-06), w trybie „Bez AI”:

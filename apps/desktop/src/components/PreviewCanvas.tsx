@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import type { CaptionChunk, GraphicItem, ReelSpec } from "../api/client";
+import { gradeSlog3 } from "../lib/color";
 import { fitCrop, slots, ZOOM_ROLES, zoomCrop } from "../lib/geometry";
 import { drawCaptions } from "../motion/captions";
 import { boxOf, brandOf, drawItem } from "../motion/engine";
@@ -82,6 +83,16 @@ export function PreviewCanvas({ media, spec, captions, graphics = [], timeMs, sr
             slot.w * k,
             slot.h * k,
           );
+        }
+        if (sp.color?.input === "slog3") {
+          // Same conversion as the LUT in the render, on the camera layers only (before graphics).
+          try {
+            const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
+            gradeSlog3(img.data, sp.color.exposure ?? 0);
+            ctx.putImageData(img, 0, 0);
+          } catch {
+            // a cross-origin source taints the canvas: show it ungraded
+          }
         }
       }
       drawGraphics(ctx, gs, brandOf(sp.brand), ms, k);

@@ -258,7 +258,9 @@ class RadarService:
         if autopilot:
             ap = {"radar_id": r.id, "moment_id": m.id, "deliver": r.options.deliver,
                   "graphics": r.options.graphics, "hook": m.hook}  # fmt: skip
-        reel = self.reels.create(ReelCreate(title=m.title, format_id=r.format_id, source=src), autopilot=ap)
+        reel = self.reels.create(
+            ReelCreate(title=m.title, format_id=r.format_id, source=src, hook=m.hook or None), autopilot=ap
+        )
         return reel.id
 
     # -- job completion (worker threads) ------------------------------------------------------

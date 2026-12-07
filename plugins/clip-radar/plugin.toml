@@ -1,7 +1,7 @@
 [plugin]
 id      = "sf.radar"
 name    = "Clip Radar: najlepsze momenty z długich nagrań"
-version = "1.1.1"
+version = "1.2.0"
 sdk     = ">=1.0,<2.0"
 runtime = "python-isolated"
 entry   = "radar_plugin:RadarPlugin"

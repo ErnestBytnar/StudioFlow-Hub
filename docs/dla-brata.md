@@ -1,7 +1,7 @@
 # StudioFlow Hub – instrukcja dla brata
 
 > Dokument roboczy, uzupełniany przy każdej zmianie w Hubie. Gotowa wersja zostanie przekazana na końcu.
-> Ostatnia aktualizacja: 2026-12-06 (Radar: AI wybiera momenty, autopilot, darmowe AI).
+> Ostatnia aktualizacja: 2026-12-07 (S-Log3 → zwykły obraz, głośność −14 LUFS).
 
 ## 1. Jednorazowe przygotowanie
 
@@ -75,6 +75,9 @@ Zamiast samemu szukać fragmentów w 2-godzinnym streamie, wklej link w zakładc
 4. **Lista momentów:** każdy ma ocenę 0–100, czas, tytuł, tekst hooka na ekran, uzasadnienie i tagi (np. „czat ×4,3”).
    - Tytuł i hook **fioletowe** = zaproponowane przez AI, jeszcze nie zatwierdzone.
    - **„Zrób rolkę”** tworzy z momentu zwykłą rolkę (zakładka Rolki). Dalej pracujesz jak w rozdziale 2.
+     - **Hook trafia na ekran**: rolka dostaje na start grafikę „Tytuł na start” z tekstem hooka. Z „Zrób rolkę” jest fioletowa (zatwierdź albo usuń), w autopilocie od razu zatwierdzona.
+     - Hub pobiera moment z **zapasem 10 s** z każdej strony. Jeśli start albo koniec jest za wcześnie lub za późno, zmień go w „Zakres rolki” w edytorze (do 10 s w każdą stronę). Bez ponownego pobierania; napisy dla dołożonego kawałka pojawią się same po chwili.
+   - Fragmenty, w których prowadzący czyta reklamę albo podaje kod rabatowy, dostają niższą ocenę i tag **„reklama / sponsor?”**.
    - **„Odrzuć”** chowa moment; „Przywróć” go cofa. **„Zobacz na YouTube”** otwiera film dokładnie w tym miejscu.
    - **„Oceń ponownie”** prosi AI o nową ocenę (przy Claude znowu z kosztem).
 5. **Autopilot (pełny automat):** zaznacz „Autopilot: sam zrób rolki z najlepszych” przed startem.
@@ -168,8 +171,28 @@ Gdy klient (np. Marek) przysyła surowe nagranie z aparatu:
 5. **Wycięte fragmenty**: pod podsumowaniem jest lista tego, co automat wyciął (duble, „yyy”, pauzy dłuższe niż sekunda), fioletowa i przekreślona.
    - Klik w tekst pokazuje to miejsce w podglądzie (sekundę przed cięciem).
    - **„Przywróć”** wstawia fragment z powrotem. Napisy tego fragmentu wrócą same, a Twoje poprawki w pozostałych napisach zostają.
-6. Nie pasuje nic? **„Przywróć całość”** usuwa cięcia. Napisy ułożą się wtedy od nowa z transkryptu, więc ręczne poprawki napisów przepadną.
-7. Render i „Wyślij do Resolve” jak zwykle. W Resolve **każde cięcie to osobny klip** na osi, więc możesz je dalej przesuwać i skracać.
+6. **Samo po przygotowaniu** (obok przycisku): ustawienie formatu, dzięki któremu każda nowa rolka tego formatu (także z autopilota) od razu dostaje cięcie:
+   - „pauzy i „yyy”” dla streamów (Klein): celowe powtórzenia zdań zostają;
+   - „pauzy, „yyy” i duble” dla surówki z aparatu (Marek).
+   - Po zmianie kliknij „Zaktualizuj format”.
+7. Nie pasuje nic? **„Przywróć całość”** usuwa cięcia. Napisy ułożą się wtedy od nowa z transkryptu, więc ręczne poprawki napisów przepadną.
+8. Render i „Wyślij do Resolve” jak zwykle. W Resolve **każde cięcie to osobny klip** na osi, więc możesz je dalej przesuwać i skracać.
+
+### Obraz i dźwięk (S-Log3, głośność)
+
+Sekcja **„Obraz i dźwięk”** w prawym panelu edytora. Ustaw ją raz w formacie klienta („Zapisz format klienta”), a każda następna rolka ma to samo.
+
+- **Materiał: S-Log3 (Sony)** dla nagrań z aparatu w S-Log3 (szary, płaski obraz).
+  - Hub zamienia go na zwykły, kontrastowy obraz. Widać to od razu w podglądzie 9:16 i tak samo wychodzi w MP4.
+  - W Resolve Hub nakłada ten sam LUT na **każdy klip** (pierwszy węzeł na stronie Color). Możesz dalej gradować na kolejnych węzłach. Plik LUT leży obok mediów rolki, np. `…\Resolve\<timeline>\slog3_to_rec709.cube`.
+  - To neutralna baza, nie „look” klienta. Ciepło skóry czy głęboką czerń jak u Marka nadal robisz w Resolve.
+  - **Ekspozycja**: suwak ±2 EV. Jeśli nagrywasz S-Log3 „na prawo” (+1 do +2 EV, jak wielu operatorów), przesuń w lewo, aż skóra wygląda normalnie. Dwuklik zeruje.
+  - Aparat nie zapisuje w pliku, że to S-Log3, więc Hub nie wykryje tego sam. Ustaw to w formacie Marka.
+- **Głośność**: domyślnie **−14 LUFS**, czyli poziom TikToka, Reels i Shorts.
+  - Hub mierzy rolkę i ustawia ją równo, ze szczytami najwyżej −1 dB.
+  - „Bez zmian” zostawia dźwięk jak w źródle.
+  - **Działa w MP4.** W Resolve dźwięk jest na razie oryginalny: tam użyj Normalize Audio Levels albo Fairlight.
+- **„Oczyść głos”**: wycina dudnienie (poniżej 80 Hz) i delikatnie wyrównuje głos. Włącz przy nagraniach z aparatu i ze streamów.
 
 
 ## 7. Aparat i pliki
@@ -192,6 +215,9 @@ Po pierwszych dniach pracy daj znać:
 - [ ] Czy **propozycje grafik** trafiają w sedno. Których coinów lub słów brakuje, a co proponuje niepotrzebnie?
 - [ ] Jakie **grafiki i animacje** najczęściej robisz ręcznie, a ich tu jeszcze nie ma (zrzuty tweetów, porównania dwóch coinów, odliczanie…)?
 - [ ] **Ranking i tier lista:** czy wyglądają jak u Kleina i Marka? Czy „Zaproponuj” wykrywa ranking z wypowiedzi (jak klient mówi miejsca)? Odeślij rolkę, przy której nie wykrył.
+- [ ] **S-Log3:** wyślij jedną rolkę Marka do Resolve z „Materiał: S-Log3”. Czy na stronie Color każdy klip ma LUT w pierwszym węźle? Jeśli Hub napisze „Resolve nie przyjął LUT-a”, wyślij log. Czy obraz po LUT-cie jest dobrą bazą (skóra, czerń, przepalenia) w porównaniu z tym, jak gradujesz sam? Zrzut ekranu Hub vs Twój grade.
+- [ ] **Autopilot ze streamu:** ustaw w formacie Kleina „Samo po przygotowaniu: pauzy i yyy” i zrób radar z autopilotem. Czy rolki są żywsze? Czy hook na starcie pasuje (treść, miejsce, czas 2,4 s)? Czy zapas 10 s wystarcza, żeby poprawić start i koniec?
+- [ ] **Głośność:** czy rolka MP4 z −14 LUFS brzmi tak głośno jak inne rolki na TikToku/Reels? Jaką głośność oddajesz klientom teraz (jeśli wiesz)?
 - [ ] **Cięcie surówki:** wytnij pauzy i duble w 1–2 surowych nagraniach od Marka. Czy coś ważnego wypadło? Czy zostały duble? Czy zoom 115% pasuje do stylu Marka? Napisz, w której sekundzie, i jeśli możesz, odeślij 1–2 minuty takiego nagrania (dostroję wykrywanie dubli).
 - [ ] **Style klientów:** czy przyciski Marek / Klein / MaxData dają napisy bliskie ich rolkom? Co odbiega (krój, kolor, wielkość, położenie, które słowa są kluczowe)? Zrzut ekranu + jedno zdanie wystarczy.
 - [ ] Jak długo trwa render z nowymi napisami (log: „Animacje grafik i napisów”) przy otwartym Resolve.

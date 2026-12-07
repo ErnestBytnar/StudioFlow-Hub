@@ -18,10 +18,12 @@ def run_tool(
     args: Sequence[str],
     *,
     on_line: Callable[[str], None] | None = None,
+    on_err_line: Callable[[str], None] | None = None,
     cwd: Path | None = None,
     error_message: str = "Narzędzie zakończyło się błędem",
 ) -> str:
-    """Run ``args`` (never through a shell). ``on_line`` receives stdout lines.
+    """Run ``args`` (never through a shell). ``on_line`` receives stdout lines and
+    ``on_err_line`` stderr lines (e.g. reports a filter prints to the log).
 
     Returns the stdout text. Raises PluginError with the stderr tail on failure.
     """
@@ -40,7 +42,10 @@ def run_tool(
     def read_err() -> None:
         assert proc.stderr is not None
         for raw in proc.stderr:
-            err_tail.append(raw.decode("utf-8", "replace").rstrip())
+            line = raw.decode("utf-8", "replace").rstrip()
+            err_tail.append(line)
+            if on_err_line:
+                on_err_line(line)
 
     t = threading.Thread(target=read_err, daemon=True)
     t.start()
@@ -76,6 +81,7 @@ def run_ffmpeg(
     cwd: Path | None = None,
     base: float = 0.0,
     span: float = 1.0,
+    on_err_line: Callable[[str], None] | None = None,
 ) -> None:
     """Run ffmpeg with ``-progress pipe:1`` and map its progress to [base, base+span]."""
     full = [ctx.tool("ffmpeg"), "-hide_banner", "-nostdin", "-y", "-progress", "pipe:1", "-nostats", *args]
@@ -88,4 +94,6 @@ def run_ffmpeg(
                 return
             ctx.progress(base + span * min(1.0, done / duration_s), label)
 
-    run_tool(ctx, full, on_line=on_line, cwd=cwd, error_message=f"FFmpeg: {label} nie powiodło się")
+    run_tool(
+        ctx, full, on_line=on_line, on_err_line=on_err_line, cwd=cwd, error_message=f"FFmpeg: {label} nie powiodło się"
+    )

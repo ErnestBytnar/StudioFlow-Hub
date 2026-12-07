@@ -152,3 +152,18 @@ def test_windows_never_span_untranscribed_gaps():
     wins = sig.candidate_windows(sents, series, 10_000, 30_000)
     assert wins and all(w.end_ms - w.start_ms <= 30_000 for w in wins)
     assert all((w.start_ms < 300_000) == (w.end_ms < 300_000) for w in wins)
+
+
+def test_read_out_ad_ranks_below_the_same_signal_without_it():
+    sents = [
+        sig.Sentence(0, 0, 9000, "Bitcoin właśnie przebił opór, patrzcie na wykres."),
+        sig.Sentence(1, 10000, 19000, "To jest moment, na który czekaliśmy od miesięcy."),
+        sig.Sentence(2, 20000, 29000, "Zarejestruj się z linku w opisie i odbierz bonus na start."),
+        sig.Sentence(3, 30000, 39000, "Z kodem rabatowym masz zniżkę na prowizje."),
+    ]
+    n = 40
+    series = sig.build_series(n, np.ones(n, dtype=np.float32), None, [], sents)
+    wins = {(w.i, w.j): w for w in sig.candidate_windows(sents, series, 15000, 20000)}
+    talk, ad = wins[(0, 1)], wins[(2, 3)]
+    assert "reklama / sponsor?" in ad.tags and "reklama / sponsor?" not in talk.tags
+    assert ad.score < talk.score * 0.5

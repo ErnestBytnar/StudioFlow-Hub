@@ -107,6 +107,31 @@ def shift_graphics(items: list[dict[str, Any]], delta_ms: int, length_ms: int | 
     return out
 
 
+HANDLE_MS = 10_000  # kept around a requested range by ingest.source@1 (widening needs no new download)
+HOOK_MS = 2400
+
+
+def hook_graphic(text: str, *, approved: bool) -> dict[str, Any]:
+    """The moment's hook as a "hook_title" at the start (id "hook": one per reel)."""
+    return {
+        "id": "hook", "template": "hook_title", "params": {"text": text}, "asset_id": None,
+        "start_ms": 0, "end_ms": HOOK_MS, "x": 0.5, "y": 0.12, "w": 0.9, "rotation": 0,
+        "anim_in": "none", "anim_out": "fade", "idle": "none", "approved": approved, "note": "Hook z radaru",
+    }  # fmt: skip
+
+
+def widen_over_edge(span: tuple[int, int], captions: list[tuple[int, int]]) -> tuple[int, int]:
+    """Merge range for a widened reel: also the caption cut by the old edge (it lost words
+    there), so it is chunked again from the transcript with the new part."""
+    a, b = span
+    for start, end in captions:
+        if start <= b < end:  # crosses the old start edge (the new part ends at b)
+            b = max(b, end)
+        if start < a <= end:  # crosses the old end edge
+            a = min(a, start)
+    return a, b
+
+
 def media_fps(m: dict[str, Any]) -> Fraction:
     fps = m["probe"]["fps"]
     return Fraction(int(fps["num"]), int(fps["den"]))
@@ -195,7 +220,12 @@ class ReelService:
                 title=title,
                 format_id=req.format_id,
                 status="preparing",
-                source={**src.model_dump(), "client": client, **({"autopilot": autopilot} if autopilot else {})},
+                source={
+                    **src.model_dump(),
+                    "client": client,
+                    **({"hook": req.hook.strip()} if req.hook and req.hook.strip() else {}),
+                    **({"autopilot": autopilot} if autopilot else {}),
+                },
                 spec=spec.model_dump(mode="json"),
                 outputs={"autopilot": {"stage": "preparing"}} if autopilot else {},
             )
@@ -208,7 +238,10 @@ class ReelService:
     def _submit_prepare(self, reel: ReelOut) -> None:
         src = reel.source
         start_ms = _clock_ms(src.get("start")) or 0
-        frame_ms = (start_ms if src.get("kind") in ("file", "files") else 0) + 1000
+        if src.get("kind") in ("file", "files"):
+            frame_ms = start_ms + 1000
+        else:  # a downloaded section begins with up to HANDLE_MS before the moment
+            frame_ms = min(start_ms, HANDLE_MS) + 1000
         job = self.engine.submit(
             "reel-prepare",
             title=f"Przygotowanie: {reel.title}",
@@ -238,6 +271,21 @@ class ReelService:
         return self.get(reel_id)
 
     def patch(self, reel_id: str, patch: ReelPatch) -> ReelOut:
+        out, widened = self._patch(reel_id, patch)
+        if widened and out.status == "ready" and out.media:
+            # The range grew into the prepared handles: captions for the new part come from the
+            # transcript; edits elsewhere stay (relayout with merge_range).
+            new = media_pieces(out.media)
+            caps = [(c.start_ms, c.end_ms) for c in out.captions or []]
+            for a, b in widened:
+                span = timemap.map_span(a, b, new)
+                if span:
+                    self.relayout(reel_id, merge_range=widen_over_edge(span, caps))
+        return out
+
+    def _patch(self, reel_id: str, patch: ReelPatch) -> tuple[ReelOut, list[tuple[int, int]]]:
+        """Apply the patch; also returns the source spans (ms) the reel range grew by."""
+        widened: list[tuple[int, int]] = []
         with self.db.session() as s:
             r = s.get(Reel, reel_id)
             if r is None:
@@ -259,6 +307,11 @@ class ReelService:
                 out_ms = patch.out_ms if patch.out_ms is not None else media.get("out_ms")
                 if out_ms is not None and out_ms <= in_ms:
                     raise ValueError("Koniec musi być po początku")
+                old_in, old_out = int(media.get("in_ms", 0)), media.get("out_ms")
+                if in_ms < old_in:
+                    widened.append((in_ms, old_in))
+                if out_ms is not None and old_out is not None and out_ms > int(old_out):
+                    widened.append((int(old_out), out_ms))
                 if media.get("cuts") and out_ms is not None:
                     # Keep the rough cut inside the new range; a wider range extends the edge pieces.
                     old = media_pieces(media)
@@ -276,7 +329,7 @@ class ReelService:
                         r.graphics = timemap.remap_graphics(list(r.graphics), old, new)
                     r.media = media
                     s.flush()
-                    return self._publish(r)
+                    return self._publish(r), widened
                 delta = in_ms - media.get("in_ms", 0)
                 length = out_ms - in_ms if out_ms is not None else None
                 if r.captions and patch.captions is None:
@@ -286,7 +339,7 @@ class ReelService:
                 media["in_ms"], media["out_ms"] = in_ms, out_ms
                 r.media = media
             s.flush()
-            return self._publish(r)
+            return self._publish(r), widened
 
     def delete(self, reel_id: str) -> None:
         with self.db.session() as s:
@@ -441,7 +494,8 @@ class ReelService:
         plan = job.result["steps"]["suggest"]
         reel = self.get(job.params["reel_id"])
         autopilot = bool((reel.source or {}).get("autopilot"))
-        keep = [g.model_dump() for g in reel.graphics if g.approved]  # new proposals replace old ones
+        # New proposals replace old ones; the radar's hook stays until removed by hand.
+        keep = [g.model_dump() for g in reel.graphics if g.approved or g.id == "hook"]
         logo_ids: dict[str, str] = {}
         for coin_id, logo in (plan.get("logos") or {}).items():
             asset = self.assets.find_by_key(logo["key"])
@@ -547,8 +601,11 @@ class ReelService:
         return {"transcript_path": str(dest), "shift_ms": 0, "length_ms": reel_length(m)}
 
     # -- rough cut (ADR 0006) ----------------------------------------------------------
-    def rough_cut(self, reel_id: str, max_pause_ms: int = 220) -> dict[str, Any]:
-        """Cut pauses, fillers and retakes out of the reel's range (no AI)."""
+    def rough_cut(
+        self, reel_id: str, max_pause_ms: int = 220, *, retakes: bool = True, auto: bool = False
+    ) -> dict[str, Any]:
+        """Cut pauses, fillers and (optionally) retakes out of the reel's range (no AI). ``auto``:
+        the format's cut right after preparation; the autopilot continues when it ends."""
         reel = self.get(reel_id)
         if reel.status != "ready" or not reel.media:
             raise ConflictError("Rolka nie jest jeszcze gotowa")
@@ -560,10 +617,20 @@ class ReelService:
                 "reel_id": reel.id,
                 "transcript_path": reel.media["transcript_path"],
                 "max_pause_ms": int(max_pause_ms),
+                "retakes": bool(retakes),
+                "auto": auto,
             },
         )
 
     def _rough_cut_done(self, job: Job) -> None:
+        reel_id = str(job.params["reel_id"])
+        try:
+            self._apply_rough_cut(job)
+        finally:
+            if job.params.get("auto"):
+                self._autopilot_continue(reel_id)  # the automatic cut never blocks the reel
+
+    def _apply_rough_cut(self, job: Job) -> None:
         if job.status != "done" or not job.result:
             return
         plan = job.result["steps"]["plan"]
@@ -691,14 +758,21 @@ class ReelService:
                 return
             st = job.result["steps"]
             ingest, probe = st["ingest"], st["probe"]
-            out_ms = ingest.get("out_ms") if ingest.get("out_ms") is not None else probe["duration_ms"]
+            # ingest.in/out_ms: the prepared (transcribed) window with handles; trim_*: the reel.
+            window_in = int(ingest.get("in_ms") or 0)
+            in_ms = ingest.get("trim_in_ms")
+            in_ms = window_in if in_ms is None else int(in_ms)
+            out_ms = ingest.get("trim_out_ms")
+            if out_ms is None:
+                out_ms = ingest.get("out_ms") if ingest.get("out_ms") is not None else probe["duration_ms"]
+            out_ms = min(int(out_ms), int(probe["duration_ms"]))
             r.media = {
                 "source_path": ingest["path"],
                 "original": ingest.get("original", False),
                 "source_title": ingest.get("title"),
-                "in_ms": ingest.get("in_ms", 0),
+                "in_ms": in_ms,
                 "out_ms": out_ms,
-                "transcribed_in_ms": ingest.get("in_ms", 0),
+                "transcribed_in_ms": window_in,
                 "probe": probe,
                 "frame_path": st["frame"]["path"],
                 "transcript_path": st["transcribe"]["transcript_path"],
@@ -706,14 +780,32 @@ class ReelService:
             }
             if r.title == "Nowa rolka" and ingest.get("title"):
                 r.title = str(ingest["title"])[:300]
-            r.captions = st["captions"]["captions"]
+            r.captions = shift_captions(st["captions"]["captions"], in_ms - window_in, out_ms - in_ms)
+            hook = (r.source or {}).get("hook")
+            ap = (r.source or {}).get("autopilot") or {}
+            if hook and not any(g.get("id") == "hook" for g in r.graphics or []) and ap.get("graphics", True):
+                # The moment's hook from the radar on screen at the start: approved by the autopilot,
+                # a proposal (AI colour) when the reel was made by hand.
+                r.graphics = [hook_graphic(hook, approved=bool(ap)), *(r.graphics or [])]
             r.status = "ready"
             outputs = dict(r.outputs or {})
             outputs.pop("error", None)
             r.outputs = outputs
             self._publish(r)
         if reel_id:
-            self._autopilot_continue(str(reel_id))
+            self._after_prepare(str(reel_id))
+
+    def _after_prepare(self, reel_id: str) -> None:
+        """The format's automatic cut first (graphics are planned on the cut reel), then the autopilot."""
+        reel = self.get(reel_id)
+        mode = reel.spec.auto_cut
+        if mode != "off" and reel.media and not reel.media.get("cuts"):
+            try:
+                self.rough_cut(reel_id, retakes=mode == "all", auto=True)
+                return
+            except Exception as exc:  # noqa: BLE001 - the reel stays usable without the cut
+                log.warning("automatic cut of %s skipped: %s", reel_id, exc)
+        self._autopilot_continue(reel_id)
 
     # -- autopilot -------------------------------------------------------------------------
     def _autopilot_of(self, reel_id: str) -> dict[str, Any] | None:

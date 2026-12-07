@@ -135,16 +135,16 @@ def test_reel_from_local_file_to_express_mp4(client, tmp_path):
 @pytest.mark.skipif("ffmpeg" not in find_tools(), reason="tools not downloaded")
 def test_rough_cut_of_raw_footage(client, tmp_path):
     src = make_test_video(tmp_path / "Surówka Marek" / "C0001 ą.mp4", seconds=4)
-    reel = client.post("/api/reels", json={"source": {"kind": "file", "path": str(src), "start": "0:00.5"}}).json()
+    reel = client.post("/api/reels", json={"source": {"kind": "file", "path": str(src)}}).json()
     reel = wait(client, reel["id"], lambda r: r["status"] in ("ready", "failed"))
     assert reel["status"] == "ready", reel
     rid = reel["id"]
-    # Fake transcript: 8 words from 0 to 2.38 s of the transcribed range (starts at 0.5 s), no
-    # duration, so the reel ends with the last word. 0.5 s = 12.5 frames -> frame 12 (480 ms).
+    # Fake transcript: 8 words from 0 to 2.38 s, no duration, so the reel ends with the last word
+    # (2.38 s = 59.5 frames -> frame 60, 2400 ms).
     assert client.post(f"/api/reels/{rid}/roughcut", json={"max_pause_ms": 80}).status_code == 200
     reel = wait(client, rid, lambda r: (r["media"] or {}).get("cuts"))
     cuts = reel["media"]["cuts"]
-    assert cuts == [[480, 2880]], cuts
+    assert cuts == [[0, 2400]], cuts
     words = [w for c in reel["captions"] for w in c["words"]]
     assert len(words) == 8 and words[-1]["end_ms"] <= 2400
 
@@ -162,7 +162,7 @@ def test_rough_cut_of_raw_footage(client, tmp_path):
     assert client.patch(f"/api/reels/{rid}", json={"captions": caps}).status_code == 200
     assert client.post(f"/api/reels/{rid}/roughcut/restore", json={"start_ms": 10, "end_ms": 5}).status_code == 422
     reel = client.post(f"/api/reels/{rid}/roughcut/restore", json={"start_ms": 3000, "end_ms": 3500}).json()
-    assert reel["media"]["cuts"] == [[480, 2880], [3000, 3520]], reel["media"]["cuts"]
+    assert reel["media"]["cuts"] == [[0, 2400], [3000, 3520]], reel["media"]["cuts"]
     end = time.monotonic() + 300
     while any(j["status"] in ("queued", "running") for j in client.get("/api/jobs").json()):
         assert time.monotonic() < end
@@ -192,3 +192,47 @@ def test_reel_from_several_camera_files(client, tmp_path):
     m = reel["media"]
     assert abs(m["probe"]["duration_ms"] - 5000) < 150 and m["original"] is False
     assert Path(m["source_path"]).is_file() and a.is_file() and b.is_file()
+
+
+def idle(client, timeout=300):
+    end = time.monotonic() + timeout
+    while any(j["status"] in ("queued", "running") for j in client.get("/api/jobs").json()):
+        assert time.monotonic() < end
+        time.sleep(0.5)
+
+
+@pytest.mark.skipif("ffmpeg" not in find_tools(), reason="tools not downloaded")
+def test_handles_widening_hook_and_automatic_cut(client, tmp_path):
+    src = make_test_video(tmp_path / "Stream Klein ą" / "fragment.mp4", seconds=4)
+    # A moment from the radar: its hook comes with it; the range has 10 s handles around it.
+    source = {"kind": "file", "path": str(src), "start": "0:01", "end": "0:03"}
+    reel = client.post("/api/reels", json={"source": source, "hook": "Patrz na to"}).json()
+    reel = wait(client, reel["id"], lambda r: r["status"] in ("ready", "failed"))
+    assert reel["status"] == "ready", reel
+    rid, m = reel["id"], reel["media"]
+    assert (m["in_ms"], m["out_ms"], m["transcribed_in_ms"]) == (1000, 3000, 0)
+    hook = next(g for g in reel["graphics"] if g["id"] == "hook")
+    assert hook["template"] == "hook_title" and hook["params"]["text"] == "Patrz na to" and not hook["approved"]
+    # captions are in reel time: words from 0.9 s of the source on (the first 3 are before the start)
+    words = [w for c in reel["captions"] for w in c["words"]]
+    assert [w["text"] for w in words][:2] == ["w", "górę"] and len(words) == 5
+
+    # Widen the start into the handle: the new second gets its captions; the caption cut by the
+    # old edge is chunked again, so no word is lost or doubled.
+    reel = client.patch(f"/api/reels/{rid}", json={"in_ms": 0}).json()
+    assert reel["media"]["in_ms"] == 0
+    idle(client)
+    reel = client.get(f"/api/reels/{rid}").json()
+    words = [w["text"] for c in reel["captions"] for w in c["words"]]
+    assert words == ["Bitcoin", "dzisiaj", "wybił", "w", "górę", "patrzcie", "na", "wykres"], words
+    # "Zaproponuj" keeps the hook proposal
+    assert any(g["id"] == "hook" for g in client.get(f"/api/reels/{rid}").json()["graphics"])
+
+    # Format with the automatic cut (streams: pauses and fillers, no retakes)
+    fmt = client.post("/api/formats", json={"client": "Klein", "name": "Stream", "spec": {"auto_cut": "pauses"}}).json()
+    reel = client.post("/api/reels", json={"format_id": fmt["id"], "source": {"kind": "file", "path": str(src)}}).json()
+    reel = wait(client, reel["id"], lambda r: (r["media"] or {}).get("cuts"))
+    assert reel["media"]["cuts"] == [[0, 2400]]
+    cut_jobs = [j for j in client.get("/api/jobs").json() if j["recipe"] == "reel-roughcut"]
+    assert cut_jobs and cut_jobs[0]["params"]["auto"] is True and cut_jobs[0]["params"]["retakes"] is False
+    idle(client)

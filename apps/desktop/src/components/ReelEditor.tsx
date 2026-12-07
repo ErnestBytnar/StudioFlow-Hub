@@ -360,6 +360,8 @@ function Editor({ reel }: { reel: Reel }) {
               lengthMs={lengthMs}
               zoom={spec.cut_zoom ?? 1}
               onZoom={(cut_zoom) => updateSpec({ ...spec, cut_zoom })}
+              auto={spec.auto_cut ?? "off"}
+              onAuto={(auto_cut) => updateSpec({ ...spec, auto_cut })}
               reelAt={reelTime}
               onSeek={(ms) => seek(Math.max(0, ms))}
             />
@@ -455,6 +457,8 @@ function Editor({ reel }: { reel: Reel }) {
           )}
         </section>
 
+        <PictureSound spec={spec} onChange={updateSpec} />
+
         <GraphicsPanel
           reelId={reel.id}
           graphics={graphics}
@@ -541,6 +545,76 @@ function Editor({ reel }: { reel: Reel }) {
         <SaveFormat reel={reel} spec={spec} />
       </aside>
     </div>
+  );
+}
+
+const LOUDNESS = [-14, -16, -12] as const;
+
+/** Camera colour (S-Log3 -> Rec.709) and loudness: part of the client's format. */
+function PictureSound({ spec, onChange }: { spec: ReelSpec; onChange: (s: ReelSpec) => void }) {
+  const color = spec.color ?? { input: "rec709", exposure: 0 };
+  const audio = spec.audio ?? { loudness: -14, voice: false };
+  const slog = color.input === "slog3";
+  return (
+    <section>
+      <div className="label mb-1">{t("editor.picture.title")}</div>
+      <Field label={t("editor.picture.input")}>
+        <select
+          className="field w-44"
+          title={t("editor.picture.inputHint")}
+          value={color.input}
+          onChange={(e) =>
+            onChange({ ...spec, color: { ...color, input: e.target.value as "rec709" | "slog3" } })
+          }
+        >
+          <option value="rec709">{t("editor.picture.rec709")}</option>
+          <option value="slog3">{t("editor.picture.slog3")}</option>
+        </select>
+      </Field>
+      {slog && (
+        <Field label={t("editor.picture.exposure", { ev: (color.exposure ?? 0).toFixed(1) })}>
+          <input
+            type="range"
+            className="w-44"
+            min={-2}
+            max={2}
+            step={0.1}
+            title={t("editor.picture.exposureHint")}
+            value={color.exposure ?? 0}
+            onDoubleClick={() => onChange({ ...spec, color: { ...color, exposure: 0 } })}
+            onChange={(e) => onChange({ ...spec, color: { ...color, exposure: Number(e.target.value) } })}
+          />
+        </Field>
+      )}
+      <Field label={t("editor.picture.loudness")}>
+        <select
+          className="field w-44"
+          title={t("editor.picture.loudnessHint")}
+          value={audio.loudness == null ? "off" : String(audio.loudness)}
+          onChange={(e) =>
+            onChange({
+              ...spec,
+              audio: { ...audio, loudness: e.target.value === "off" ? null : Number(e.target.value) },
+            })
+          }
+        >
+          {LOUDNESS.map((v) => (
+            <option key={v} value={String(v)}>
+              {t("editor.picture.lufs", { value: String(v).replace("-", "−") })}
+            </option>
+          ))}
+          <option value="off">{t("editor.picture.loudnessOff")}</option>
+        </select>
+      </Field>
+      <label className="flex items-center gap-2 py-1 text-mid" title={t("editor.picture.voiceHint")}>
+        <input
+          type="checkbox"
+          checked={audio.voice ?? false}
+          onChange={(e) => onChange({ ...spec, audio: { ...audio, voice: e.target.checked } })}
+        />
+        {t("editor.picture.voice")}
+      </label>
+    </section>
   );
 }
 
@@ -847,11 +921,15 @@ function CutReview({
   );
 }
 
+type AutoCut = "off" | "pauses" | "all";
+
 function RoughCut({
   reel,
   lengthMs,
   zoom,
   onZoom,
+  auto,
+  onAuto,
   reelAt,
   onSeek,
 }: {
@@ -859,6 +937,8 @@ function RoughCut({
   lengthMs: number;
   zoom: number;
   onZoom: (zoom: number) => void;
+  auto: AutoCut;
+  onAuto: (auto: AutoCut) => void;
   reelAt: (srcMs: number) => number;
   onSeek: (reelMs: number) => void;
 }) {
@@ -915,6 +995,16 @@ function RoughCut({
           {t("editor.roughCut.run")}
         </button>
       )}
+      <label className="flex items-center gap-1" title={t("editor.roughCut.autoHint")}>
+        <span className="text-mid">{t("editor.roughCut.auto")}</span>
+        <select className="field py-1" value={auto} onChange={(e) => onAuto(e.target.value as AutoCut)}>
+          {(["off", "pauses", "all"] as const).map((v) => (
+            <option key={v} value={v}>
+              {t(`editor.roughCut.autoModes.${v}`)}
+            </option>
+          ))}
+        </select>
+      </label>
       {(cut.error || clear.error) && (
         <span className="text-err">{((cut.error || clear.error) as Error).message}</span>
       )}

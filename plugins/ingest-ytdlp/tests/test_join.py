@@ -47,7 +47,8 @@ def test_takes_are_joined_in_order_without_reencoding(tmp_path: Path):
         IngestPlugin(), "ingest.source@1", RecordingContext(tmp_path / "ctx", tools=TOOLS),
         source={"kind": "files", "paths": [str(a), str(b)], "start": "0:00.5"},
     )  # fmt: skip
-    assert out["original"] is False and out["in_ms"] == 500 and out["parts"] == [str(a), str(b)]
+    assert out["original"] is False and out["parts"] == [str(a), str(b)]
+    assert (out["in_ms"], out["trim_in_ms"]) == (0, 500)  # 10 s handle stops at the file start
     data = probe(out["path"])
     assert abs(float(data["format"]["duration"]) - 5.0) < 0.15
     video = next(s for s in data["streams"] if s["codec_type"] == "video")

@@ -1,7 +1,7 @@
 [plugin]
 id      = "sf.ingest.ytdlp"
 name    = "Pobieranie: YouTube (yt-dlp) i pliki lokalne"
-version = "1.1.0"
+version = "1.2.0"
 sdk     = ">=1.0,<2.0"
 runtime = "python-isolated"
 entry   = "ingest_plugin:IngestPlugin"

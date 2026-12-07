@@ -90,6 +90,14 @@ def _import(mp: Any, folder: Any, path: str, sf_id: str) -> Any:
     return clip
 
 
+def _set_lut(item: Any, lut: str) -> bool:
+    """S-Log3 -> Rec.709 LUT on the clip's first Color page node (not in every API version)."""
+    try:
+        return bool(item.SetLUT(1, lut))
+    except (AttributeError, TypeError):
+        return False
+
+
 class _Durable:
     """Copy media out of the Hub cache so the Resolve timeline keeps its clips after cleanup."""
 
@@ -159,6 +167,11 @@ class ResolveBridge(Plugin):
             for g in plan.get("graphics", []):
                 g["path"] = keep(g["path"])
         src_clip = _import(mp, folder, source_path, sf_id)
+        lut = (plan["meta"].get("color") or {}).get("lut")
+        if lut:
+            lut = keep(lut) if keep is not None else lut  # absolute path that outlives the cache
+            if hasattr(project, "RefreshLUTList"):
+                project.RefreshLUTList()
 
         ctx.progress(0.4, "Tworzenie timeline'u 9:16")
         mp.SetCurrentFolder(folder)
@@ -209,6 +222,8 @@ class ResolveBridge(Plugin):
                 for key, value in props.items():
                     if not item.SetProperty(key, value) and f"{layer['role']}: {key}" not in warnings:
                         warnings.append(f"{layer['role']}: {key}")
+                if lut and not _set_lut(item, lut) and "lut" not in warnings:
+                    warnings.append("lut")
             ctx.progress(0.4 + 0.15 * track_index, f"Warstwa {layer['role']}")
 
         for g in plan.get("graphics", []):
@@ -234,6 +249,9 @@ class ResolveBridge(Plugin):
 
         tl.AddMarker(0, "Purple", "StudioFlow", f"Rolka {timeline_name}", 1, f"sf:{sf_id}")
         resolve.OpenPage("edit")
+        if "lut" in warnings:
+            warnings.remove("lut")
+            warnings.append(f"Kolor S-Log3: Resolve nie przyjął LUT-a, nałóż go ręcznie na klipy: {lut}")
         if warnings:
             ctx.log("Nie ustawiono właściwości: " + ", ".join(warnings), level="warning")
         ctx.progress(1.0, "Gotowe w Resolve")

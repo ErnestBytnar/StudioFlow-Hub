@@ -22,6 +22,31 @@ from studioflow_sdk.timecode import format_clock, parse_clock
 # Best video up to 4K, AAC audio; fall back to anything (audio fixed afterwards).
 FORMAT = "bv*[height<=2160][vcodec!*=vp9]+ba[acodec^=mp4a]/bv*[height<=2160]+ba[acodec^=mp4a]/bv*[height<=2160]+ba/b"
 _PROGRESS = re.compile(r"\[download\]\s+(\d+(?:\.\d+)?)%")
+# Kept (and transcribed) around a requested range, so the editor can widen the reel later
+# without a new download or transcription.
+HANDLE_S = Fraction(10)
+
+
+def _ms(t: Fraction | None) -> int | None:
+    return None if t is None else round(t * 1000)
+
+
+def window(start: Fraction | None, end: Fraction | None) -> tuple[Fraction | None, Fraction | None]:
+    """Requested range plus handles (``None`` = file start/end)."""
+    return (max(Fraction(0), start - HANDLE_S) if start is not None else None,
+            end + HANDLE_S if end is not None else None)  # fmt: skip
+
+
+def ranges(start: Fraction | None, end: Fraction | None, origin: Fraction = Fraction(0)) -> dict[str, int | None]:
+    """``in_ms``/``out_ms``: the prepared window (what gets transcribed); ``trim_*``: the reel
+    range inside it. ``origin``: where the file starts in the source (a downloaded section)."""
+    w0, w1 = window(start, end)
+    return {
+        "in_ms": _ms((w0 or Fraction(0)) - origin),
+        "out_ms": _ms(w1 - origin) if w1 is not None else None,
+        "trim_in_ms": _ms(start - origin) if start is not None else None,
+        "trim_out_ms": _ms(end - origin) if end is not None else None,
+    }
 
 
 def parse_range(start: str | None, end: str | None) -> tuple[Fraction | None, Fraction | None]:
@@ -46,20 +71,10 @@ class IngestPlugin(Plugin):
             path = Path(str(source.get("path", "")))
             if not path.is_file():
                 raise PluginError(f"Nie znaleziono pliku: {path}", code="not_found")
-            return {
-                "path": str(path),
-                "title": path.stem,
-                "original": True,
-                "in_ms": round(start * 1000) if start is not None else 0,
-                "out_ms": round(end * 1000) if end is not None else None,
-            }
+            return {"path": str(path), "title": path.stem, "original": True, **ranges(start, end)}
         if kind == "files":
             joined = self._join(ctx, [Path(str(p)) for p in source.get("paths") or []])
-            return {
-                **joined,
-                "in_ms": round(start * 1000) if start is not None else 0,
-                "out_ms": round(end * 1000) if end is not None else None,
-            }
+            return {**joined, **ranges(start, end)}
         if kind == "url":
             return self._youtube(ctx, str(source.get("url", "")).strip(), start, end)
         raise PluginError("Nieznany rodzaj źródła", code="bad_source")
@@ -236,9 +251,12 @@ class IngestPlugin(Plugin):
             "-o",
             out_tmpl,
         ]
+        w0, w1 = window(start, end)
+        if duration and w1 is not None:
+            w1 = min(w1, Fraction(str(duration)))
         if start is not None or end is not None:
-            s = format_clock(start or Fraction(0))
-            e = format_clock(end) if end is not None else "inf"
+            s = format_clock(w0 or Fraction(0))
+            e = format_clock(w1) if w1 is not None else "inf"
             args += ["--download-sections", f"*{s}-{e}", "--force-keyframes-at-cuts"]
         args.append(url)
 
@@ -260,6 +278,8 @@ class IngestPlugin(Plugin):
             "path": str(final),
             "title": title,
             "original": False,
+            # The file is the section from w0: the whole file is transcribed, the reel is inside it.
+            **ranges(start, end, origin=w0 or Fraction(0)),
             "in_ms": 0,
             "out_ms": None,
             "url": url,

@@ -42,8 +42,16 @@ Brat dostaje od klientów surowe nagrania z aparatu (np. Marek: gadająca głowa
       - Dalej rolka to jedno źródło, więc transkrypcja, cięcie, podgląd i Resolve działają bez zmian.
       - Koszt: miejsce na dysku równe sumie plików. W Resolve oś wskazuje na połączony plik, a nie na oryginały.
       - Natywne wiele źródeł w OTIO (każde ujęcie jako osobny klip oryginału) to możliwy krok później, jeśli brat będzie tego potrzebował.
-      - Zostaje: LUT S-Log3 → Rec.709, głośność −14 LUFS, muzyka z duckingiem.
-   6. Opcjonalnie LLM (`llm.structured@1`): podział długiego nagrania na kilka rolek i hook na początek; propozycje do akceptacji.
+      - Zostaje: muzyka z duckingiem.
+   6. ~~Kolor S-Log3 i głośność~~ (zrobione 2026-12-07, poza głośnością w Resolve):
+      - `ReelSpec.color` (`input`: `rec709`/`slog3`, `exposure` ±2 EV) i `ReelSpec.audio` (`loudness` w LUFS, domyślnie −14, `None` = bez zmian; `voice`: górnoprzepustowy 80 Hz + lekka kompresja). Oba są częścią formatu klienta;
+      - jedna konwersja S-Log3/S-Gamut3.Cine → Rec.709 z opublikowanych wzorów Sony (własny LUT, bez licencji): `plugins/reel/color.py` pisze `.cube` 33³ w compose i zapisuje go w metadanych OTIO (`color.lut`); lustro do podglądu `lib/color.ts`, wspólne wektory testowe;
+      - krzywa: wzmocnienie 1,4 i miękkie ramię Reinharda z bielą 8,0 (szarość 18% → 44% Rec.709), bez twardego obcinania świateł. To neutralna baza, „look” klienta zostaje w Resolve;
+      - render ekspresowy: `lut3d` (tetraedrycznie) po kadrowaniu i skalowaniu każdej warstwy (4× mniej pikseli niż na 4K); głośność w dwóch przejściach `loudnorm` (pomiar → `linear=true`, −1 dBTP);
+      - Resolve: most kopiuje `.cube` obok mediów i daje `SetLUT(1, …)` na każdym klipie kamery; gdy wersja Resolve tego nie przyjmie, ostrzeżenie ze ścieżką pliku. Dźwięk w Resolve na razie bez normalizacji (stem audio później);
+      - pomiar na PC deweloperskim (libx264, rolka 18,6 s z 4 części, źródło 4K H.264 4:2:2 10-bit): render 12,9 s → 20,2 s z LUT-em i głośnością.
+   7. ~~Cięcie z formatu~~ (zrobione 2026-12-07): `ReelSpec.auto_cut` = `off` / `pauses` (pauzy i wypełniacze, dla streamów: celowe powtórzenia to nie duble) / `all` (także duble). Uruchamiane zaraz po przygotowaniu (`roughcut.plan@1` z `retakes`), a autopilot kontynuuje po cięciu, więc grafiki są planowane na pociętej rolce.
+   8. Opcjonalnie LLM (`llm.structured@1`): podział długiego nagrania na kilka rolek i hook na początek; propozycje do akceptacji.
 
 ## Konsekwencje
 

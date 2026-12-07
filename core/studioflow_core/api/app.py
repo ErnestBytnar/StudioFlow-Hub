@@ -284,7 +284,7 @@ def create_app(hub: Hub) -> FastAPI:
     @app.post("/api/reels/{reel_id}/roughcut", dependencies=secured, tags=["reels"])
     @errors
     def rough_cut_reel(reel_id: str, body: RoughCutRequest) -> JobOut:
-        return JobOut.model_validate(hub.reels.rough_cut(reel_id, body.max_pause_ms))
+        return JobOut.model_validate(hub.reels.rough_cut(reel_id, body.max_pause_ms, retakes=body.retakes))
 
     @app.post("/api/reels/{reel_id}/roughcut/restore", dependencies=secured, tags=["reels"])
     @errors

@@ -901,6 +901,36 @@ export interface components {
             /** Tags */
             tags?: string | null;
         };
+        /** AudioSpec */
+        "AudioSpec-Input": {
+            /**
+             * Loudness
+             * @description Docelowa głośność w LUFS; brak = dźwięk bez zmian
+             * @default -14
+             */
+            loudness: number | null;
+            /**
+             * Voice
+             * @description Oczyszczenie głosu: bez dudnienia, lekka kompresja
+             * @default false
+             */
+            voice: boolean;
+        };
+        /** AudioSpec */
+        "AudioSpec-Output": {
+            /**
+             * Loudness
+             * @description Docelowa głośność w LUFS; brak = dźwięk bez zmian
+             * @default -14
+             */
+            loudness: number | null;
+            /**
+             * Voice
+             * @description Oczyszczenie głosu: bez dudnienia, lekka kompresja
+             * @default false
+             */
+            voice: boolean;
+        };
         /**
          * Brand
          * @description Client brand kit for graphics: colours, fonts and card look (saved with the format).
@@ -1282,6 +1312,44 @@ export interface components {
              * @default false
              */
             everything: boolean;
+        };
+        /**
+         * ColorSpec
+         * @description Colour of the camera material; S-Log3 gets our LUT to Rec.709 (MP4, Resolve, preview).
+         */
+        "ColorSpec-Input": {
+            /**
+             * Input
+             * @description Profil obrazu materiału
+             * @default rec709
+             * @enum {string}
+             */
+            input: "rec709" | "slog3";
+            /**
+             * Exposure
+             * @description Korekta ekspozycji w EV (tylko S-Log3)
+             * @default 0
+             */
+            exposure: number;
+        };
+        /**
+         * ColorSpec
+         * @description Colour of the camera material; S-Log3 gets our LUT to Rec.709 (MP4, Resolve, preview).
+         */
+        "ColorSpec-Output": {
+            /**
+             * Input
+             * @description Profil obrazu materiału
+             * @default rec709
+             * @enum {string}
+             */
+            input: "rec709" | "slog3";
+            /**
+             * Exposure
+             * @description Korekta ekspozycji w EV (tylko S-Log3)
+             * @default 0
+             */
+            exposure: number;
         };
         /** DiskInfo */
         DiskInfo: {
@@ -1852,6 +1920,11 @@ export interface components {
             format_id?: string | null;
             source: components["schemas"]["ReelSourceIn"];
             spec?: components["schemas"]["ReelSpec-Input"] | null;
+            /**
+             * Hook
+             * @description Tekst hooka na start (np. z radaru)
+             */
+            hook?: string | null;
         };
         /** ReelOut */
         ReelOut: {
@@ -1967,6 +2040,15 @@ export interface components {
              * @default 1.15
              */
             cut_zoom: number;
+            color?: components["schemas"]["ColorSpec-Input"];
+            audio?: components["schemas"]["AudioSpec-Input"];
+            /**
+             * Auto Cut
+             * @description Cięcie zaraz po przygotowaniu: pauzy i wypełniacze (streamy) albo także duble (surówka)
+             * @default off
+             * @enum {string}
+             */
+            auto_cut: "off" | "pauses" | "all";
         };
         /** ReelSpec */
         "ReelSpec-Output": {
@@ -2012,6 +2094,15 @@ export interface components {
              * @default 1.15
              */
             cut_zoom: number;
+            color: components["schemas"]["ColorSpec-Output"];
+            audio: components["schemas"]["AudioSpec-Output"];
+            /**
+             * Auto Cut
+             * @description Cięcie zaraz po przygotowaniu: pauzy i wypełniacze (streamy) albo także duble (surówka)
+             * @default off
+             * @enum {string}
+             */
+            auto_cut: "off" | "pauses" | "all";
         };
         /** Region */
         Region: {
@@ -2050,6 +2141,12 @@ export interface components {
              * @default 220
              */
             max_pause_ms: number;
+            /**
+             * Retakes
+             * @description Wycinaj duble (z powtórzonych zdań zostaje późniejsze)
+             * @default true
+             */
+            retakes: boolean;
         };
         /** SecretIn */
         SecretIn: {

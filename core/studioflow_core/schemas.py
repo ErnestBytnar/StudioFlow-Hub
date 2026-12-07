@@ -103,6 +103,20 @@ class OutputSize(BaseModel):
     height: int = 1920
 
 
+class ColorSpec(BaseModel):
+    """Colour of the camera material; S-Log3 gets our LUT to Rec.709 (MP4, Resolve, preview)."""
+
+    input: Literal["rec709", "slog3"] = Field(default="rec709", description="Profil obrazu materiału")
+    exposure: float = Field(default=0.0, ge=-2.0, le=2.0, description="Korekta ekspozycji w EV (tylko S-Log3)")
+
+
+class AudioSpec(BaseModel):
+    loudness: float | None = Field(
+        default=-14.0, ge=-24.0, le=-9.0, description="Docelowa głośność w LUFS; brak = dźwięk bez zmian"
+    )
+    voice: bool = Field(default=False, description="Oczyszczenie głosu: bez dudnienia, lekka kompresja")
+
+
 class ReelSpec(BaseModel):
     layout: Literal["face_chart", "single", "full"] = "face_chart"
     split: float = Field(default=0.42, ge=0.2, le=0.8)
@@ -116,6 +130,12 @@ class ReelSpec(BaseModel):
     brand: Brand = Field(default_factory=Brand)
     cut_zoom: float = Field(
         default=1.15, ge=1.0, le=1.5, description="Przybliżenie co drugiej części po cięciu (1 = bez)"
+    )
+    color: ColorSpec = Field(default_factory=ColorSpec)
+    audio: AudioSpec = Field(default_factory=AudioSpec)
+    auto_cut: Literal["off", "pauses", "all"] = Field(
+        default="off",
+        description="Cięcie zaraz po przygotowaniu: pauzy i wypełniacze (streamy) albo także duble (surówka)",
     )
 
 
@@ -161,6 +181,7 @@ class ReelCreate(BaseModel):
     format_id: str | None = None
     source: ReelSourceIn
     spec: ReelSpec | None = None
+    hook: str | None = Field(default=None, max_length=200, description="Tekst hooka na start (np. z radaru)")
 
 
 class ReelPatch(BaseModel):
@@ -198,6 +219,7 @@ class RestoreCutRequest(BaseModel):
 
 class RoughCutRequest(BaseModel):
     max_pause_ms: int = Field(default=220, ge=80, le=2000, description="Dłuższe pauzy są skracane do tej długości")
+    retakes: bool = Field(default=True, description="Wycinaj duble (z powtórzonych zdań zostaje późniejsze)")
 
 
 class JobOut(BaseModel):

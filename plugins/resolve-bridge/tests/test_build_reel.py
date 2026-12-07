@@ -20,6 +20,10 @@ class FakeItem:
         self.props[key] = value
         return True
 
+    def SetLUT(self, node, path):
+        self.lut = (node, path)
+        return True
+
 
 class FakeClip:
     def __init__(self, path):
@@ -163,3 +167,34 @@ def test_rough_cut_pieces_become_separate_clips(tmp_path: Path, monkeypatch):
     assert all("mediaType" not in i for i in fake.project.mp.appended)  # audio comes with the video clips
     zooms = [item.props.get("ZoomX") for item in fake.project.mp.placed]
     assert zooms[0] is not None and zooms[1] > zooms[0] * 1.15  # second piece punched in
+
+
+def test_slog3_lut_goes_on_every_camera_clip(tmp_path: Path, monkeypatch):
+    import opentimelineio as otio
+
+    src = tmp_path / "C0001.MP4"
+    src.write_bytes(b"x")
+    cube = tmp_path / "cache" / "slog3_to_rec709.cube"
+    cube.parent.mkdir()
+    cube.write_text("LUT_3D_SIZE 2", encoding="ascii")
+    layer = {"role": "main", "crop": {"x": 0, "y": 0, "w": 1080, "h": 1920},
+             "slot": {"x": 0, "y": 0, "w": 1080, "h": 1920}}  # fmt: skip
+    tl = reel_otio.build_timeline(
+        title="Kolor", source=str(src), fps=Fraction(25), in_ms=0, out_ms=3000, layers=[layer], has_audio=True,
+        out_w=1080, out_h=1920, extra={"color": {"input": "slog3", "lut": str(cube)}},
+        segments=[[0, 1000], [2000, 2600]],
+    )  # fmt: skip
+    otio_path = tmp_path / "reel.otio"
+    otio.adapters.write_to_file(tl, str(otio_path))
+    fake = FakeResolve()
+    monkeypatch.setattr(bridge_plugin, "connect", lambda: fake)
+    media_dir = tmp_path / "Marek" / "Resolve" / "Kolor"
+    out = invoke(
+        bridge_plugin.ResolveBridge(), "resolve.build_reel@1", RecordingContext(tmp_path / "ctx"),
+        otio_path=str(otio_path), timeline_name="Kolor · SF 1", sf_id="r2", src_width=1080, src_height=1920,
+        media_dir=str(media_dir),
+    )  # fmt: skip
+    assert not out["warnings"]
+    luts = {item.lut for item in fake.project.mp.placed}
+    assert luts == {(1, str(media_dir / "slog3_to_rec709.cube"))}  # the copy next to the media, not the cache
+    assert (media_dir / "slog3_to_rec709.cube").exists()

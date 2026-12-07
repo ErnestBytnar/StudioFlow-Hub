@@ -164,6 +164,25 @@ export const pl = {
     starHint: "W tekście napisu otocz słowo *gwiazdkami*, żeby je wyróżnić. Bez gwiazdek Hub wybiera sam.",
   },
   editor: {
+    picture: {
+      title: "Obraz i dźwięk",
+      input: "Materiał",
+      inputHint:
+        "S-Log3 z aparatu Sony (np. ZV-E10 II) jest szary i płaski. Hub zamienia go na zwykły obraz Rec.709 w podglądzie, w MP4 i w Resolve (LUT na każdym klipie).",
+      rec709: "Zwykły (Rec.709)",
+      slog3: "S-Log3 (Sony)",
+      exposure: "Ekspozycja {ev} EV",
+      exposureHint:
+        "Rozjaśnij, jeśli materiał był niedoświetlony; przyciemnij, jeśli nagrany „na prawo”. Dwuklik zeruje.",
+      loudness: "Głośność",
+      loudnessHint:
+        "Hub mierzy głośność rolki i ustawia ją równo, bez przesterowania (szczyty do −1 dB). −14 LUFS to poziom TikToka, Reels i Shorts.",
+      lufs: "{value} LUFS",
+      loudnessOff: "Bez zmian",
+      voice: "Oczyść głos (dudnienie, wyrównanie)",
+      voiceHint:
+        "Wycina dudnienie poniżej 80 Hz i delikatnie wyrównuje głos. Przydaje się przy nagraniach z aparatu i streamach.",
+    },
     source: "Źródło",
     preview: "Podgląd 9:16",
     face: "Twarz",
@@ -225,6 +244,10 @@ export const pl = {
     trim: "Zakres rolki",
     roughCut: {
       run: "Wytnij pauzy i duble",
+      auto: "Samo po przygotowaniu:",
+      autoHint:
+        "Ustawienie formatu: każda nowa rolka tego formatu (także z autopilota) od razu dostaje cięcie. Na streamach wybierz „pauzy i yyy”, bo celowe powtórzenia zdań to nie duble. Zapisz w formacie przyciskiem „Zaktualizuj format”.",
+      autoModes: { off: "nie", pauses: "pauzy i „yyy”", all: "pauzy, „yyy” i duble" },
       hint: "Automat bez AI: skraca pauzy, wycina „yyy” i powtórzone zdania (zostaje późniejsze ujęcie). Napisy i grafiki przesuwają się razem z treścią.",
       done: "Wycięto {saved} · {parts} części · duble: {retakes} · wypełniacze: {fillers}",
       clear: "Przywróć całość",

@@ -25,6 +25,14 @@ HOOK_WORDS = (
     "mistake", "truth", "why ", "nobody", "insane",
 )  # fmt: skip
 CHAT_DELAY_S = 12  # viewers react a few seconds after they see it (stream latency + typing)
+# A read-out ad or a sponsor block is loud and gets chat, but it is never a reel (the test on a
+# real stream ranked an ad first without AI).
+AD_WORDS = (
+    "sponsor", "kod rabatow", "kodem rabatow", "z kodem", "link w opisie", "linku w opisie", "linkiem w opisie",
+    "zniżk", "reklam", "afiliac", "zarejestruj się", "bonus na start", "partnerem", "współprac",
+    "use code", "discount code", "promo code", "link in the description", "sponsored", "affiliate",
+)  # fmt: skip
+AD_PENALTY = 1.2  # score x (1 - 1.2 x share of ad sentences), at least x 0.3
 
 
 @dataclass
@@ -121,6 +129,11 @@ def heat_series(heatmap: list[dict[str, Any]], n: int) -> np.ndarray:
         a, b = int(h["start_ms"]) // 1000, max(int(h["end_ms"]) // 1000, int(h["start_ms"]) // 1000 + 1)
         s[max(0, a) : min(n, b)] = np.maximum(s[max(0, a) : min(n, b)], float(h["value"]))
     return s
+
+
+def is_ad(text: str) -> bool:
+    low = text.lower()
+    return any(w in low for w in AD_WORDS)
 
 
 def keyword_series(sentences: list[Sentence], n: int) -> np.ndarray:
@@ -257,6 +270,10 @@ def candidate_windows(
             if sents[e].end_ms - s.start_ms > max_ms:
                 continue
             score, tags = score_window(series, s.start_ms, sents[e].end_ms)
+            ads = sum(1 for x in sents[i : e + 1] if is_ad(x.text)) / (e - i + 1)
+            if ads:
+                score *= max(0.3, 1 - AD_PENALTY * ads)
+                tags = [*tags, "reklama / sponsor?"]
             out.append(Window(i, e, s.start_ms, sents[e].end_ms, score, tags))
     return out
 

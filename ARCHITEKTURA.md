@@ -881,7 +881,9 @@ Wyniki z 2026-12-06: [`docs/spikes.md`](docs/spikes.md). Potwierdzone: tryb A dz
 > - przegląd wyciętych fragmentów i przywracanie ich kliknięciem;
 > - kilka ujęć z karty w jednej rolce (łączenie bez ponownego kodowania).
 >
-> Dalej: korekta koloru S-Log3 i głośność, ręczne wycinanie zaznaczonych słów.
+> - korekta S-Log3 → Rec.709 (własny LUT: podgląd, MP4, LUT na klipach w Resolve) i głośność −14 LUFS w MP4 (dwa przejścia `loudnorm`), ustawiane w formacie klienta.
+>
+> Dalej: głośność w Resolve (stem audio), ręczne wycinanie zaznaczonych słów. Kolejność dalszych prac: [`docs/plan-ulepszen.md`](docs/plan-ulepszen.md).
 >
 > **Wymaganie użytkownika (2026-12-07): „surówka z dysku → gotowa rolka”.** Przykład: brat dostaje od Marka nagrania z aparatu (dysk/karta) i trzeba je profesjonalnie pociąć i zmontować. Cel: automat, a gdzie się nie da, automat robi większość i brat tylko zatwierdza.
 >

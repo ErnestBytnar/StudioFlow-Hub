@@ -3,10 +3,13 @@
 from __future__ import annotations
 
 import json
+import shutil
 from fractions import Fraction
 from pathlib import Path
 from typing import Any
 
+import audio as reel_audio
+import color
 import geometry
 from captions import build_chunks, style_with_defaults
 from studioflow_sdk import Context, Plugin, PluginError, capability
@@ -25,11 +28,51 @@ def _pieces(entry: dict[str, Any]) -> list[dict[str, Any]]:
     ]
 
 
-def build_render_args(plan: dict[str, Any]) -> tuple[list[str], list[str]]:
+def _window(entry: dict[str, Any], fps: Fraction) -> list[str]:
+    """``-ss``/``-t`` reading the source once over all of the entry's pieces."""
+    pieces = _pieces(entry)
+    first = pieces[0]["start_frame"]
+    span = max(p["start_frame"] + p["frames"] for p in pieces) - first
+    return ["-ss", _sec(first, fps), "-t", _sec(span, fps)]
+
+
+def audio_graph(idx: int, entry: dict[str, Any], fps: Fraction, post: list[str], label: str = "aout") -> list[str]:
+    """Filter chains taking input ``idx``'s audio to ``[label]``: the kept pieces back to back
+    (4 ms fades so the cuts do not click), then the ``post`` filters (clean-up, loudness)."""
+    pieces = _pieces(entry)
+    tail = ",".join(post) if post else "anull"
+    if len(pieces) == 1:
+        return [f"[{idx}:a:0]{tail}[{label}]"]
+    first = pieces[0]["start_frame"]
+    graph = []
+    for k, p in enumerate(pieces):
+        a, n = p["start_frame"] - first, p["frames"]
+        graph.append(
+            f"[{idx}:a:0]atrim=start={_sec(a, fps)}:end={_sec(a + n, fps)},asetpts=PTS-STARTPTS,"
+            f"afade=t=in:d=0.004,afade=t=out:st={float(Fraction(n) / fps) - 0.004:.6f}:d=0.004[ap{k}]"
+        )
+    graph.append("".join(f"[ap{k}]" for k in range(len(pieces))) + f"concat=n={len(pieces)}:v=0:a=1,{tail}[{label}]")
+    return graph
+
+
+def build_measure_args(plan: dict[str, Any], post: list[str], target: float) -> list[str]:
+    """First loudness pass: only the reel's audio (same pieces and clean-up), report to the log."""
+    entry = plan["audio"]
+    fps: Fraction = plan["fps"]
+    graph = audio_graph(0, entry, fps, [*post, reel_audio.measure_filter(target)], label="am")
+    return [*_window(entry, fps), "-i", entry["path"], "-filter_complex", ";".join(graph),
+            "-map", "[am]", "-f", "null", "-"]  # fmt: skip
+
+
+def build_render_args(
+    plan: dict[str, Any], *, lut: str | None = None, audio_post: list[str] | None = None
+) -> tuple[list[str], list[str]]:
     """Return (input args, filter/mapping args) for the express render of a plan.
 
     A rough cut (several source pieces) reads the source once over the whole span and keeps
-    the pieces' frames with ``select``; audio pieces get 4 ms fades so the cuts do not click."""
+    the pieces' frames with ``select``. ``lut``: a .cube file name (relative to the working
+    directory, so no path escaping in the graph) applied to the camera layers after scaling.
+    ``audio_post``: filters after the audio pieces are joined (clean-up, loudness)."""
     fps: Fraction = plan["fps"]
     w, h = plan["width"], plan["height"]
     inputs: list[tuple[Any, ...]] = []
@@ -41,9 +84,7 @@ def build_render_args(plan: dict[str, Any]) -> tuple[list[str], list[str]]:
         key = (entry["path"], tuple((p["start_frame"], p["frames"]) for p in pieces))
         if key not in inputs:
             inputs.append(key)
-            first = pieces[0]["start_frame"]
-            span = max(p["start_frame"] + p["frames"] for p in pieces) - first
-            input_args.extend(["-ss", _sec(first, fps), "-t", _sec(span, fps), "-i", entry["path"]])
+            input_args.extend([*_window(entry, fps), "-i", entry["path"]])
         return inputs.index(key)
 
     def video_in(entry: dict[str, Any]) -> str:
@@ -76,7 +117,10 @@ def build_render_args(plan: dict[str, Any]) -> tuple[list[str], list[str]]:
             graph.append(f"{src}split={len(crops)}" + "".join(f"[s{i}_{j}]" for j in range(len(crops))))
         for j, ((cx, cy, cw, ch), pieces) in enumerate(crops.items()):
             inp = f"[s{i}_{j}]" if len(crops) > 1 else src
-            graph.append(f"{inp}crop={cw}:{ch}:{cx}:{cy},scale={s['w']}:{s['h']}:flags=lanczos,setsar=1[l{i}_{j}]")
+            grade = f",lut3d=file={lut}:interp=tetrahedral" if lut else ""
+            graph.append(
+                f"{inp}crop={cw}:{ch}:{cx}:{cy},scale={s['w']}:{s['h']}:flags=lanczos,setsar=1{grade}[l{i}_{j}]"
+            )
             when = ""
             if j > 0:
                 spans = "+".join(
@@ -100,18 +144,10 @@ def build_render_args(plan: dict[str, Any]) -> tuple[list[str], list[str]]:
     audio = plan.get("audio")
     if audio:
         idx = input_index(audio)
-        pieces = _pieces(audio)
-        if len(pieces) == 1:
+        if len(_pieces(audio)) == 1 and not audio_post:
             maps += ["-map", f"{idx}:a:0"]
         else:
-            first = pieces[0]["start_frame"]
-            for k, p in enumerate(pieces):
-                a, n = p["start_frame"] - first, p["frames"]
-                graph.append(
-                    f"[{idx}:a:0]atrim=start={_sec(a, fps)}:end={_sec(a + n, fps)},asetpts=PTS-STARTPTS,"
-                    f"afade=t=in:d=0.004,afade=t=out:st={float(Fraction(n) / fps) - 0.004:.6f}:d=0.004[ap{k}]"
-                )
-            graph.append("".join(f"[ap{k}]" for k in range(len(pieces))) + f"concat=n={len(pieces)}:v=0:a=1[aout]")
+            graph.extend(audio_graph(idx, audio, fps, audio_post or []))
             maps += ["-map", "[aout]"]
     maps = ["-filter_complex", ";".join(graph), *maps, "-r", rate, "-fps_mode", "cfr", "-t", _sec(total, fps)]
     return input_args, maps
@@ -170,6 +206,15 @@ class ReelPlugin(Plugin):
         out_h = int(spec.get("output", {}).get("height", geometry.OUT_H))
         layers = geometry.layers(spec, int(media["width"]), int(media["height"]))
         style = style_with_defaults(spec.get("style"))
+        extra: dict[str, Any] = {"layout": spec.get("layout"), "style": style}
+        col = spec.get("color") or {}
+        if col.get("input") == "slog3":
+            # The conversion travels with the reel document: express render and Resolve use this file.
+            exposure = float(col.get("exposure") or 0.0)
+            lut = color.write_cube(ctx.output_path("slog3_to_rec709.cube"), exposure)
+            extra["color"] = {"input": "slog3", "exposure": exposure, "lut": str(lut)}
+        if spec.get("audio"):
+            extra["audio"] = spec["audio"]
         tl = timeline.build_timeline(
             title=title,
             source=source_path,
@@ -180,7 +225,7 @@ class ReelPlugin(Plugin):
             has_audio=bool(media.get("has_audio")),
             out_w=out_w,
             out_h=out_h,
-            extra={"layout": spec.get("layout"), "style": style},
+            extra=extra,
             graphics=[*(graphics or []), *(caption_clips or [])],
             segments=segments,
             cut_zoom=float(spec.get("cut_zoom") or 1.0),
@@ -197,9 +242,17 @@ class ReelPlugin(Plugin):
         self, ctx: Context, otio_path: str, file_name: str = "rolka.mp4", encoder: str = "auto"
     ) -> dict[str, Any]:
         plan = timeline.read_plan(otio_path)
-        inputs, maps = build_render_args(plan)
-        out = ctx.output_path(file_name)
+        meta = plan["meta"]
         duration = float(Fraction(max(v["frames"] for v in plan["video"])) / plan["fps"])
+        lut = None
+        lut_src = (meta.get("color") or {}).get("lut")
+        if lut_src:
+            # Copied next to the run: a bare file name in the graph needs no Windows path escaping.
+            shutil.copyfile(lut_src, ctx.output_path("grade.cube"))
+            lut = "grade.cube"
+        post, loudness = self._audio_post(ctx, plan, duration)
+        inputs, maps = build_render_args(plan, lut=lut, audio_post=post)
+        out = ctx.output_path(file_name)
         audio = ["-c:a", "aac", "-b:a", "192k", "-ar", "48000"] if plan.get("audio") else []
         order = ["h264_nvenc", "libx264"] if encoder == "auto" else [encoder]
         last_err: PluginError | None = None
@@ -210,11 +263,39 @@ class ReelPlugin(Plugin):
                     [*inputs, *maps, *ENCODERS[enc], *audio, "-movflags", "+faststart", str(out)],
                     duration_s=duration,
                     label=f"Render rolki ({enc})",
+                    cwd=ctx.work_dir,
+                    base=0.1 if loudness else 0.0,
+                    span=0.9 if loudness else 1.0,
                 )
-                return {"path": str(out), "encoder": enc}
+                return {"path": str(out), "encoder": enc, "loudness": loudness, "graded": bool(lut)}
             except PluginError as exc:
                 last_err = exc
                 ctx.log(f"Enkoder {enc} nie zadziałał: {exc.details or exc.message}", level="warning")
                 ctx.check_cancelled()
         assert last_err is not None
         raise last_err
+
+    def _audio_post(self, ctx: Context, plan: dict[str, Any], duration: float) -> tuple[list[str], dict | None]:
+        """Audio filters for the render; with a loudness target, the first pass measures the
+        reel's audio. Returns (filters, {"target", "measured"}) or no loudness report."""
+        settings = plan["meta"].get("audio") or {}
+        post = reel_audio.voice_filters(bool(settings.get("voice")))
+        target = settings.get("loudness")
+        if not plan.get("audio") or target is None:
+            return post, None
+        target = float(target)
+        lines: list[str] = []
+        run_ffmpeg(
+            ctx,
+            build_measure_args(plan, post, target),
+            duration_s=duration,
+            label="Pomiar głośności",
+            span=0.1,
+            on_err_line=lines.append,
+        )
+        measured = reel_audio.parse_report(lines)
+        if measured is None:
+            ctx.log("Głośność: brak dźwięku do zmierzenia, bez normalizacji", level="warning")
+            return post, None
+        ctx.log(f"Głośność: {measured['input_i']:.1f} LUFS → {target:g} LUFS")
+        return [*post, *reel_audio.normalize_filters(target, measured)], {"target": target, "measured": measured}
