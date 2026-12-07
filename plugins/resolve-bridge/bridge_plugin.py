@@ -202,8 +202,10 @@ class ResolveBridge(Plugin):
                 raise PluginError("Resolve nie wstawił klipu na oś", code="append_failed")
             if len(video_items) < len(infos):
                 warnings.append(f"{layer['role']}: wstawiono {len(video_items)} z {len(infos)} części")
-            props = transform_for(layer["crop"], layer["slot"], src_width, src_height, plan["width"], plan["height"])
-            for item in video_items:
+            pieces = layer.get("segments") or [layer]
+            for item, piece in zip(video_items, pieces, strict=False):
+                crop = piece.get("crop") or layer["crop"]  # the punch-in changes it per piece
+                props = transform_for(crop, layer["slot"], src_width, src_height, plan["width"], plan["height"])
                 for key, value in props.items():
                     if not item.SetProperty(key, value) and f"{layer['role']}: {key}" not in warnings:
                         warnings.append(f"{layer['role']}: {key}")

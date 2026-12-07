@@ -876,9 +876,10 @@ Wyniki z 2026-12-06: [`docs/spikes.md`](docs/spikes.md). Potwierdzone: tryb A dz
 > - wtyczka `sf.roughcut` (`roughcut.plan@1`), czyli cięcie pauz, wypełniaczy i dubli z czasów słów, bez AI;
 > - cięcia w rolce (`media.cuts`, OTIO z osobnym klipem na każdą część, render ekspresowy i Resolve);
 > - mapowanie czasu napisów i grafik;
-> - przycisk „Wytnij pauzy i duble” w edytorze.
+> - przycisk „Wytnij pauzy i duble” w edytorze;
+> - punch-in (zoom co drugiej części) na cięciach.
 >
-> Dalej: punch-in na cięciach, przegląd i przywracanie fragmentów w edytorze, kilka plików naraz.
+> Dalej: przegląd i przywracanie fragmentów w edytorze, kilka plików naraz.
 >
 > **Wymaganie użytkownika (2026-12-07): „surówka z dysku → gotowa rolka”.** Przykład: brat dostaje od Marka nagrania z aparatu (dysk/karta) i trzeba je profesjonalnie pociąć i zmontować. Cel: automat, a gdzie się nie da, automat robi większość i brat tylko zatwierdza.
 >

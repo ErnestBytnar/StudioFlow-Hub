@@ -43,6 +43,32 @@ def segment_frames(segments: list[tuple[int, int]] | list[list[int]], fps: Fract
     return out
 
 
+# Layers that get the punch-in on cuts (the speaker); the chart never zooms.
+ZOOM_ROLES = ("face", "main")
+ZOOM_ANCHOR_Y = 0.4  # the point at 40 % of the crop height stays put (eyes, not the chin)
+
+
+def _even(v: float) -> int:
+    return max(2, round(v / 2) * 2)
+
+
+def zoom_crop(crop: dict[str, int], factor: float) -> dict[str, int]:
+    """Punch-in: a smaller crop inside ``crop`` (``factor`` 1.15 = 115 %), centred horizontally
+    and anchored at ``ZOOM_ANCHOR_Y``. Mirrored by ``zoomCrop`` in the UI (lib/geometry.ts)."""
+    if factor <= 1:
+        return dict(crop)
+    w, h = _even(crop["w"] / factor), _even(crop["h"] / factor)
+    x = round(crop["x"] + (crop["w"] - w) / 2)
+    y = round(crop["y"] + (crop["h"] - h) * ZOOM_ANCHOR_Y)
+    return {"x": x, "y": y, "w": w, "h": h}
+
+
+def piece_zoom(index: int, pieces: int, cut_zoom: float) -> float:
+    """Zoom of the ``index``-th kept piece: every other piece after a cut is punched in, so a
+    jump cut reads as a camera change. Mirrored by ``pieceZoom`` in the UI (lib/timemap.ts)."""
+    return cut_zoom if pieces > 1 and cut_zoom > 1 and index % 2 == 1 else 1.0
+
+
 def build_timeline(
     *,
     title: str,
@@ -57,6 +83,7 @@ def build_timeline(
     extra: dict[str, Any],
     graphics: list[dict[str, Any]] | None = None,
     segments: list[tuple[int, int]] | list[list[int]] | None = None,
+    cut_zoom: float = 1.0,
 ) -> otio_t.schema.Timeline:
     """``segments``: source ranges (ms) kept by a rough cut, in order; each becomes its own clip
     on every layer track (separate, editable cuts in Resolve). Default: ``in_ms..out_ms``."""
@@ -79,6 +106,7 @@ def build_timeline(
         "in_ms": in_ms,
         "out_ms": out_ms,
         "cuts": len(parts) - 1,
+        "cut_zoom": cut_zoom,
         **extra,
     }
     for i, layer in enumerate(layers, start=1):
@@ -89,7 +117,9 @@ def build_timeline(
                 media_reference=otio.schema.ExternalReference(target_url=path_to_url(source)),
                 source_range=rng,
             )
-            clip.metadata[SF] = {"role": layer["role"], "crop": layer["crop"], "slot": layer["slot"]}
+            zoom = piece_zoom(k, len(ranges), cut_zoom) if layer["role"] in ZOOM_ROLES else 1.0
+            crop = zoom_crop(layer["crop"], zoom)
+            clip.metadata[SF] = {"role": layer["role"], "crop": crop, "slot": layer["slot"], "zoom": zoom}
             track.append(clip)
         tl.tracks.append(track)
     # The caption layer (motion engine, id "captions") always gets the top track.
@@ -183,6 +213,8 @@ def read_plan(otio_path: str | Path) -> dict[str, Any]:
             if m.get("role") == "graphic":
                 plan["graphics"].append({"path": str(url_to_path(clip.media_reference.target_url)), **piece, **m})
                 continue
+            if "crop" in m:
+                piece["crop"] = m["crop"]  # per piece: the punch-in changes it
             if layer is None:
                 layer = {"path": str(url_to_path(clip.media_reference.target_url)), **piece, **m, "segments": []}
                 if m.get("role") == "audio":

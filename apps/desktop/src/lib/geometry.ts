@@ -55,6 +55,19 @@ export function fitCrop(region: Region | undefined, srcW: number, srcH: number, 
   return { x: x / srcW, y: y / srcH, w: w / srcW, h: h / srcH };
 }
 
+/** Layers that get the punch-in on cuts (the speaker); the chart never zooms. */
+export const ZOOM_ROLES: readonly string[] = ["face", "main"];
+const ZOOM_ANCHOR_Y = 0.4;
+
+/** Punch-in: a smaller crop inside ``c`` (1.15 = 115 %), centred horizontally, anchored at
+ * 40 % of the height. Mirrors ``zoom_crop`` in studioflow_sdk/reel_otio.py. */
+export function zoomCrop(c: Region, factor: number): Region {
+  if (factor <= 1) return c;
+  const w = c.w / factor;
+  const h = c.h / factor;
+  return { x: c.x + (c.w - w) / 2, y: c.y + (c.h - h) * ZOOM_ANCHOR_Y, w, h };
+}
+
 /** Normalized region with the right aspect for a role, for a new format. */
 export function defaultRegion(role: Slot["role"], aspect: number, srcW: number, srcH: number): Region {
   const guess: Record<Slot["role"], Region> = {

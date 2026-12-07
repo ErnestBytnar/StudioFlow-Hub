@@ -14,7 +14,7 @@ import { t } from "../i18n";
 import { chunkText, editChunkText } from "../lib/captions";
 import { defaultRegion, slots } from "../lib/geometry";
 import { formatMs, parseClockMs } from "../lib/time";
-import { type CutMedia, piecesOf, reelLength, skipTo, toReel, toSource } from "../lib/timemap";
+import { type CutMedia, piecesOf, pieceZoom, reelLength, skipTo, toReel, toSource } from "../lib/timemap";
 import { CAPTION_PRESETS, EMPHASIS_MODES } from "../motion/captions";
 import { CLIENT_LOOKS, type ClientLook } from "../motion/looks";
 import { useUi } from "../store";
@@ -354,7 +354,12 @@ function Editor({ reel }: { reel: Reel }) {
               </div>
             )}
             <TrimFields reel={reel} />
-            <RoughCut reel={reel} lengthMs={lengthMs} />
+            <RoughCut
+              reel={reel}
+              lengthMs={lengthMs}
+              zoom={spec.cut_zoom ?? 1}
+              onZoom={(cut_zoom) => updateSpec({ ...spec, cut_zoom })}
+            />
           </div>
           <div className="flex shrink-0 flex-col items-center">
             <div className="label mb-1 self-start">{t("editor.preview")}</div>
@@ -376,6 +381,7 @@ function Editor({ reel }: { reel: Reel }) {
                 timeMs={timeMs}
                 srcW={srcW}
                 srcH={srcH}
+                zoomAt={(ms) => pieceZoom(ms, pieces, spec.cut_zoom ?? 1)}
               />
             </GraphicsOverlay>
           </div>
@@ -762,7 +768,17 @@ function TrimFields({ reel }: { reel: Reel }) {
 }
 
 /** Rough cut of raw footage (ADR 0006): pauses, fillers and retakes cut without AI. */
-function RoughCut({ reel, lengthMs }: { reel: Reel; lengthMs: number }) {
+function RoughCut({
+  reel,
+  lengthMs,
+  zoom,
+  onZoom,
+}: {
+  reel: Reel;
+  lengthMs: number;
+  zoom: number;
+  onZoom: (zoom: number) => void;
+}) {
   const qc = useQueryClient();
   const media = reel.media as unknown as CutMedia & { cut_removed?: { reason: string }[] };
   const cut = useMutation({
@@ -785,6 +801,16 @@ function RoughCut({ reel, lengthMs }: { reel: Reel; lengthMs: number }) {
               fillers: String(count("filler")),
             })}
           </span>
+          <label className="flex items-center gap-1" title={t("editor.roughCut.zoomHint")}>
+            <span className="text-mid">{t("editor.roughCut.zoom")}</span>
+            <select className="field py-1" value={zoom} onChange={(e) => onZoom(Number(e.target.value))}>
+              {[1, 1.1, 1.15, 1.2, 1.3].map((z) => (
+                <option key={z} value={z}>
+                  {z === 1 ? t("editor.roughCut.noZoom") : `${Math.round(z * 100)}%`}
+                </option>
+              ))}
+            </select>
+          </label>
           <button
             type="button"
             className="btn py-1 text-xs"

@@ -47,3 +47,20 @@ describe("timemap", () => {
     expect(toSource(100, ps)).toBe(600);
   });
 });
+
+describe("punch-in", () => {
+  it("zooms every other piece after a cut", async () => {
+    const { pieceZoom } = await import("./timemap");
+    const ps = piecesOf(media);
+    expect(pieceZoom(500, ps, 1.15)).toBe(1);
+    expect(pieceZoom(1500, ps, 1.15)).toBe(1.15);
+    expect(pieceZoom(500, piecesOf({ ...media, cuts: null }), 1.15)).toBe(1);
+  });
+
+  it("matches the SDK crop", async () => {
+    const { zoomCrop } = await import("./geometry");
+    // SDK: 1080x1920 at 1.5 -> x 180, y 256, w 720, h 1280 (pixels)
+    const c = zoomCrop({ x: 0, y: 0, w: 1, h: 1 }, 1.5);
+    expect([c.x * 1080, c.y * 1920, c.w * 1080, c.h * 1920].map(Math.round)).toEqual([180, 256, 720, 1280]);
+  });
+});

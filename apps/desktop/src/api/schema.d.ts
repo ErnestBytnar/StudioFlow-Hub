@@ -1939,6 +1939,12 @@ export interface components {
             glossary: string;
             graphics?: components["schemas"]["GraphicDefaults-Input"];
             brand?: components["schemas"]["Brand-Input"];
+            /**
+             * Cut Zoom
+             * @description Przybliżenie co drugiej części po cięciu (1 = bez)
+             * @default 1.15
+             */
+            cut_zoom: number;
         };
         /** ReelSpec */
         "ReelSpec-Output": {
@@ -1978,6 +1984,12 @@ export interface components {
             glossary: string;
             graphics: components["schemas"]["GraphicDefaults-Output"];
             brand: components["schemas"]["Brand-Output"];
+            /**
+             * Cut Zoom
+             * @description Przybliżenie co drugiej części po cięciu (1 = bez)
+             * @default 1.15
+             */
+            cut_zoom: number;
         };
         /** Region */
         Region: {

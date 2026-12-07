@@ -160,10 +160,11 @@ Gdy klient (np. Marek) przysyła surowe nagranie z aparatu:
    - wycina „yyy” i „eee”;
    - przy powtórzonym zdaniu zostawia **późniejsze** ujęcie.
 3. Po chwili pojawi się fioletowe podsumowanie, np. „Wycięto 0:12.3 · 24 części · duble: 3”. Podgląd od razu przeskakuje wycięte fragmenty. Napisy i grafiki przesuwają się razem z treścią, a Twoje poprawki napisów zostają.
-4. Nie pasuje? **„Przywróć całość”** usuwa cięcia. Napisy ułożą się wtedy od nowa z transkryptu, więc ręczne poprawki napisów przepadną.
-5. Render i „Wyślij do Resolve” jak zwykle. W Resolve **każde cięcie to osobny klip** na osi, więc możesz je dalej przesuwać i skracać.
+4. **Zoom na cięciach** (obok podsumowania, domyślnie 115%): co druga część jest przybliżona na mówiącego, więc skok obrazu wygląda jak zmiana kadru. Wykres się nie przybliża. „bez” wyłącza zoom. W Resolve to zwykły Zoom klipu w Inspektorze, który możesz zmienić.
+5. Nie pasuje? **„Przywróć całość”** usuwa cięcia. Napisy ułożą się wtedy od nowa z transkryptu, więc ręczne poprawki napisów przepadną.
+6. Render i „Wyślij do Resolve” jak zwykle. W Resolve **każde cięcie to osobny klip** na osi, więc możesz je dalej przesuwać i skracać.
 
-Jeszcze nie ma (w drodze): zoomów na cięciach, które ukrywają skok obrazu, i przywracania pojedynczych wyciętych fragmentów kliknięciem.
+Jeszcze nie ma (w drodze): przywracania pojedynczych wyciętych fragmentów kliknięciem.
 
 ## 7. Aparat i pliki
 
@@ -185,7 +186,7 @@ Po pierwszych dniach pracy daj znać:
 - [ ] Czy **propozycje grafik** trafiają w sedno. Których coinów lub słów brakuje, a co proponuje niepotrzebnie?
 - [ ] Jakie **grafiki i animacje** najczęściej robisz ręcznie, a ich tu jeszcze nie ma (zrzuty tweetów, porównania dwóch coinów, odliczanie…)?
 - [ ] **Ranking i tier lista:** czy wyglądają jak u Kleina i Marka? Czy „Zaproponuj” wykrywa ranking z wypowiedzi (jak klient mówi miejsca)? Odeślij rolkę, przy której nie wykrył.
-- [ ] **Cięcie surówki:** wytnij pauzy i duble w 1–2 surowych nagraniach od Marka. Czy coś ważnego wypadło? Czy zostały duble? Napisz, w której sekundzie, i jeśli możesz, odeślij 1–2 minuty takiego nagrania (dostroję wykrywanie dubli).
+- [ ] **Cięcie surówki:** wytnij pauzy i duble w 1–2 surowych nagraniach od Marka. Czy coś ważnego wypadło? Czy zostały duble? Czy zoom 115% pasuje do stylu Marka? Napisz, w której sekundzie, i jeśli możesz, odeślij 1–2 minuty takiego nagrania (dostroję wykrywanie dubli).
 - [ ] **Style klientów:** czy przyciski Marek / Klein / MaxData dają napisy bliskie ich rolkom? Co odbiega (krój, kolor, wielkość, położenie, które słowa są kluczowe)? Zrzut ekranu + jedno zdanie wystarczy.
 - [ ] Jak długo trwa render z nowymi napisami (log: „Animacje grafik i napisów”) przy otwartym Resolve.
 - [ ] **Nowe szablony grafik:** które wyglądają profesjonalnie, a które trzeba poprawić? Ustaw w „Styl grafik” kolory i czcionki każdego klienta i zapisz format. Odeślij po jednej wyrenderowanej rolce na klienta.

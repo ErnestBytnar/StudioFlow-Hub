@@ -114,6 +114,9 @@ class ReelSpec(BaseModel):
     glossary: str = ""
     graphics: GraphicDefaults = Field(default_factory=GraphicDefaults)
     brand: Brand = Field(default_factory=Brand)
+    cut_zoom: float = Field(
+        default=1.15, ge=1.0, le=1.5, description="Przybliżenie co drugiej części po cięciu (1 = bez)"
+    )
 
 
 class Word(BaseModel):

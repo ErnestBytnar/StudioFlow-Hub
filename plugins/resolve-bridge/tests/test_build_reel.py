@@ -72,7 +72,7 @@ class FakeTimeline:
 
 class FakeMediaPool:
     def __init__(self):
-        self.root, self.appended, self.timeline = FakeFolder("root"), [], None
+        self.root, self.appended, self.placed, self.timeline = FakeFolder("root"), [], [], None
 
     def GetRootFolder(self):
         return self.root
@@ -96,7 +96,9 @@ class FakeMediaPool:
 
     def AppendToTimeline(self, infos):
         self.appended.extend(infos)
-        return [FakeItem(i) for i in infos]
+        items = [FakeItem(i) for i in infos]
+        self.placed.extend(items)
+        return items
 
 
 class FakeProject:
@@ -139,13 +141,13 @@ def test_rough_cut_pieces_become_separate_clips(tmp_path: Path, monkeypatch):
     src.parent.mkdir()
     src.write_bytes(b"x")
     layer = {
-        "role": "full",
+        "role": "main",
         "crop": {"x": 0, "y": 0, "w": 1080, "h": 1920},
         "slot": {"x": 0, "y": 0, "w": 1080, "h": 1920},
     }
     tl = reel_otio.build_timeline(
         title="Cięcia", source=str(src), fps=Fraction(25), in_ms=0, out_ms=3000, layers=[layer], has_audio=True,
-        out_w=1080, out_h=1920, extra={}, segments=[[0, 1000], [2000, 2600]],
+        out_w=1080, out_h=1920, extra={}, segments=[[0, 1000], [2000, 2600]], cut_zoom=1.2,
     )  # fmt: skip
     otio_path = tmp_path / "reel.otio"
     otio.adapters.write_to_file(tl, str(otio_path))
@@ -159,3 +161,5 @@ def test_rough_cut_pieces_become_separate_clips(tmp_path: Path, monkeypatch):
     placed = [(i["startFrame"], i["endFrame"], i["recordFrame"]) for i in fake.project.mp.appended]
     assert placed == [(0, 24, 90000), (50, 64, 90025)]
     assert all("mediaType" not in i for i in fake.project.mp.appended)  # audio comes with the video clips
+    zooms = [item.props.get("ZoomX") for item in fake.project.mp.placed]
+    assert zooms[0] is not None and zooms[1] > zooms[0] * 1.15  # second piece punched in

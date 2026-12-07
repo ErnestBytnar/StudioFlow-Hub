@@ -146,3 +146,33 @@ def test_rough_cut_keeps_only_the_kept_pieces(tmp_path: Path):
     assert blue[2] > 200 and blue[1] < 60, blue
     last_red, first_blue = _pixel(out["path"], 0.96, 540, 960), _pixel(out["path"], 1.0, 540, 960)
     assert last_red[0] > 200 and first_blue[2] > 200, (last_red, first_blue)
+
+
+def test_punch_in_on_every_other_piece(tmp_path: Path):
+    from studioflow_sdk import reel_otio
+
+    # Black frame with a white square in the middle: zooming in makes the square bigger.
+    src = tmp_path / "kwadrat ż.mp4"
+    graph = "color=c=black:s=1080x1920:r=25:d=3,drawbox=x=440:y=860:w=200:h=200:color=white:t=fill"
+    subprocess.run(
+        [TOOLS["ffmpeg"], "-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i", graph,
+         "-c:v", "libx264", "-pix_fmt", "yuv420p", str(src)],
+        check=True,
+    )  # fmt: skip
+    media = {"width": 1080, "height": 1920, "fps": {"num": 25, "den": 1}, "duration_ms": 3000, "has_audio": False}
+    plugin = ReelPlugin()
+    comp = invoke(
+        plugin, "reel.compose@1", RecordingContext(tmp_path / "c", tools=TOOLS), title="Zoom", source_path=str(src),
+        media=media, in_ms=0, out_ms=3000, spec={"layout": "full", "cut_zoom": 1.5},
+        segments=[[0, 800], [1000, 1800], [2000, 2800]],
+    )  # fmt: skip
+    plan = reel_otio.read_plan(comp["otio_path"])
+    crops = [p["crop"] for p in plan["video"][0]["segments"]]
+    assert crops[0] == crops[2] == {"x": 0, "y": 0, "w": 1080, "h": 1920}
+    assert crops[1] == {"x": 180, "y": 256, "w": 720, "h": 1280}
+    out = invoke(plugin, "reel.render@1", RecordingContext(tmp_path / "r", tools=TOOLS), otio_path=comp["otio_path"])
+    # 120 px right of the square's edge: black at 100 %, white when zoomed in (square is 300 px wide).
+    probe_x = 540 + 130
+    assert _pixel(out["path"], 0.4, probe_x, 960)[0] < 60
+    assert _pixel(out["path"], 1.2, probe_x, 960)[0] > 200  # second piece: zoomed
+    assert _pixel(out["path"], 2.0, probe_x, 960)[0] < 60

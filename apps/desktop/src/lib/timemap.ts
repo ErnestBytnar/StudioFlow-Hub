@@ -62,3 +62,12 @@ export function skipTo(srcMs: number, ps: Piece[], leadMs = 0): number | null {
   }
   return ps[0].srcIn;
 }
+
+/** Zoom of the piece playing at ``reelMs``: every other piece after a cut is punched in.
+ * Mirrors ``piece_zoom`` in studioflow_sdk/reel_otio.py. */
+export function pieceZoom(reelMs: number, ps: Piece[], cutZoom: number): number {
+  if (ps.length < 2 || cutZoom <= 1) return 1;
+  let index = 0;
+  for (let i = 0; i < ps.length; i++) if (reelMs >= ps[i].reelIn) index = i;
+  return index % 2 === 1 ? cutZoom : 1;
+}

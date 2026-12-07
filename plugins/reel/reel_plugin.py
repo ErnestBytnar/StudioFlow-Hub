@@ -19,7 +19,7 @@ def _sec(frames: int, fps: Fraction) -> str:
     return f"{float(Fraction(frames) / fps):.6f}"
 
 
-def _pieces(entry: dict[str, Any]) -> list[dict[str, int]]:
+def _pieces(entry: dict[str, Any]) -> list[dict[str, Any]]:
     return entry.get("segments") or [
         {"start_frame": entry["start_frame"], "frames": entry["frames"], "record_frame": 0}
     ]
@@ -62,14 +62,31 @@ def build_render_args(plan: dict[str, Any]) -> tuple[list[str], list[str]]:
     rate = f"{fps.numerator}/{fps.denominator}"
     graph.append(f"color=c=black:s={w}x{h}:r={rate}:d={_sec(total, fps)}[bg]")
     last = "bg"
+    half = Fraction(1, 2) / fps  # time tests at frame centres, never on a boundary
     for i, v in enumerate(plan["video"]):
-        c, s = v["crop"], v["slot"]
+        s = v["slot"]
         src = video_in(v)  # "[i:v]" or "[i:v]select=…,setpts=…," (a rough cut)
-        graph.append(
-            f"{src}crop={c['w']}:{c['h']}:{c['x']}:{c['y']},scale={s['w']}:{s['h']}:flags=lanczos,setsar=1[l{i}]"
-        )
-        graph.append(f"[{last}][l{i}]overlay=x={s['x']}:y={s['y']}:eof_action=pass[o{i}]")
-        last = f"o{i}"
+        # Pieces grouped by crop (the punch-in changes it): the first crop covers the whole
+        # layer, each other one is laid over it only while its pieces play.
+        crops: dict[tuple[int, int, int, int], list[dict[str, Any]]] = {}
+        for piece in _pieces(v):
+            c = piece.get("crop") or v["crop"]
+            crops.setdefault((c["x"], c["y"], c["w"], c["h"]), []).append(piece)
+        if len(crops) > 1:
+            graph.append(f"{src}split={len(crops)}" + "".join(f"[s{i}_{j}]" for j in range(len(crops))))
+        for j, ((cx, cy, cw, ch), pieces) in enumerate(crops.items()):
+            inp = f"[s{i}_{j}]" if len(crops) > 1 else src
+            graph.append(f"{inp}crop={cw}:{ch}:{cx}:{cy},scale={s['w']}:{s['h']}:flags=lanczos,setsar=1[l{i}_{j}]")
+            when = ""
+            if j > 0:
+                spans = "+".join(
+                    f"between(t,{float(Fraction(p['record_frame']) / fps + half):.6f},"
+                    f"{float(Fraction(p['record_frame'] + p['frames']) / fps - half):.6f})"
+                    for p in pieces
+                )
+                when = f":enable='{spans}'"
+            graph.append(f"[{last}][l{i}_{j}]overlay=x={s['x']}:y={s['y']}:eof_action=pass{when}[o{i}_{j}]")
+            last = f"o{i}_{j}"
     for k, g in enumerate(plan.get("graphics", [])):
         inputs.append((g["path"], -1, k))  # keep input numbering shared with input_index()
         input_args.extend(["-i", g["path"]])
@@ -166,6 +183,7 @@ class ReelPlugin(Plugin):
             extra={"layout": spec.get("layout"), "style": style},
             graphics=[*(graphics or []), *(caption_clips or [])],
             segments=segments,
+            cut_zoom=float(spec.get("cut_zoom") or 1.0),
         )
         otio_path = ctx.output_path("reel.otio")
         import opentimelineio as otio

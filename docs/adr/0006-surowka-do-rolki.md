@@ -28,7 +28,11 @@ Brat dostaje od klientów surowe nagrania z aparatu (np. Marek: gadająca głowa
       - napisy i grafiki przemapowane przy cięciu (ręczne poprawki zostają);
       - plan grafik i przeliczenie napisów dostają transkrypt w czasie rolki (wycięte słowa pominięte);
       - podgląd przeskakuje wycięte fragmenty (sprawdzane co klatkę animacji).
-   3. **Punch-in** na cięciach: naprzemienny zoom 100% / 112–120% na twarz, żeby ukryć skoki obrazu. W Resolve jako Zoom klipu, w ekspresowym jako crop.
+   3. ~~Punch-in na cięciach~~ (zrobione 2026-12-07):
+      - `ReelSpec.cut_zoom` (domyślnie 1,15; 1 = bez) daje co drugiej części mniejszy kadr warstw `face`/`main`, wyśrodkowany poziomo i zakotwiczony na 40% wysokości (oczy, nie broda). Wykres się nie przybliża;
+      - kadr jest zapisany w metadanych każdego klipu OTIO (`zoom_crop`, `piece_zoom` w `reel_otio`, lustro w UI: `zoomCrop`, `pieceZoom`);
+      - render ekspresowy: `split` + drugi crop nakładany `overlay` z `enable` na czas przybliżonych części;
+      - Resolve: Zoom/Pan klipu w Inspektorze, z kadru danej części.
    4. **Przegląd w edytorze**: transkrypt z przekreślonymi wyciętymi słowami (fiolet = decyzja automatu); klik przywraca fragment. Niepewne cięcia jako markery w Resolve.
    5. Wiele plików naraz (kolejne ujęcia), obrót z metadanych, LUT S-Log3 → Rec.709, głośność −14 LUFS, muzyka z duckingiem.
    6. Opcjonalnie LLM (`llm.structured@1`): podział długiego nagrania na kilka rolek i hook na początek; propozycje do akceptacji.

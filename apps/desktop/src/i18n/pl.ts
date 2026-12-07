@@ -225,6 +225,10 @@ export const pl = {
       hint: "Automat bez AI: skraca pauzy, wycina „yyy” i powtórzone zdania (zostaje późniejsze ujęcie). Napisy i grafiki przesuwają się razem z treścią.",
       done: "Wycięto {saved} · {parts} części · duble: {retakes} · wypełniacze: {fillers}",
       clear: "Przywróć całość",
+      zoom: "Zoom na cięciach",
+      noZoom: "bez",
+      zoomHint:
+        "Co druga część po cięciu jest przybliżona na mówiącego, żeby skok obrazu wyglądał jak zmiana kadru (wykres się nie przybliża).",
       clearHint:
         "Usuwa cięcia. Napisy zostaną ułożone od nowa z transkryptu (ręczne poprawki napisów przepadną).",
     },

@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import type { CaptionChunk, GraphicItem, ReelSpec } from "../api/client";
-import { fitCrop, slots } from "../lib/geometry";
+import { fitCrop, slots, ZOOM_ROLES, zoomCrop } from "../lib/geometry";
 import { drawCaptions } from "../motion/captions";
 import { boxOf, brandOf, drawItem } from "../motion/engine";
 import { previewAssets } from "../motion/preview";
@@ -39,13 +39,15 @@ interface Props {
   timeMs: () => number;
   srcW: number;
   srcH: number;
+  /** Punch-in of the speaker layers at a reel time (rough cut); 1 = none. */
+  zoomAt?: (ms: number) => number;
 }
 
 /** Live 9:16 preview drawn from the source element: same layout math as the render. */
-export function PreviewCanvas({ media, spec, captions, graphics = [], timeMs, srcW, srcH }: Props) {
+export function PreviewCanvas({ media, spec, captions, graphics = [], timeMs, srcW, srcH, zoomAt }: Props) {
   const ref = useRef<HTMLCanvasElement>(null);
-  const live = useRef({ spec, captions, graphics });
-  live.current = { spec, captions, graphics };
+  const live = useRef({ spec, captions, graphics, zoomAt });
+  live.current = { spec, captions, graphics, zoomAt };
 
   useEffect(() => {
     let raf = 0;
@@ -59,13 +61,16 @@ export function PreviewCanvas({ media, spec, captions, graphics = [], timeMs, sr
       const k = canvas.width / 1080;
       ctx.fillStyle = "#000";
       ctx.fillRect(0, 0, canvas.width, canvas.height);
-      const { spec: sp, captions: caps, graphics: gs } = live.current;
+      const { spec: sp, captions: caps, graphics: gs, zoomAt: zoomOf } = live.current;
+      const ms = timeMs();
+      const zoom = zoomOf ? zoomOf(ms) : 1;
       const natW = el instanceof HTMLVideoElement ? el.videoWidth : (el?.naturalWidth ?? 0);
       const natH = el instanceof HTMLVideoElement ? el.videoHeight : (el?.naturalHeight ?? 0);
       if (el && natW && natH) {
         for (const slot of slots(sp)) {
           const region = sp.layout === "full" ? undefined : sp.regions?.[slot.role];
-          const c = fitCrop(region, srcW, srcH, slot.w / slot.h);
+          const fit = fitCrop(region, srcW, srcH, slot.w / slot.h);
+          const c = ZOOM_ROLES.includes(slot.role) ? zoomCrop(fit, zoom) : fit;
           ctx.drawImage(
             el,
             c.x * natW,
@@ -79,7 +84,6 @@ export function PreviewCanvas({ media, spec, captions, graphics = [], timeMs, sr
           );
         }
       }
-      const ms = timeMs();
       drawGraphics(ctx, gs, brandOf(sp.brand), ms, k);
       drawCaptions(ctx, caps, ms, sp.style, { scale: k });
     };
