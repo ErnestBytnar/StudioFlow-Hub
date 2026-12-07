@@ -16,3 +16,8 @@ studioflow-sdk = { path = "../../sdk/python", editable = true }
 [tool.pytest.ini_options]
 pythonpath = ["."]
 testpaths = ["tests"]
+
+[tool.uv]
+# The Hub runs on Windows: resolve only to versions that ship win_amd64 wheels (NVIDIA released
+# nvidia-cublas-cu12 12.9.3.13 for Linux only, which broke the CUDA extra on Windows).
+required-environments = ["sys_platform == 'win32' and platform_machine == 'AMD64'"]

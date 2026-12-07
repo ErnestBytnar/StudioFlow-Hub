@@ -84,9 +84,9 @@ class PluginHost:
         self.gpu_extras = gpu_extras
         self.secret: Callable[[str], str | None] = lambda _name: None  # set by the Hub (keyring)
 
-    def command(self, plugin: PluginInfo) -> list[str]:
+    def command(self, plugin: PluginInfo, *, gpu: bool = True) -> list[str]:
         cmd = [self._uv(), "run", "--project", str(plugin.dir), "--python", plugin.python, "--quiet", "--no-dev"]
-        if self.gpu_extras:
+        if self.gpu_extras and gpu:
             for extra in plugin.gpu_extras:
                 cmd += ["--extra", extra]
         cmd += ["python", "-m", "studioflow_sdk.worker", plugin.entry]
@@ -126,7 +126,10 @@ class PluginHost:
         on_log: Callable[[str], None],
         cancel: CancelToken,
         timeout_s: float | None = None,
+        gpu: bool = True,
     ) -> dict[str, Any]:
+        """``gpu``: install the plugin's GPU extras (CUDA libraries). When their install fails
+        (the worker never starts), the call is repeated once without them, on the CPU."""
         work_dir.mkdir(parents=True, exist_ok=True)
         request = {
             "jsonrpc": "2.0",
@@ -141,7 +144,7 @@ class PluginHost:
             },
         }
         proc = subprocess.Popen(
-            self.command(plugin),
+            self.command(plugin, gpu=gpu),
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
@@ -185,12 +188,14 @@ class PluginHost:
         threading.Thread(target=watchdog, daemon=True).start()
 
         response: dict[str, Any] | None = None
+        heard = False  # any message from the worker: its environment was installed and it started
         for raw in proc.stdout:
             try:
                 msg = json.loads(raw.decode("utf-8"))
             except ValueError:
                 on_log(raw.decode("utf-8", "replace").rstrip())
                 continue
+            heard = True
             method = msg.get("method")
             if method == "progress":
                 p = msg.get("params", {})
@@ -208,6 +213,15 @@ class PluginHost:
 
         if cancel.cancelled:
             raise PluginCallError("cancelled", "Anulowano")
+        if response is None and not heard and gpu and self.gpu_extras and plugin.gpu_extras:
+            on_log(
+                f"Środowisko GPU wtyczki {plugin.id} nie zainstalowało się (kod {proc.returncode}) – "
+                "uruchamiam ją bez bibliotek CUDA, na procesorze"
+            )
+            return self.invoke(
+                plugin, capability, inputs=inputs, settings=settings, work_dir=work_dir, on_progress=on_progress,
+                on_log=on_log, cancel=cancel, timeout_s=timeout_s, gpu=False,
+            )  # fmt: skip
         if response is None:
             raise PluginCallError(
                 "crashed", f"Wtyczka {plugin.id} zakończyła się bez odpowiedzi (kod {proc.returncode})"

@@ -51,3 +51,29 @@ def test_plugin_manifests_declare_llm_capability():
         assert prov.locality == locality
     gemini = load_plugin(ROOT / "plugins" / "llm-gemini" / "plugin.toml")
     assert {p.capability for p in gemini.provides} == {"llm.structured@1", "llm.video@1"}
+
+
+def test_failed_gpu_environment_falls_back_to_cpu(tmp_path):
+    """A CUDA extra that cannot be installed (e.g. a Linux-only wheel) must not break the call."""
+    import sys
+
+    from studioflow_core.plugins.host import CancelToken
+
+    host = PluginHost(venvs_dir=tmp_path, models_dir=tmp_path, tools=dict, uv=lambda: "uv", gpu_extras=True)
+    whisper = load_plugin(ROOT / "plugins" / "transcribe-whisper" / "plugin.toml")
+    assert whisper.gpu_extras
+    answer = 'import sys; sys.stdin.readline(); print(\'{"jsonrpc":"2.0","id":1,"result":{"cpu":true}}\', flush=True)'
+    calls: list[bool] = []
+
+    def command(plugin: PluginInfo, *, gpu: bool = True) -> list[str]:
+        calls.append(gpu)
+        return [sys.executable, "-c", "import sys; sys.exit(2)" if gpu else answer]
+
+    host.command = command  # type: ignore[method-assign]
+    logs: list[str] = []
+    out = host.invoke(
+        whisper, "transcribe@1", inputs={}, settings={}, work_dir=tmp_path / "w",
+        on_progress=lambda *_: None, on_log=logs.append, cancel=CancelToken.new(),
+    )  # fmt: skip
+    assert out == {"cpu": True} and calls == [True, False]
+    assert any("bez bibliotek CUDA" in line for line in logs)
