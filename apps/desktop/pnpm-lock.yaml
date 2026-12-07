@@ -8,6 +8,15 @@ importers:
 
   .:
     dependencies:
+      '@fontsource/bebas-neue':
+        specifier: ^5.3.1
+        version: 5.3.1
+      '@fontsource/inter':
+        specifier: ^5.3.1
+        version: 5.3.1
+      '@fontsource/montserrat':
+        specifier: ^5.3.1
+        version: 5.3.1
       '@tanstack/react-query':
         specifier: ^5.108.5
         version: 5.108.5(@types/react@19.3.3)(react@19.3.1)
@@ -136,6 +145,15 @@ packages:
     engines: {node: '>=14.21.3'}
     cpu: [x64]
     os: [win32]
+
+  '@fontsource/bebas-neue@5.3.1':
+    resolution: {integrity: sha512-HGNIidfZwrosUnhuajVMR76AsXsvCXqIAs4/dHcNri/kWXmKBKu08304SgqAIx3FVhLAimwpioSsBgNQGEFC8w==}
+
+  '@fontsource/inter@5.3.1':
+    resolution: {integrity: sha512-RaUCOltVCcHt10SO6RK5+93r+TfQkvgqZNetztdxEfEwb/+nLNGrDryDKg3giaDv5w5b9jL3WGFh4PIBUHhRHw==}
+
+  '@fontsource/montserrat@5.3.1':
+    resolution: {integrity: sha512-VdIu3cnNYsyqT7MNt6IV9vLdSjFnoI+ZoZwSoY6Rs28fWKsd9kZ76JcwE2i9ONC98Tkadvrhjy838WMnGa+NwQ==}
 
   '@jridgewell/gen-mapping@0.3.13':
     resolution: {integrity: sha512-2kkt/7niJ6MgEPxF0bYdQ6etZaA+fQvDcLKckhy1yIQOzaoKjBBjSj63/aLVjYE3qhRt5dvM+uUyfCg6UKCBbA==}
@@ -1122,6 +1140,12 @@ snapshots:
 
   '@biomejs/cli-win32-x64@2.6.10':
     optional: true
+
+  '@fontsource/bebas-neue@5.3.1': {}
+
+  '@fontsource/inter@5.3.1': {}
+
+  '@fontsource/montserrat@5.3.1': {}
 
   '@jridgewell/gen-mapping@0.3.13':
     dependencies:

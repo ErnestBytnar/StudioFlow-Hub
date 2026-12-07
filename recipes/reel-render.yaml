@@ -3,13 +3,15 @@ title: Render rolki (ekspresowy)
 steps:
   - id: graphics
     title: Animacje grafik
-    capability: graphics.render_items@1
+    capability: motion.render@1
     inputs:
       items: $params.graphics
       fps: $params.media.fps
       out_w: $params.spec.output.width
       out_h: $params.spec.output.height
-    weight: 2
+      brand: $params.spec.brand
+      engine: $params.engine
+    weight: 3
   - id: compose
     title: Składanie rolki (OTIO)
     capability: reel.compose@1

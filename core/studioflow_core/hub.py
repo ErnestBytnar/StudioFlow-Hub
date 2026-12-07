@@ -63,6 +63,7 @@ class Hub:
         self.reels = ReelService(self.db, self.engine, self.bus, self.settings, config.data_dir)
         self.assets = AssetService(self.db, self.engine, self.bus, config.data_dir)
         self.reels.assets = self.assets
+        self.reels.ui_dist = config.ui_dist
         self.keys = KeyStore(memory=config.memory_secrets)
         self.host.secret = self.keys.get
         self.ai = AiService(self.db, self.engine, self.router, self.settings, self.keys, config.data_dir / "scratch")

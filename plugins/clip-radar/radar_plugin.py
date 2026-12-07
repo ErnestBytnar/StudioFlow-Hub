@@ -37,6 +37,37 @@ LLM_SCHEMA: dict[str, Any] = {
 }
 
 
+# Gemini watching the video answers with times (it has no transcript to number).
+VIDEO_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "additionalProperties": False,
+    "required": ["moments"],
+    "properties": {
+        "moments": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "additionalProperties": False,
+                "required": ["start", "end", "score", "why"],
+                "properties": {
+                    "start": {"type": "string", "description": "początek, H:MM:SS od początku całego filmu"},
+                    "end": {"type": "string", "description": "koniec, H:MM:SS od początku całego filmu"},
+                    "score": {"type": "integer", "description": "potencjał rolki 0–100"},
+                    "why": {"type": "string", "description": "co się dzieje i dlaczego to zadziała, 1 zdanie"},
+                },
+            },
+        }
+    },
+}
+VIDEO_PART_MS = 45 * 60 * 1000  # one Gemini request per 45 minutes of video (context and rate limits)
+
+
+def video_parts(duration_ms: int) -> list[list[int]]:
+    n = max(1, -(-duration_ms // VIDEO_PART_MS))
+    size = -(-duration_ms // n)
+    return [[k * size, min(duration_ms, (k + 1) * size)] for k in range(n)]
+
+
 class LlmMoment(BaseModel):
     start_id: int
     end_id: int
@@ -63,6 +94,60 @@ def parse_llm(text: str) -> LlmResult:
 
 
 class RadarPlugin(Plugin):
+    @capability("moments.video_prompt@1")
+    def video_prompt(
+        self,
+        ctx: Context,
+        prompt_template: str,
+        duration_ms: int,
+        min_s: int = 20,
+        max_s: int = 60,
+        count: int = 5,
+        client: str = "",
+        language: str = "pl",
+    ) -> dict[str, Any]:
+        """Prompt for ``llm.video@1``; ``{{segment}}`` is filled per part of the video by the provider."""
+        prompt = sig.render_template(
+            Path(prompt_template).read_text(encoding="utf-8"),
+            {
+                "count": str(max(3, int(count) * 2)),
+                "min_s": str(min_s),
+                "max_s": str(max_s),
+                "client": client or "(nie podano)",
+                "language": language,
+                "duration": sig.clock(int(duration_ms)),
+            },
+        )
+        path = ctx.output_path("video_prompt.json")
+        path.write_text(json.dumps(prompt, ensure_ascii=False), encoding="utf-8")
+        return {"prompt_path": str(path), "schema": VIDEO_SCHEMA, "parts": video_parts(int(duration_ms))}
+
+    @capability("moments.regions@1")
+    def regions(
+        self,
+        ctx: Context,
+        audio_path: str,
+        duration_ms: int | None = None,
+        chat_path: str | None = None,
+        heatmap: list[dict[str, Any]] | None = None,
+        video_result_path: str | None = None,
+        max_s: int = 60,
+        count: int = 5,
+    ) -> dict[str, Any]:
+        """Before transcription: which parts of a long recording are worth transcribing at all."""
+        ctx.progress(0.05, "Analiza głośności mowy")
+        energy = sig.energy_db(ctx.tool("ffmpeg"), audio_path, ctx.check_cancelled)
+        n = max(len(energy), (duration_ms or 0) // 1000, 1)
+        total_ms = int(duration_ms or n * 1000)
+        chat = json.loads(Path(chat_path).read_text(encoding="utf-8")) if chat_path else None
+        picks = sig.video_picks(Path(video_result_path), total_ms) if video_result_path else []
+        series = sig.build_series(n, energy, chat, heatmap or [], None, picks)
+        k = max(6, min(24, int(count) * 2 + 2))  # the AI later picks `count` of these; 5 reels -> 12 parts
+        ranges = sig.regions(series, total_ms, int(max_s) * 1000, k, picks, pad_ms=8000)
+        seconds = (sum(b - a for a, b in ranges) if ranges else total_ms) // 1000
+        ctx.progress(1.0, f"Do transkrypcji: {seconds // 60} min z {total_ms // 60000} min")
+        return {"ranges": ranges, "seconds": seconds, "picks": len(picks)}
+
     @capability("moments.signals@1")
     def signals(
         self,
@@ -79,8 +164,10 @@ class RadarPlugin(Plugin):
         mode: str = "full",
         client: str = "",
         language: str = "pl",
+        video_result_path: str | None = None,
     ) -> dict[str, Any]:
         words = sig.load_words(Path(transcript_path))
+        partial = bool(json.loads(Path(transcript_path).read_text(encoding="utf-8")).get("ranges"))
         if not words:
             raise PluginError("Transkrypt jest pusty – w nagraniu nie wykryto mowy", code="empty_transcript")
         sents = sig.split_sentences(words)
@@ -88,8 +175,9 @@ class RadarPlugin(Plugin):
         energy = sig.energy_db(ctx.tool("ffmpeg"), audio_path, ctx.check_cancelled)
         n = max(len(energy), (duration_ms or 0) // 1000, sents[-1].end_ms // 1000 + 1)
         chat = json.loads(Path(chat_path).read_text(encoding="utf-8")) if chat_path else None
+        picks = sig.video_picks(Path(video_result_path), n * 1000) if video_result_path else []
         ctx.progress(0.8, "Szukanie kandydatów")
-        series = sig.build_series(n, energy, chat, heatmap or [], sents)
+        series = sig.build_series(n, energy, chat, heatmap or [], sents, picks)
         min_ms, max_ms = int(min_s) * 1000, int(max_s) * 1000
         windows = sig.candidate_windows(sents, series, min_ms, max_ms)
         if not windows:
@@ -101,13 +189,13 @@ class RadarPlugin(Plugin):
             template,
             {
                 "transcript": transcript,
-                "signals": sig.signals_block(top),
+                "signals": sig.signals_block(top) + sig.picks_block(picks),
                 "count": str(int(count) * 2),
                 "min_s": str(min_s),
                 "max_s": str(max_s),
                 "client": client or "(nie podano)",
                 "language": language,
-                "mode_note": "Poniżej są tylko fragmenty wokół kandydatów." if mode == "shortlist" else "",
+                "mode_note": "Poniżej są tylko fragmenty wokół kandydatów." if mode == "shortlist" or partial else "",
             },
         )
         prompt_path = ctx.output_path("prompt.json")
@@ -137,6 +225,8 @@ class RadarPlugin(Plugin):
             "candidates": len(top),
             "has_chat": bool(chat),
             "has_heatmap": bool(heatmap),
+            "partial": partial,
+            "video_picks": len(picks),
         }
 
     @capability("moments.finalize@1")

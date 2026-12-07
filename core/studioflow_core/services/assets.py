@@ -22,7 +22,7 @@ log = logging.getLogger(__name__)
 
 UPLOAD_LIMIT = 30 * 1024 * 1024
 UPLOAD_TYPES = {".png", ".jpg", ".jpeg", ".webp", ".gif", ".svg"}
-FILE_ROLES = ("main", "thumb", "base", "reveal")
+FILE_ROLES = ("main", "thumb", "base", "reveal", "data")  # data: chart prices (JSON) for the live chart
 
 
 def asset_to_out(a: Asset) -> AssetOut:
@@ -232,7 +232,7 @@ class AssetService:
         res = job.result["steps"]["chart"]
         days = {"1": "24h", "365": "1 rok", "max": "całość"}.get(str(p["days"]), f"{p['days']} dni")
         self.create_from_files(
-            files=res["files"],
+            files={**res["files"], **({"data": res["data"]} if res.get("data") else {})},
             name=f"{p['name']} – wykres {days} ({p['as_of']})",
             kind="chart",
             width=res["width"],

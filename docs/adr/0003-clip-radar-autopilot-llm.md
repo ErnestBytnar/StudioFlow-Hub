@@ -46,6 +46,27 @@ Clip Radar i Autopilot były zaplanowane na Etap 4 (ARCHITEKTURA §7). Ta decyzj
    - Łańcuch: przygotowanie → propozycje grafik (automatycznie zatwierdzone) → render ekspresowy albo wysyłka do Resolve.
    - Etap autopilota rolka trzyma w `outputs.autopilot.stage`. Każdą rolkę z autopilota da się potem normalnie edytować.
 
+## Uzupełnienie (2026-12-07): szybszy radar, Gemini ogląda film, odporność
+
+Po teście na 84-minutowym filmie bez napisów (transkrypcja całości na CPU trwała ok. 40 min):
+
+1. **Najpierw sygnały, potem transkrypcja tylko kandydatów.** Gdy brak napisów YouTube:
+   - nowy krok `moments.regions@1` liczy z głośności, czatu, heatmapy i (opcjonalnie) wskazań Gemini najlepsze okna czasowe;
+   - te okna, poszerzone o 10 s z każdej strony i scalone, idą do `transcribe@1` z nowym opcjonalnym wejściem `ranges` (model ładowany raz, transkrybuje tylko te części);
+   - jeśli okna pokryłyby ponad 70% nagrania, transkrybowane jest całe;
+   - kandydaci nie przechodzą przez nieprzetranskrybowane przerwy.
+2. **Gemini ogląda film z linku** (`llm.video@1`, tylko `sf.llm.gemini`):
+   - opcja radaru dla publicznych filmów YouTube;
+   - Interactions API z blokiem `{"type": "video", "uri": ...}`, film dzielony na części po 45 min (`processing.start_offset/end_offset`), 0,5 kl./s;
+   - ponowienie bez `fps`, a potem bez przycinania, gdyby API je odrzuciło;
+   - Gemini podaje czasy H:MM:SS; jego wskazania są sygnałem (waga 0,35) i trafiają do promptu oceny;
+   - darmowy plan: do 8 h filmów dziennie, tylko publiczne filmy, do Google trafia sam link.
+3. **Kroki opcjonalne w przepisach** (`optional: true`): błąd kroku nie przerywa joba, a wynik kroku to `{"error": ...}`.
+   - Oglądanie przez Gemini i ocena AI są opcjonalne.
+   - Bez klucza, po wyczerpaniu limitu albo przy przeciążeniu radar oddaje momenty z samych sygnałów i mówi dlaczego. Autopilot wtedy nie startuje sam.
+4. **Gemini przeciążony (503)**: trzy ponowienia (5/20/45 s), potem drugi darmowy model `gemini-3.8-flash`.
+5. Momenty, z których zrobiono już rolki, zostają na liście po ponownej ocenie.
+
 ## Konsekwencje
 
 - Zweryfikowane na prawdziwym 65-minutowym polskim livestreamie (2026-12-06), w trybie „Bez AI”:

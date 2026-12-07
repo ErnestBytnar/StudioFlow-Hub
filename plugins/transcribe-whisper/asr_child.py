@@ -68,36 +68,41 @@ def main() -> int:
     model = WhisperModel(job["model"], **kwargs)
     audio = read_wav_16k(job["audio"])
     duration = len(audio) / 16000 or 1.0
-    segments, info = model.transcribe(
-        audio,
-        language=job["language"] or None,
-        word_timestamps=True,
-        beam_size=5,
-        vad_filter=True,
-        initial_prompt=job["glossary"] or None,
-        condition_on_previous_text=False,
-    )
+    full_ms = ms(duration)
+    # Only these parts of the recording (Clip Radar: candidates), else the whole file.
+    parts = [(max(0, int(a)), min(full_ms, int(b))) for a, b in job.get("ranges") or [(0, full_ms)]]
+    parts = [(a, b) for a, b in parts if b - a >= 500]
+    total = sum(b - a for a, b in parts) or 1
     words, segs = [], []
-    for seg in segments:
-        seg_words = []
-        for w in seg.words or []:
-            text = w.word.strip()
-            if not text:
-                continue
-            item = {
-                "text": text,
-                "start_ms": ms(w.start),
-                "end_ms": max(ms(w.end), ms(w.start) + 1),
-                "p": round(w.probability, 3),
-            }
-            words.append(item)
-            seg_words.append(item)
-        segs.append({"start_ms": ms(seg.start), "end_ms": ms(seg.end), "text": seg.text.strip()})
-        print(f"PROGRESS {min(1.0, seg.end / duration):.4f}", flush=True)
+    language = job["language"] or None
+    done = 0
+    for a, b in parts:
+        segments, info = model.transcribe(
+            audio[a * 16 : b * 16],  # 16 samples per millisecond
+            language=language,
+            word_timestamps=True,
+            beam_size=5,
+            vad_filter=True,
+            initial_prompt=job["glossary"] or None,
+            condition_on_previous_text=False,
+        )
+        language = language or info.language
+        for seg in segments:
+            for w in seg.words or []:
+                text = w.word.strip()
+                if not text:
+                    continue
+                start = a + ms(w.start)
+                words.append({"text": text, "start_ms": start, "end_ms": max(a + ms(w.end), start + 1),
+                              "p": round(w.probability, 3)})  # fmt: skip
+            segs.append({"start_ms": a + ms(seg.start), "end_ms": a + ms(seg.end), "text": seg.text.strip()})
+            print(f"PROGRESS {min(1.0, (done + ms(seg.end)) / total):.4f}", flush=True)
+        done += b - a
     result = {
         "schema": "Transcript@1",
-        "language": info.language,
-        "duration_ms": ms(duration),
+        "language": language or "",
+        "duration_ms": full_ms,
+        "ranges": [[a, b] for a, b in parts] if job.get("ranges") else None,
         "model": job["model"],
         "device": job["device"],
         "words": words,

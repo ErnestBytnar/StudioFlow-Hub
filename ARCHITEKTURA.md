@@ -802,7 +802,15 @@ Wyniki z 2026-12-06: [`docs/spikes.md`](docs/spikes.md). Potwierdzone: tryb A dz
 
 ### Etap 3 — Fabryka rolek: formaty, animowane napisy, grafiki (L) — największy ból brata
 
-> **Status (2026-12-06):** zrobione **grafiki v1** wg [ADR 0002](docs/adr/0002-grafiki-v1.md):
+> **Status (2026-12-07):** **grafiki v2, faza 1** wg [ADR 0004](docs/adr/0004-grafiki-v2-motion.md):
+> - jeden silnik animacji w TS dla podglądu i renderu (Edge bez okna, wtyczka `sf.motion`);
+> - 11 szablonów (karta ceny, duża liczba, wykres na żywo, strzałka, linia poziomu, tytuł, akcent słowa…);
+> - pakiet marki klienta;
+> - plan grafik z transkryptu z miejscami zależnymi od układu.
+>
+> Dalej: rozmieszczenie ze śledzeniem twarzy, reżyser AI, edytor osi czasu.
+>
+> **Wcześniej (2026-12-06):** zrobione **grafiki v1** wg [ADR 0002](docs/adr/0002-grafiki-v1.md):
 > - biblioteka grafik (Iconify, logo coinów z CoinGecko, pliki i linki);
 > - animowany wykres coina;
 > - propozycje logo i ikon z transkryptu, bez LLM;
@@ -832,6 +840,7 @@ Wyniki z 2026-12-06: [`docs/spikes.md`](docs/spikes.md). Potwierdzone: tryb A dz
 > - Clip Radar: link lub plik → napisy YouTube (albo Whisper), czat livestreamu, heatmap, głośność → kandydaci na granicach zdań → ocena LLM ze schematem (zdania po numerach) → lista momentów z oceną, tytułem, hookiem i uzasadnieniem; akceptuj/odrzuć/przywróć;
 > - warstwa `llm.structured@1` z trzema dostawcami: Gemini (darmowy limit, domyślny), Claude (płatny), Ollama (lokalnie, offline), plus „Bez AI”; klucze w `keyring`, kosztorys przed płatnym krokiem, miesięczny budżet, rejestr użycia;
 > - Autopilot: momenty od progu oceny → rolki → grafiki zatwierdzone automatycznie → MP4 albo Resolve; płatna ocena sama tylko do limitu zł na radar.
+> - (2026-12-07) bez napisów YouTube transkrypcja tylko fragmentów wskazanych przez sygnały; opcja „Gemini ogląda film” (link YouTube, `llm.video@1`); AI jest krokiem opcjonalnym (bez klucza lub przy limicie momenty z samych sygnałów).
 >
 > Zostaje: uczenie gustu klienta, sygnał crypto (CoinGecko), masowa kolejka nocna, Hook Surgery, markery-komendy.
 

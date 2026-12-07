@@ -1,21 +1,63 @@
 id: radar-scan
 title: Clip Radar – analiza nagrania
+# Signals first, transcription only of the parts worth it:
+# scan -> (Gemini watches the video) -> regions -> transcribe those regions -> candidates + prompt.
+# With YouTube captions nothing is transcribed at all.
 steps:
   - id: scan
     title: Pobieranie dźwięku, napisów i czatu
     capability: ingest.scan@1
     inputs: { source: $params.source, language: $params.language, prefer_asr: $params.prefer_asr }
     weight: 3
+  - id: vprompt
+    title: Zadanie dla Gemini
+    capability: moments.video_prompt@1
+    when: $params.watch
+    inputs:
+      prompt_template: $params.video_template
+      duration_ms: $steps.scan.duration_ms
+      min_s: $params.min_s
+      max_s: $params.max_s
+      count: $params.count
+      client: $params.client
+      language: $params.language
+    weight: 0.1
+  - id: watch
+    title: Gemini ogląda film
+    capability: llm.video@1
+    when: $params.watch
+    optional: true # no key, daily limit, private video: the radar goes on without it
+    inputs:
+      video_url: $steps.scan.url
+      prompt_path: $steps.vprompt.prompt_path
+      schema: $steps.vprompt.schema
+      parts: $steps.vprompt.parts
+    settings: $params.video_settings
+    weight: 4
+  - id: regions
+    title: Wybór fragmentów do transkrypcji
+    capability: moments.regions@1
+    when: $steps.scan.need_asr
+    inputs:
+      audio_path: $steps.scan.audio_path
+      duration_ms: $steps.scan.duration_ms
+      chat_path: $steps.scan.chat_path
+      heatmap: $steps.scan.heatmap
+      video_result_path: $steps.watch.result_path
+      max_s: $params.max_s
+      count: $params.count
+    weight: 0.5
   - id: transcribe
-    title: Transkrypcja całego nagrania
+    title: Transkrypcja wybranych fragmentów
     capability: transcribe@1
     when: $steps.scan.need_asr
     inputs:
       path: $steps.scan.audio_path
       language: $params.language
       glossary: $params.glossary
+      ranges: $steps.regions.ranges
     settings: $params.asr
-    weight: 8
+    weight: 6
   - id: signals
     title: Sygnały (czat, głos, najczęściej odtwarzane)
     capability: moments.signals@1
@@ -32,4 +74,5 @@ steps:
       mode: $params.mode
       client: $params.client
       language: $params.language
+      video_result_path: $steps.watch.result_path
     weight: 1

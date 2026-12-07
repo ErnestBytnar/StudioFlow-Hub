@@ -366,7 +366,7 @@ def create_app(hub: Hub) -> FastAPI:
     @app.get("/api/assets/{asset_id}/files/{role}", dependencies=secured, tags=["assets"])
     @errors
     def asset_file(asset_id: str, role: str) -> FileResponse:
-        if role not in ("main", "thumb", "base", "reveal"):
+        if role not in ("main", "thumb", "base", "reveal", "data"):
             raise HTTPException(404, "Brak pliku")
         # Library files never change in place (new asset = new id): cache hard in the browser.
         return FileResponse(hub.assets.file(asset_id, role), headers={"Cache-Control": "private, max-age=31536000"})

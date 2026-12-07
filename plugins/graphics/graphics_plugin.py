@@ -1,15 +1,14 @@
-"""sf.graphics: graphics library import, crypto charts, proposals, animated graphic clips."""
+"""sf.graphics: graphics library import, crypto charts, graphics plan for reels (rendering: sf.motion)."""
 
 from __future__ import annotations
 
 import json
-from fractions import Fraction
 from pathlib import Path
 from typing import Any
 
 import chart
+import director
 import images
-import items as item_render
 import keywords
 import net
 from studioflow_sdk import Context, Plugin, PluginError, capability
@@ -63,59 +62,52 @@ class GraphicsPlugin(Plugin):
         data.write_text(json.dumps({"coin": coin_id, "vs": vs, "days": days, "prices": prices}), encoding="utf-8")
         return {"files": files, "width": base.width, "height": base.height, "meta": meta, "data": str(data)}
 
-    @capability("graphics.suggest@1")
+    @capability("graphics.suggest@2")
     def suggest(
         self,
         ctx: Context,
         transcript_path: str,
         shift_ms: int = 0,
         length_ms: int | None = None,
-        topics: bool = True,
+        layout: dict[str, Any] | None = None,
+        stamps: bool = True,
         as_of: str = "",
     ) -> dict[str, Any]:
+        """Graphics plan for the reel (templates, times, places) plus coin logos for the library."""
         words = json.loads(Path(transcript_path).read_text(encoding="utf-8")).get("words", [])
         # Transcript times are relative to the transcribed range; move them to the reel's range.
-        words = [{**w, "start_ms": w["start_ms"] - shift_ms} for w in words]
+        words = [{**w, "start_ms": w["start_ms"] - shift_ms, "end_ms": w["end_ms"] - shift_ms} for w in words]
         words = [w for w in words if w["start_ms"] >= 0 and (length_ms is None or w["start_ms"] < length_ms)]
         ctx.progress(0.1, "Lista coinów (CoinGecko)")
         market = net.get_json(
             "https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&order=market_cap_desc&per_page=150&page=1"
         )
         coins = [keywords.Coin(c["id"], c["symbol"], c["name"], c.get("image") or "") for c in market]
-        proposals = keywords.propose(words, coins, with_topics=topics)
-        out = []
-        for i, p in enumerate(proposals):
+        items = director.plan(words, coins, layout or {}, length_ms, stamps=stamps)
+        logos: dict[str, dict[str, Any]] = {}
+        for i, it in enumerate(items):
             ctx.check_cancelled()
-            ctx.progress(0.3 + 0.7 * i / max(1, len(proposals)), f"Grafika: {p['label']}")
-            try:
-                im = images.load_rgba(net.get(p["url"]), max_side=1024)
-            except PluginError as exc:
-                ctx.log(f"Pominięto {p['label']}: {exc.message}", level="warning")
+            coin = it.get("coin")
+            if not coin or coin["id"] in logos or not coin["image"]:
                 continue
-            stem = p["key"].replace(":", "_")
-            out.append(
-                {
-                    **p,
-                    "files": {
-                        "main": str(images.save_png(im, ctx.output_path(f"{stem}.png"))),
-                        "thumb": str(images.thumbnail(im, ctx.output_path(f"{stem}_thumb.png"))),
-                    },
-                    "width": im.width,
-                    "height": im.height,
-                    "license": "Apache-2.0 (Noto Emoji)" if p["kind"] == "icon" else "logo projektu (znak towarowy)",
-                }
-            )
-        return {"proposals": out}
-
-    @capability("graphics.render_items@1")
-    def render_items(
-        self, ctx: Context, items: list[dict[str, Any]], fps: dict[str, int], out_w: int, out_h: int
-    ) -> dict[str, Any]:
-        rate = Fraction(int(fps["num"]), int(fps["den"]))
-        clips = []
-        for i, item in enumerate(items):
-            ctx.check_cancelled()
-            ctx.progress(i / max(1, len(items)), f"Animacja grafiki {i + 1}/{len(items)}")
-            dest = ctx.output_path(f"g{i:02d}_{item['id'][:8]}.mov")
-            clips.append(item_render.render_item(ctx, ctx.tool("ffmpeg"), item, rate, int(out_w), int(out_h), dest))
-        return {"clips": clips}
+            ctx.progress(0.3 + 0.7 * i / max(1, len(items)), f"Logo: {coin['name']}")
+            try:
+                im = images.load_rgba(net.get(coin["image"]), max_side=512)
+            except PluginError as exc:
+                ctx.log(f"Brak logo {coin['name']}: {exc.message}", level="warning")
+                continue
+            stem = f"coin_{coin['id']}"
+            logos[coin["id"]] = {
+                "key": f"coin:{coin['id']}",
+                "label": coin["name"],
+                "symbol": coin["symbol"],
+                "url": coin["image"],
+                "files": {
+                    "main": str(images.save_png(im, ctx.output_path(f"{stem}.png"))),
+                    "thumb": str(images.thumbnail(im, ctx.output_path(f"{stem}_thumb.png"))),
+                },
+                "width": im.width,
+                "height": im.height,
+                "license": "logo projektu (znak towarowy)",
+            }
+        return {"items": items, "logos": logos}

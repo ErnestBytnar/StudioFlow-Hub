@@ -35,6 +35,7 @@ from studioflow_core.services.system import ensure_space
 
 log = logging.getLogger(__name__)
 PROMPT = "radar-moments@1.md"
+VIDEO_PROMPT = "radar-video@1.md"
 
 
 def clock(ms: int) -> str:
@@ -149,6 +150,8 @@ class RadarService:
     def _submit_scan(self, radar_id: str) -> None:
         r = self.get(radar_id)
         provider, _ = self.ai.provider()
+        url = str(r.source.get("url") or "")
+        watch = r.options.watch and r.source.get("kind") == "url" and ("youtube." in url or "youtu.be" in url)
         job = self.engine.submit(
             "radar-scan",
             title=f"Radar: {r.title}",
@@ -167,6 +170,9 @@ class RadarService:
                 # a small local model cannot read a whole stream: it only gets the candidates
                 "mode": "shortlist" if provider == "ollama" else "full",
                 "client": r.client,
+                "watch": watch,
+                "video_template": str(self.prompts_dir / VIDEO_PROMPT),
+                "video_settings": {"model": self.settings.get().gemini_model},
             },
         )
         self._update(radar_id, status="scanning", error=None, scan={"job": job["id"]})
@@ -273,6 +279,12 @@ class RadarService:
             "chapters": scan.get("chapters") or [],
             "transcript_source": "whisper" if transcribed else scan.get("transcript_source"),
             "mode": job.params.get("mode"),
+            # transcription of the candidate parts only (seconds), Gemini watching the video
+            "transcribed_s": (st.get("regions") or {}).get("seconds") if transcribed else None,
+            "partial": bool(sig.get("partial")),
+            "watched": bool(job.params.get("watch")),
+            "video_picks": int(sig.get("video_picks") or 0),
+            "watch_error": (st.get("watch") or {}).get("error"),
             **{k: sig[k] for k in ("prompt_path", "signals_path", "schema", "est_input_tokens",
                                    "est_output_tokens", "sentences", "candidates")},
         }  # fmt: skip
@@ -313,8 +325,17 @@ class RadarService:
         for m in fin["moments"]:
             old = previous.get(m["id"])
             moments.append({**m, "status": old.status if old else "new", "reel_id": old.reel_id if old else None})
-        out = self._update(radar_id, status="done", moments=moments, used_ai=bool(fin.get("used_ai")), error=None)
-        if out is not None and out.options.autopilot:
+        new_ids = {m["id"] for m in moments}
+        # moments that already became reels never disappear from the list after re-ranking
+        moments += [m.model_dump() for m in r.moments if m.reel_id and m.id not in new_ids]
+        moments.sort(key=lambda m: -int(m["score"]))
+        llm_error = (job.result["steps"].get("llm") or {}).get("error")
+        note = None
+        if llm_error:
+            # the AI step is optional: no key, a free daily limit, no connection -> moments from signals only
+            note = f"AI niedostępne ({llm_error}). Momenty wybrane tylko z sygnałów; popraw i kliknij „Oceń ponownie”."
+        out = self._update(radar_id, status="done", moments=moments, used_ai=bool(fin.get("used_ai")), error=note)
+        if out is not None and out.options.autopilot and not llm_error:  # no reels from a degraded ranking
             self._autopilot(out)
 
     def _autopilot(self, r: RadarOut) -> None:

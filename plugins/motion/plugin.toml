@@ -1,0 +1,16 @@
+[plugin]
+id      = "sf.motion"
+name    = "Grafiki: silnik animacji (szablony, render przez Edge)"
+version = "1.0.1"
+sdk     = ">=1.0,<2.0"
+runtime = "python-isolated"
+entry   = "motion_plugin:MotionPlugin"
+
+[runtime.python]
+python = "3.12"
+
+# Animated graphics drawn by the Hub's motion engine (the same code as the editor preview),
+# rendered in the installed Microsoft Edge (headless) to ProRes 4444 clips with alpha.
+[[provides]]
+capability = "motion.render@1"
+locality   = "local"

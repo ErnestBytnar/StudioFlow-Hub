@@ -1,7 +1,7 @@
 [plugin]
 id      = "sf.transcribe.whisper"
 name    = "Transkrypcja: faster-whisper (lokalnie)"
-version = "1.0.0"
+version = "1.1.0"
 sdk     = ">=1.0,<2.0"
 runtime = "python-isolated"
 entry   = "whisper_plugin:WhisperPlugin"

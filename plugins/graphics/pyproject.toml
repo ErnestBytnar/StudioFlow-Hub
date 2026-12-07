@@ -1,6 +1,6 @@
 [project]
 name = "sf-plugin-graphics"
-version = "1.0.0"
+version = "2.0.0"
 requires-python = "==3.12.*"
 dependencies = ["studioflow-sdk", "pillow>=11", "resvg-py>=0.2", "truststore>=0.10"]
 

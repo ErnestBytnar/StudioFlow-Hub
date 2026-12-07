@@ -1,14 +1,10 @@
-"""Proposals of graphics from the transcript: coin mentions -> coin logo, topic words -> emoji icon.
-
-Deterministic and free (no LLM). Proposals are shown as unapproved (AI colour) in the editor.
-"""
+"""Coin mentions in a transcript (CoinGecko list): symbols, names, Polish spellings."""
 
 from __future__ import annotations
 
 import re
 import unicodedata
 from dataclasses import dataclass
-from typing import Any
 
 # Symbols that are also common words (EN/PL): matched only by full coin name, never by symbol.
 STOP_SYMBOLS = {
@@ -38,26 +34,6 @@ ALIASES = {
     "cardano": ("ada", "cardano"),
     "tether": ("usdt", "tether"),
 }
-
-# Topic stems (diacritics removed) -> Iconify icon (Noto emoji, Apache-2.0).
-TOPICS: list[tuple[tuple[str, ...], str, str]] = [
-    (("rakiet", "rocket", "moon", "ksiezyc"), "noto:rocket", "Rakieta"),
-    (("wzrost", "wzrosl", "rosnie", "rosna", "pompa", "pompuj", "pump", "bull", "hossa", "ath"),
-     "noto:chart-increasing", "Wzrost"),
-    (("spad", "dump", "bear", "bessa", "krach", "crash", "tanie"), "noto:chart-decreasing", "Spadek"),
-    (("uwag", "ostrzez", "warning", "ryzyk", "risk", "niebezpiecz", "scam"), "noto:warning", "Uwaga"),
-    (("pieniad", "kasa", "kase", "money", "zysk", "profit", "zarobi", "dolar", "dollar"),
-     "noto:money-bag", "Pieniądze"),
-    (("ogien", "fire", "goraco", "hot"), "noto:fire", "Ogień"),
-    (("pomysl", "idea", "strategi"), "noto:light-bulb", "Pomysł"),
-    (("cel", "target", "take profit"), "noto:direct-hit", "Cel"),
-    (("gield", "exchange", "platform"), "noto:bank", "Giełda"),
-    (("telefon", "phone", "aplikac", "app"), "noto:mobile-phone", "Telefon"),
-]  # fmt: skip
-
-ICON_URL = "https://api.iconify.design/{prefix}/{name}.svg"
-MIN_GAP_MS = 3500
-MAX_PROPOSALS = 8
 
 
 def norm(word: str) -> str:
@@ -102,42 +78,3 @@ def coin_matcher(coins: list[Coin]):  # -> Callable[[str], Coin | None]
         return None
 
     return match
-
-
-def topic_for(word: str) -> tuple[str, str] | None:
-    w = norm(word)
-    if len(w) < 3:
-        return None
-    for stems, icon, label in TOPICS:
-        if any(w.startswith(s) for s in stems if " " not in s):
-            return icon, label
-    return None
-
-
-def propose(words: list[dict[str, Any]], coins: list[Coin], *, with_topics: bool = True) -> list[dict[str, Any]]:
-    """Return proposals ``{key, kind, label, url, at_ms, word}`` ordered by time."""
-    match = coin_matcher(coins)
-    used: set[str] = set()
-    out: list[dict[str, Any]] = []
-    last_at = -MIN_GAP_MS
-    for w in words:
-        at = int(w["start_ms"])
-        if at - last_at < MIN_GAP_MS:
-            continue
-        coin = match(w["text"])
-        if coin and f"coin:{coin.id}" not in used:
-            key = f"coin:{coin.id}"
-            out.append({"key": key, "kind": "coin", "label": coin.name, "url": coin.image, "at_ms": at,
-                        "word": w["text"], "coin_id": coin.id, "symbol": coin.symbol})  # fmt: skip
-        elif with_topics and (t := topic_for(w["text"])) and f"icon:{t[0]}" not in used:
-            key = f"icon:{t[0]}"
-            prefix, name = t[0].split(":", 1)
-            out.append({"key": key, "kind": "icon", "label": t[1], "url": ICON_URL.format(prefix=prefix, name=name),
-                        "at_ms": at, "word": w["text"]})  # fmt: skip
-        else:
-            continue
-        used.add(out[-1]["key"])
-        last_at = at
-        if len(out) >= MAX_PROPOSALS:
-            break
-    return out

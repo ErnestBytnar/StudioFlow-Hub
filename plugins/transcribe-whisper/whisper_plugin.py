@@ -77,6 +77,7 @@ class WhisperPlugin(Plugin):
         out_ms: int | None = None,
         language: str = "pl",
         glossary: str = "",
+        ranges: list[list[int]] | None = None,  # only these [start_ms, end_ms] parts (relative to in_ms)
     ) -> dict[str, Any]:
         audio = ctx.output_path("audio_16k.wav")
         args = [ctx.tool("ffmpeg"), "-hide_banner", "-nostdin", "-y", "-ss", f"{in_ms / 1000:.3f}"]
@@ -88,11 +89,11 @@ class WhisperPlugin(Plugin):
 
         device = choose_device(str(ctx.settings.get("device", "auto")), ctx)
         model = str(ctx.settings.get("model", "large-v3-turbo"))
-        result = self._run_child(ctx, audio, device, model, language, glossary)
+        result = self._run_child(ctx, audio, device, model, language, glossary, ranges)
         if result is None and device == "cuda":
             ctx.log("Transkrypcja na GPU nie powiodła się – ponawiam na CPU", level="warning")
             device = "cpu"
-            result = self._run_child(ctx, audio, device, model, language, glossary)
+            result = self._run_child(ctx, audio, device, model, language, glossary, ranges)
         if result is None:
             raise PluginError("Transkrypcja nie powiodła się (szczegóły w logu zadania)", code="asr_failed")
         transcript = ctx.output_path("transcript.json")
@@ -107,7 +108,14 @@ class WhisperPlugin(Plugin):
         }
 
     def _run_child(
-        self, ctx: Context, audio: Path, device: str, model: str, language: str, glossary: str
+        self,
+        ctx: Context,
+        audio: Path,
+        device: str,
+        model: str,
+        language: str,
+        glossary: str,
+        ranges: list[list[int]] | None = None,
     ) -> dict[str, Any] | None:
         job = ctx.output_path(f"asr_{device}.json")
         out = ctx.output_path(f"asr_{device}_result.json")
@@ -121,6 +129,7 @@ class WhisperPlugin(Plugin):
                     "language": language,
                     "glossary": glossary,
                     "threads": int(ctx.settings.get("threads", 8)),
+                    "ranges": ranges,
                 }
             ),
             encoding="utf-8",

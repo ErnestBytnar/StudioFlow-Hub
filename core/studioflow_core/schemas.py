@@ -37,8 +37,29 @@ class CaptionStyle(BaseModel):
     lines: int = Field(default=1, ge=1, le=2)
 
 
-AnimIn = Literal["none", "fade", "pop", "slide_up", "slide_left", "draw"]
-AnimOut = Literal["none", "fade", "pop"]
+# Presets of the motion engine (apps/desktop/src/motion/presets.ts). "draw" = v1 charts.
+AnimIn = Literal[
+    "none", "fade", "pop", "slide_up", "slide_down", "slide_left", "slide_right", "zoom_blur", "wipe", "drop", "stamp",
+    "draw",
+]  # fmt: skip
+AnimOut = Literal["none", "fade", "pop", "slide_up", "slide_down", "slide_left", "slide_right", "zoom_blur", "wipe"]
+Idle = Literal["auto", "none", "float", "pulse", "sway"]
+
+
+class Brand(BaseModel):
+    """Client brand kit for graphics: colours, fonts and card look (saved with the format)."""
+
+    accent: str = Field(default="#FFD400", pattern=r"^#[0-9A-Fa-f]{6}$")
+    up: str = Field(default="#22D67A", pattern=r"^#[0-9A-Fa-f]{6}$")
+    down: str = Field(default="#FF4D6D", pattern=r"^#[0-9A-Fa-f]{6}$")
+    text: str = Field(default="#FFFFFF", pattern=r"^#[0-9A-Fa-f]{6}$")
+    card: Literal["glass", "solid", "neon", "minimal"] = "glass"
+    card_color: str = Field(default="#0E1118", pattern=r"^#[0-9A-Fa-f]{6}$")
+    font_display: Literal["Montserrat", "Inter", "Bebas Neue"] = "Montserrat"
+    font_body: Literal["Inter", "Montserrat"] = "Inter"
+    radius: float = Field(default=0.5, ge=0, le=1)
+    glow: float = Field(default=0.6, ge=0, le=1)
+    shadow: float = Field(default=0.7, ge=0, le=1)
 
 
 class GraphicDefaults(BaseModel):
@@ -54,17 +75,22 @@ class GraphicDefaults(BaseModel):
 
 
 class GraphicItem(BaseModel):
-    """A graphic placed on a reel. x/y = centre, w = width; fractions of the output frame."""
+    """GraphicItem@2: a motion template on the reel. x/y = centre, w = width; fractions of the
+    output frame (the template sets the height). v1 items (a library picture) are ``image``."""
 
     id: str
-    asset_id: str
+    template: str = Field(default="image", pattern=r"^[a-z_]{2,40}$")
+    params: dict[str, str | int | float | bool | None] = Field(default_factory=dict)
+    asset_id: str | None = None
     start_ms: int = Field(ge=0)
     end_ms: int = Field(gt=0)
     x: float = Field(ge=-0.5, le=1.5)
     y: float = Field(ge=-0.5, le=1.5)
     w: float = Field(gt=0, le=2)
+    rotation: float = Field(default=0, ge=-45, le=45)
     anim_in: AnimIn = "pop"
     anim_out: AnimOut = "fade"
+    idle: Idle = "auto"
     approved: bool = True  # False = proposed automatically (shown in the AI colour)
     note: str = ""
 
@@ -84,6 +110,7 @@ class ReelSpec(BaseModel):
     language: Literal["pl", "en"] = "pl"
     glossary: str = ""
     graphics: GraphicDefaults = Field(default_factory=GraphicDefaults)
+    brand: Brand = Field(default_factory=Brand)
 
 
 class Word(BaseModel):
@@ -225,7 +252,7 @@ class AssetOut(BaseModel):
     kind: Literal["image", "icon", "logo", "chart"]
     width: int
     height: int
-    layers: list[str] = Field(description="Dostępne pliki: main, thumb, base, reveal")
+    layers: list[str] = Field(description="Dostępne pliki: main, thumb, base, reveal, data (notowania wykresu)")
     source: dict[str, Any]
     created_at: str | None
 
@@ -328,6 +355,7 @@ class RadarOptions(BaseModel):
     min_score: int = Field(default=60, ge=0, le=100)
     graphics: bool = Field(default=True, description="Autopilot dodaje i zatwierdza propozycje grafik")
     prefer_asr: bool = Field(default=False, description="Transkrypcja Whisperem zamiast napisów YouTube")
+    watch: bool = Field(default=False, description="Gemini ogląda film z linku YouTube (obraz i dźwięk, za darmo)")
 
 
 class RadarCreate(BaseModel):

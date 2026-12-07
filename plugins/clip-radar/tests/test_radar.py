@@ -3,6 +3,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
+import numpy as np
 import pytest
 import signals as sig
 from radar_plugin import LLM_SCHEMA, RadarPlugin, parse_llm
@@ -108,3 +109,46 @@ def test_signals_then_finalize_with_and_without_ai(media, tmp_path: Path):
 
 def test_tools_harness():
     assert find_tools() is not None
+
+
+def test_clock_parsing_and_gemini_picks_relative_or_absolute(tmp_path: Path):
+    assert sig.parse_clock("1:02:03") == 3_723_000 and sig.parse_clock("02:03") == 123_000
+    assert sig.parse_clock("45.5s") == 45_500 and sig.parse_clock("ok") is None
+    part2 = [{"start": "0:03:00", "end": "0:03:40", "score": 90, "why": "relative"}]  # inside a 45-min part
+    part1 = [{"start": "0:10:00", "end": "0:10:30", "score": 70, "why": "abs"}, {"start": "x", "end": "1"}]
+    res = tmp_path / "video.json"
+    res.write_text(json.dumps({"parts": [
+        {"start_ms": 0, "end_ms": 2_700_000, "text": json.dumps({"moments": part1})},
+        {"start_ms": 2_700_000, "end_ms": 5_400_000, "text": json.dumps({"moments": part2})},
+        {"start_ms": 0, "end_ms": None, "text": "not json"},
+    ]}), encoding="utf-8")  # fmt: skip
+    picks = sig.video_picks(res, 5_400_000)
+    assert [(p["start_ms"], p["why"]) for p in picks] == [(600_000, "abs"), (2_880_000, "relative")]
+
+
+def test_regions_cover_signal_peaks_and_gemini_picks_only():
+    n = 3600  # one hour, chat wave at 20:00, Gemini likes 45:00
+    energy = np.full(n, -30.0, dtype=np.float32)
+    chat = [{"t_ms": (1200 + k % 20 + sig.CHAT_DELAY_S) * 1000, "text": "XD", "paid": False} for k in range(200)]
+    picks = [{"start_ms": 2_700_000, "end_ms": 2_730_000, "score": 85, "why": "w"}]
+    series = sig.build_series(n, energy, chat, [], None, picks)
+    ranges = sig.regions(series, n * 1000, 45_000, 3, picks)
+    assert ranges is not None and sum(b - a for a, b in ranges) < 0.3 * n * 1000
+    assert any(a <= 1_200_000 <= b for a, b in ranges) and any(a <= 2_715_000 <= b for a, b in ranges)
+    short = sig.build_series(120, np.zeros(120, dtype=np.float32), None, [], None)
+    assert sig.regions(short, 120_000, 60_000, 8) is None  # short recording: transcribe all of it
+
+
+def test_windows_never_span_untranscribed_gaps():
+    words = []
+    for base in (0, 300_000):  # two transcribed regions, 5 minutes apart
+        for s in range(8):
+            for k, t in enumerate(["Zdanie", "o", "bitcoinie."]):
+                words.append(
+                    {"text": t, "start_ms": base + s * 3000 + k * 900, "end_ms": base + s * 3000 + k * 900 + 800}
+                )
+    sents = sig.split_sentences(words)
+    series = sig.build_series(400, np.zeros(400, dtype=np.float32), None, [], sents)
+    wins = sig.candidate_windows(sents, series, 10_000, 30_000)
+    assert wins and all(w.end_ms - w.start_ms <= 30_000 for w in wins)
+    assert all((w.start_ms < 300_000) == (w.end_ms < 300_000) for w in wins)

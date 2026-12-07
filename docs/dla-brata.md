@@ -55,9 +55,11 @@ Zamiast samemu szukać fragmentów w 2-godzinnym streamie, wklej link w zakładc
 
 1. **Radar → „Znajdź momenty na rolki”:** wklej link do VOD albo zapisu livestreamu (albo wybierz plik z dysku) i wybierz format klienta.
    - **Ile rolek** chcesz z tego nagrania oraz **min. i maks. długość** w sekundach (np. 20–45 s).
+   - **„Gemini ogląda film”** (tylko linki do publicznych filmów YouTube): Gemini za darmo „ogląda” nagranie i sam wskazuje ciekawe miejsca, także takie, gdzie liczy się obraz (wykres, reakcja). Do Google trafia tylko link. Limit darmowy: 8 h filmów dziennie.
    - „Transkrybuj Whisperem” zaznacz tylko wtedy, gdy automatyczne napisy YouTube są słabe. Zwykle Hub bierze napisy z YouTube i jest dużo szybciej.
+   - Gdy film nie ma napisów (np. zaraz po zakończeniu streamu), Hub nie transkrybuje całości, tylko fragmenty, w których coś się dzieje (czat, głos, wskazania Gemini). Status radaru pokazuje, ile minut przeszło przez transkrypcję.
 2. Kliknij **„Szukaj momentów”**. Hub pobiera sam dźwięk, napisy i zapis czatu (to ok. minuty dla godzinnego streamu) i szuka miejsc, gdzie czat wybucha, głos jest mocniejszy, padają mocne słowa i liczby.
-3. **Ocena AI:**
+3. **Ocena AI** (jeśli AI jest niedostępne – brak klucza, wyczerpany darmowy limit, przeciążony Google – radar i tak pokaże momenty z samych sygnałów, z żółtą informacją dlaczego; kliknij później „Oceń ponownie”):
    - przy darmowym dostawcy (Gemini, Ollama, Bez AI) rusza sama;
    - przy Claude Hub najpierw pokazuje koszt i czeka na **„Uruchom ocenę AI”**.
 4. **Lista momentów:** każdy ma ocenę 0–100, czas, tytuł, tekst hooka na ekran, uzasadnienie i tagi (np. „czat ×4,3”).
@@ -89,20 +91,38 @@ Zamiast samemu szukać fragmentów w 2-godzinnym streamie, wklej link w zakładc
 
 W polu „Klient” możesz przypisać grafikę do klienta (np. jego logo). Puste pole oznacza grafikę dla wszystkich.
 
-**Grafiki na rolce** (prawy panel edytora, sekcja „Grafiki”):
+**Grafiki na rolce** (prawy panel edytora, sekcja „Grafiki”). Od 2026-12-07 grafiki to gotowe, animowane **szablony**, nie pojedyncze obrazki. Podgląd w Hubie i render to ten sam kod, więc wygląda identycznie.
 
-1. Ustaw film w momencie, w którym ma wejść grafika, kliknij **„+ Dodaj grafikę”** i kliknij grafikę w bibliotece. Pojawi się od tego momentu, w domyślnym miejscu.
+1. Ustaw film w momencie, w którym ma wejść grafika, i kliknij **„+ Dodaj grafikę”**. Wybierz szablon:
+   - **Karta ceny**: logo coina, cena, która „odlicza” do wartości, zmiana % na zielono albo czerwono;
+   - **Duża liczba**: liczba z puenty („82k”, „+40%”, „3x”) wskakuje z rozmyciem, odlicza i ląduje z iskrami;
+   - **Plakietka coina**: logo i ticker w szklanej plakietce;
+   - **Strzałka z podpisem**: np. „TU ODBICIE” ze strzałką i kółkiem wokół miejsca na wykresie;
+   - **Linia poziomu**: opór, wsparcie albo cel z etykietą, rysuje się po wykresie;
+   - **Tytuł na start**: hasło na pierwsze sekundy. Słowo w `*gwiazdkach*` dostaje kolor akcentu;
+   - **Akcent słowa**: pieczątka typu „UWAGA”, „SPADKI”, „WZROSTY” z ikoną;
+   - **Pasek z podpisem**: np. „Obserwuj po więcej”;
+   - **Pasek postępu**: cienki pasek u góry przez całą rolkę;
+   - **„Z biblioteki”**: logo coina (staje się plakietką), wykres coina (animowany wykres na żywo) albo dowolny obraz.
 2. Na podglądzie 9:16 **kliknij grafikę i przeciągnij ją**. Niebieski róg zmienia rozmiar.
-3. Na liście kliknij grafikę, żeby rozwinąć szczegóły:
-   - czas wejścia i wyjścia (przyciski ⇤ i ⇥ ustawiają bieżący moment filmu);
-   - animacja wejścia: pojawienie, wyskok, wjazd z dołu, wjazd z boku, rysowanie (do wykresów);
-   - animacja wyjścia.
-4. **„Zaproponuj”:** Hub czyta, co mówi klient.
-   - Gdy pada nazwa coina (także odmieniona, np. „bitcoina”, „solany”), proponuje jego logo w tym momencie.
-   - Przy słowach typu „rakieta”, „rośnie”, „spadek”, „uwaga”, „pieniądze” proponuje pasującą ikonę.
-   - Propozycje są **fioletowe** i **nie trafią do renderu, dopóki ich nie zatwierdzisz** („Zatwierdź” albo „✓ Zatwierdź wszystkie”).
-   - Ponowne kliknięcie „Zaproponuj” zastępuje niezatwierdzone propozycje nowymi.
-5. **„Ustaw jako domyślne miejsce grafik”:** zaznacz grafikę, ustaw ją, gdzie lubi dany klient, i kliknij ten przycisk. Potem „Zaktualizuj format” zapamięta to w formacie klienta.
+3. Na liście kliknij grafikę. Rozwinie się **inspektor**:
+   - czas wejścia i wyjścia (⇤ i ⇥ ustawiają bieżący moment), ⧉ duplikuje grafikę w bieżącym momencie;
+   - **teksty i liczby szablonu** (np. cena, ticker, napis), kolor, ikona, styl;
+   - **wejście**: wyskok, wjazd z każdej strony, zoom z rozmyciem, odsłonięcie, spadnięcie z odbiciem, pieczątka, pojawienie;
+   - **wyjście** i ruch **„W trakcie”** (unoszenie, pulsowanie, kołysanie);
+   - **rozmiar** i **obrót** (dwuklik na suwaku obrotu zeruje), „Środek”, „Domyślny wygląd”.
+4. **„Zaproponuj”:** Hub czyta, co mówi klient, i sam układa grafiki:
+   - liczba z ceną przy coinie („82 tysiące dolarów” przy Bitcoinie) → **karta ceny**;
+   - inne mocne liczby („+40%”, „3 razy”) → **duża liczba**;
+   - pierwsza wzmianka coina (także odmieniona: „bitcoina”, „solany”) → **plakietka**;
+   - „uwaga”, „spadki”, „wzrosty”, „krach”… → **akcent słowa** (najwyżej 2 na rolkę).
+
+   Hub pilnuje rytmu: min. 3 s między grafikami, ok. jedna na 5 s, nic w ostatniej sekundzie. Karty stawia obok głowy, a liczby i akcenty nad wykresem, z dala od napisów i przycisków TikToka/Reels.
+   Propozycje są **fioletowe** i **nie trafią do renderu, dopóki ich nie zatwierdzisz** („Zatwierdź” albo „✓ Zatwierdź wszystkie”). Ponowne „Zaproponuj” zastępuje niezatwierdzone propozycje. Stare grafiki z wcześniejszej wersji (emoji) zostają, dopóki ich nie usuniesz (×).
+5. **„Styl grafik (marka klienta)”** (na dole sekcji): kolory (akcent, wzrost, spadek, tekst, tło kart), wygląd kart (szkło, pełne, neon, bez tła), czcionki, zaokrąglenie, poświata, cień. Zmiana od razu dotyczy wszystkich grafik rolki. **„Zaktualizuj format”** zapamięta styl dla klienta.
+6. **„Ustaw jako domyślne miejsce grafik”:** dotyczy obrazów z biblioteki. Zaznacz grafikę, ustaw ją, gdzie lubi dany klient, i kliknij ten przycisk. Potem „Zaktualizuj format” zapamięta to w formacie klienta.
+
+Render grafik korzysta z **Microsoft Edge** (jest w każdym Windows; Hub otwiera go bez okna). Jeśli w logu zobaczysz „Nie znaleziono przeglądarki Microsoft Edge”, zaktualizuj Edge. Po aktualizacji Huba `StudioFlow.bat` sam przebuduje interfejs (ok. 1 min), bo silnik grafik jest jego częścią.
 
 ## 5. Praca z Resolve
 
@@ -127,11 +147,14 @@ Po pierwszych dniach pracy daj znać:
 
 - [ ] Czy po „Wyślij do Resolve” **kadry twarzy i wykresu na timelinie wyglądają tak samo jak w podglądzie w Hubie**. To najważniejszy test, bo ta część była pisana bez Resolve. Jeśli nie, zrób zrzut ekranu timeline'u i podglądu z Huba.
 - [ ] Ile trwa przygotowanie rolki (od wklejenia linku do statusu „Gotowa”) przy zamkniętym i przy otwartym Resolve.
+- [ ] **Czy transkrypcja liczy się na karcie graficznej.** Przy pierwszej rolce (najlepiej przy zamkniętym Resolve) kliknij w „Zadania” **„Log”** przy przygotowaniu rolki. Ma tam być „Urządzenie: cuda”. Jeśli widzisz „Transkrypcja na GPU nie powiodła się – ponawiam na CPU”, wszystko i tak się zrobi, tylko wolniej; skopiuj wtedy cały log i wyślij.
 - [ ] Czy rozpoznawanie mowy po polsku jest wystarczająco dokładne. Które słowa (nazwy coinów, giełd, nazwiska) wychodzą źle? Trafią do słownika.
 - [ ] Które czcionki, kolory i animacje napisów mają klienci. Najlepiej po jednej przykładowej rolce każdego klienta.
 - [ ] Czy **grafiki w Resolve** stoją dokładnie tam, gdzie na podglądzie w Hubie, i pojawiają się w dobrym momencie.
 - [ ] Czy **propozycje grafik** trafiają w sedno. Których coinów lub słów brakuje, a co proponuje niepotrzebnie?
-- [ ] Jakie **grafiki i animacje** najczęściej robisz ręcznie, a ich tu jeszcze nie ma (strzałki, podkreślenia, ramki z tekstem, zrzuty tweetów…)?
+- [ ] Jakie **grafiki i animacje** najczęściej robisz ręcznie, a ich tu jeszcze nie ma (zrzuty tweetów, porównania dwóch coinów, odliczanie…)?
+- [ ] **Nowe szablony grafik:** które wyglądają profesjonalnie, a które trzeba poprawić? Ustaw w „Styl grafik” kolory i czcionki każdego klienta i zapisz format. Odeślij po jednej wyrenderowanej rolce na klienta.
+- [ ] Ile trwa krok „Animacje grafik” w logu renderu (linia „Silnik: … klatek”) i czy przy otwartym Resolve komputer nie zwalnia.
 - [ ] **Radar:** czy najwyżej ocenione momenty to naprawdę te, które byś wyciął? Zapisz 2–3 przykłady trafionych i nietrafionych (link + czas). Z tego nauczymy Radar gustu każdego klienta.
 - [ ] Którego dostawcy AI używasz (Gemini, Claude, Ollama) i czy różnica w jakości momentów jest widoczna.
 - [ ] Czy rolki z **autopilota** nadają się do publikacji po drobnych poprawkach. Co poprawiasz najczęściej?

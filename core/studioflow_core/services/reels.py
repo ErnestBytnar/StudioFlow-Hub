@@ -104,6 +104,7 @@ class ReelService:
     ) -> None:
         self.db, self.engine, self.bus, self.settings, self.data_dir = db, engine, bus, settings, data_dir
         self.assets: AssetService | None = None  # set by the Hub (avoids an import cycle)
+        self.ui_dist: Path | None = None  # UI build with the motion engine page (set by the Hub)
         engine.when_done("reel-suggest", self._suggested)
         engine.when_done("reel-prepare", self._prepared)
         engine.when_done("reel-render", self._rendered)
@@ -261,6 +262,9 @@ class ReelService:
             "spec": reel.spec.model_dump(mode="json"),
             "captions": captions,
             "graphics": self._render_graphics(reel),
+            # Render page of the motion engine (part of the UI build); its file stamp is part of
+            # the cache key, so a rebuilt engine re-renders graphics.
+            "engine": str(self.ui_dist / "motion.html") if self.ui_dist else "",
         }
         version = hashlib.sha256(
             json.dumps([params["spec"], captions, params["graphics"], m["in_ms"], m["out_ms"]], sort_keys=True).encode()
@@ -287,18 +291,21 @@ class ReelService:
         length = (reel.media or {}).get("out_ms", 0) - (reel.media or {}).get("in_ms", 0)
         out = []
         for g in reel.graphics:
-            if not g.approved or self.assets is None:
+            if not g.approved:
                 continue
-            try:
-                files = self.assets.files(g.asset_id)
-            except NotFoundError:
-                log.warning("graphic %s: asset %s is gone", g.id, g.asset_id)
-                continue
+            files: dict[str, str] = {}
+            if g.asset_id:
+                try:
+                    files = self.assets.files(g.asset_id) if self.assets else {}
+                except NotFoundError:
+                    log.warning("graphic %s: asset %s is gone", g.id, g.asset_id)
+                    if g.template == "image":
+                        continue
             end = min(g.end_ms, length) if length > 0 else g.end_ms
             if end <= g.start_ms:
                 continue
             item = g.model_dump(mode="json")
-            item.update(end_ms=end, files={k: v for k, v in files.items() if k in ("main", "base", "reveal")})
+            item.update(end_ms=end, files={k: v for k, v in files.items() if k in ("main", "base", "reveal", "data")})
             out.append(item)
         return sorted(out, key=lambda i: (i["start_ms"], i["id"]))
 
@@ -318,6 +325,12 @@ class ReelService:
                 "shift_ms": m["in_ms"] - m.get("transcribed_in_ms", m["in_ms"]),
                 "length_ms": (m["out_ms"] - m["in_ms"]) if m.get("out_ms") is not None else None,
                 "topics": reel.spec.graphics.topics,
+                "layout": {
+                    "layout": reel.spec.layout,
+                    "split": reel.spec.split,
+                    "order": reel.spec.order,
+                    "caption_y": reel.spec.style.position,
+                },
                 "as_of": date.today().isoformat(),
             },
         )
@@ -328,48 +341,47 @@ class ReelService:
             if reel_id and self._autopilot_of(reel_id):
                 self._deliver(reel_id)  # graphics are a bonus: a failed proposal never blocks the reel
             return
-        proposals = job.result["steps"]["suggest"]["proposals"]
+        plan = job.result["steps"]["suggest"]
         reel = self.get(job.params["reel_id"])
         autopilot = bool((reel.source or {}).get("autopilot"))
-        d = reel.spec.graphics
-        length = job.params.get("length_ms")
         keep = [g.model_dump() for g in reel.graphics if g.approved]  # new proposals replace old ones
-        for p in proposals:
-            asset = self.assets.find_by_key(p["key"])
+        logo_ids: dict[str, str] = {}
+        for coin_id, logo in (plan.get("logos") or {}).items():
+            asset = self.assets.find_by_key(logo["key"])
             if asset is None:
                 asset = self.assets.create_from_files(
-                    files=p["files"],
-                    name=p["label"] if p["kind"] == "icon" else f"{p['label']} ({p.get('symbol', '').upper()})",
-                    kind="logo" if p["kind"] == "coin" else "icon",
-                    width=p["width"],
-                    height=p["height"],
-                    tags=" ".join(filter(None, [p.get("symbol"), p.get("coin_id"), p["kind"]])),
-                    source={
-                        "provider": "coingecko" if p["kind"] == "coin" else "iconify",
-                        "key": p["key"],
-                        "url": p["url"],
-                        "license": p.get("license", ""),
-                    },
-                )
-            start = max(0, int(p["at_ms"]) - 150)
-            if any(g["asset_id"] == asset.id and abs(g["start_ms"] - start) < 1500 for g in keep):
+                    files=logo["files"],
+                    name=f"{logo['label']} ({logo.get('symbol', '').upper()})",
+                    kind="logo",
+                    width=logo["width"],
+                    height=logo["height"],
+                    tags=" ".join(filter(None, [logo.get("symbol"), coin_id, "coin"])),
+                    source={"provider": "coingecko", "key": logo["key"], "url": logo["url"],
+                            "license": logo.get("license", "")},
+                )  # fmt: skip
+            logo_ids[coin_id] = asset.id
+        for p in plan.get("items", []):
+            start, end = int(p["start_ms"]), int(p["end_ms"])
+            if any(g.get("template") == p["template"] and abs(g["start_ms"] - start) < 1500 for g in keep):
                 continue
-            end = start + d.duration_ms if length is None else min(start + d.duration_ms, int(length))
-            if end - start < 300:
-                continue
+            coin = p.get("coin") or {}
             keep.append(
                 {
                     "id": str(uuid.uuid4()),
-                    "asset_id": asset.id,
+                    "template": p["template"],
+                    "params": p.get("params") or {},
+                    "asset_id": logo_ids.get(coin.get("id", "")),
                     "start_ms": start,
                     "end_ms": end,
-                    "x": d.x,
-                    "y": d.y,
-                    "w": d.w,
-                    "anim_in": d.anim_in,
-                    "anim_out": d.anim_out,
+                    "x": p["x"],
+                    "y": p["y"],
+                    "w": p["w"],
+                    "rotation": p.get("rotation", 0),
+                    "anim_in": p["anim_in"],
+                    "anim_out": p["anim_out"],
+                    "idle": "auto",
                     "approved": autopilot,
-                    "note": f"„{p['word']}” – {p['label']}",
+                    "note": p.get("note", ""),
                 }
             )
         with self.db.session() as s:

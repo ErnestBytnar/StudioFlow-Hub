@@ -31,6 +31,7 @@ const defaults: Required<RadarOptions> = {
   min_score: 60,
   graphics: true,
   prefer_asr: false,
+  watch: false,
 };
 
 function loadOptions(): Required<RadarOptions> {
@@ -223,6 +224,20 @@ function NewRadarForm() {
             {t("radar.graphics")}
           </label>
         </div>
+      )}
+      {kind === "url" && (
+        <label className="flex items-start gap-2 text-sm">
+          <input
+            type="checkbox"
+            className="mt-1"
+            checked={opts.watch}
+            onChange={(e) => set({ watch: e.target.checked })}
+          />
+          <span>
+            {t("radar.geminiWatch")}
+            <span className="block text-xs text-lo">{t("radar.geminiWatchHint")}</span>
+          </span>
+        </label>
       )}
       <label className="flex items-start gap-2 text-sm" title={t("radar.preferAsrHint")}>
         <input
@@ -459,7 +474,25 @@ function RadarDetail({ radar }: { radar: Radar }) {
             <dt className="text-lo">{t("radar.info.duration")}</dt>
             <dd className="tc">{formatMs(Number(scan.duration_ms), false)}</dd>
             <dt className="text-lo">{t("radar.info.transcript")}</dt>
-            <dd>{src ? t(`radar.info.sources.${src}`) : "–"}</dd>
+            <dd>
+              {src ? t(`radar.info.sources.${src}`) : "–"}
+              {scan.transcribed_s != null && scan.partial
+                ? ` · ${t("radar.info.partial", {
+                    min: Math.round(Number(scan.transcribed_s) / 60),
+                    total: Math.round(Number(scan.duration_ms) / 60000),
+                  })}`
+                : ""}
+            </dd>
+            {Boolean(scan.watched) && (
+              <>
+                <dt className="text-lo">{t("radar.info.gemini")}</dt>
+                <dd className={scan.watch_error ? "text-warn" : ""}>
+                  {scan.watch_error
+                    ? t("radar.info.geminiFailed", { error: String(scan.watch_error) })
+                    : t("radar.info.geminiPicks", { n: Number(scan.video_picks ?? 0) })}
+                </dd>
+              </>
+            )}
             <dt className="text-lo">{t("radar.info.chat")}</dt>
             <dd>
               {Number(scan.chat_messages ?? 0) > 0
@@ -485,7 +518,9 @@ function RadarDetail({ radar }: { radar: Radar }) {
           <JobProgress jobId={String((radar.status === "ranking" ? scan.rank_job : scan.job) ?? "")} />
         )}
         {radar.error && (
-          <div className="flex items-center gap-3 rounded border border-err/50 p-2 text-sm text-err">
+          <div
+            className={`flex items-center gap-3 rounded border p-2 text-sm ${radar.status === "done" ? "border-warn/50 text-warn" : "border-err/50 text-err"}`}
+          >
             <span className="flex-1">{radar.error}</span>
             {(radar.status === "failed" || radar.status === "scanned") && (
               <button

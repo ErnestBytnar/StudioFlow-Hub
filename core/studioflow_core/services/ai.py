@@ -123,7 +123,7 @@ class AiService:
             return None
         llm = job.result["steps"].get("llm")
         cached = any(st.get("id") == "llm" and st.get("cached") for st in job.steps or [])
-        if not llm or cached:
+        if not llm or cached or "error" in llm:  # optional step that failed: nothing was billed
             return None
         return self.record(task, llm, job.id)
 

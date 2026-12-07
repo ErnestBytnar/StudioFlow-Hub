@@ -1,9 +1,10 @@
 import { useEffect, useRef } from "react";
-import type { Asset, CaptionChunk, CaptionStyle, GraphicItem, ReelSpec } from "../api/client";
-import { animState } from "../lib/anim";
-import { assetImage } from "../lib/assetImages";
+import type { CaptionChunk, CaptionStyle, GraphicItem, ReelSpec } from "../api/client";
 import { activeChunk, activeWordIndex, displayWord } from "../lib/captions";
 import { fitCrop, slots } from "../lib/geometry";
+import { boxOf, brandOf, drawItem } from "../motion/engine";
+import { previewAssets } from "../motion/preview";
+import type { Brand } from "../motion/types";
 
 const SINGLE = new Set(["a", "i", "o", "u", "w", "z"]);
 
@@ -80,46 +81,27 @@ function drawCaptions(
   });
 }
 
-/** Height of a graphic as a fraction of the output height (from its picture's aspect). */
-export function graphicHeight(g: GraphicItem, asset: Asset | undefined, outW = 1080, outH = 1920): number {
-  if (!asset?.width) return g.w * 0.5;
-  return (g.w * outW * (asset.height / asset.width)) / outH;
-}
-
+/** Draw the reel's graphics with the motion engine (the same code renders the final clips). */
 function drawGraphics(
   ctx: CanvasRenderingContext2D,
   graphics: GraphicItem[],
-  assets: Map<string, Asset>,
+  brand: Brand,
   ms: number,
   k: number,
 ) {
+  const opts = { outW: 1080, outH: 1920, scale: k, brand, assets: previewAssets, motionBlur: true };
   for (const g of graphics) {
     if (ms < g.start_ms || ms >= g.end_ms) continue;
-    const a = assets.get(g.asset_id);
-    if (!a) continue;
-    const chart = a.layers.includes("reveal");
-    const base = assetImage(a.id, chart ? "base" : "main");
-    if (!base) continue;
-    const st = animState(ms - g.start_ms, g.end_ms - g.start_ms, g.anim_in, g.anim_out);
-    if (st.alpha <= 0.001 || st.scale <= 0.01) continue;
-    const w = g.w * 1080 * k * st.scale;
-    const h = (w * base.naturalHeight) / base.naturalWidth;
-    const x = (g.x + st.dx) * 1080 * k - w / 2;
-    const y = (g.y + st.dy) * 1920 * k - h / 2;
-    ctx.globalAlpha = st.alpha;
-    ctx.drawImage(base, x, y, w, h);
-    const rev = chart ? assetImage(a.id, "reveal") : null;
-    if (rev && st.reveal > 0) {
-      ctx.drawImage(rev, 0, 0, rev.naturalWidth * st.reveal, rev.naturalHeight, x, y, w * st.reveal, h);
-    }
-    ctx.globalAlpha = 1;
+    drawItem(ctx, g, ms, opts);
     if (!g.approved) {
       // Proposal (not approved): dashed AI-colour frame; it is not rendered until approved.
+      const b = boxOf(g, opts);
+      ctx.save();
       ctx.setLineDash([8 * k, 6 * k]);
       ctx.strokeStyle = "#a78bfa";
       ctx.lineWidth = 3 * k;
-      ctx.strokeRect(x, y, w, h);
-      ctx.setLineDash([]);
+      ctx.strokeRect(b.x0 * 1080 * k, b.y0 * 1920 * k, (b.x1 - b.x0) * 1080 * k, (b.y1 - b.y0) * 1920 * k);
+      ctx.restore();
     }
   }
 }
@@ -129,17 +111,16 @@ interface Props {
   spec: ReelSpec;
   captions: CaptionChunk[];
   graphics?: GraphicItem[];
-  assets?: Map<string, Asset>;
   timeMs: () => number;
   srcW: number;
   srcH: number;
 }
 
 /** Live 9:16 preview drawn from the source element: same layout math as the render. */
-export function PreviewCanvas({ media, spec, captions, graphics = [], assets, timeMs, srcW, srcH }: Props) {
+export function PreviewCanvas({ media, spec, captions, graphics = [], timeMs, srcW, srcH }: Props) {
   const ref = useRef<HTMLCanvasElement>(null);
-  const live = useRef({ spec, captions, graphics, assets });
-  live.current = { spec, captions, graphics, assets };
+  const live = useRef({ spec, captions, graphics });
+  live.current = { spec, captions, graphics };
 
   useEffect(() => {
     let raf = 0;
@@ -153,7 +134,7 @@ export function PreviewCanvas({ media, spec, captions, graphics = [], assets, ti
       const k = canvas.width / 1080;
       ctx.fillStyle = "#000";
       ctx.fillRect(0, 0, canvas.width, canvas.height);
-      const { spec: sp, captions: caps, graphics: gs, assets: am } = live.current;
+      const { spec: sp, captions: caps, graphics: gs } = live.current;
       const natW = el instanceof HTMLVideoElement ? el.videoWidth : (el?.naturalWidth ?? 0);
       const natH = el instanceof HTMLVideoElement ? el.videoHeight : (el?.naturalHeight ?? 0);
       if (el && natW && natH) {
@@ -174,7 +155,7 @@ export function PreviewCanvas({ media, spec, captions, graphics = [], assets, ti
         }
       }
       const ms = timeMs();
-      if (am) drawGraphics(ctx, gs, am, ms, k);
+      drawGraphics(ctx, gs, brandOf(sp.brand), ms, k);
       const chunk = activeChunk(caps, ms);
       if (chunk) drawCaptions(ctx, chunk, ms, sp.style, k);
     };

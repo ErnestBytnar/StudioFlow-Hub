@@ -101,6 +101,14 @@ def test_radar_autopilot_to_mp4_and_budget(client, tmp_path):
     over = client.post(f"/api/radars/{rid}/rank", json={"again": True, "confirm_cost": True})
     assert over.status_code == 402 and "budżet" in over.json()["detail"]
 
+    # free Gemini without a key: the AI step fails, the radar still ranks by signals and says why
+    settings = client.get("/api/settings").json()
+    assert client.put("/api/settings", json={**settings, "ai_provider": "gemini"}).status_code == 200
+    assert client.post(f"/api/radars/{rid}/rank", json={"again": True}).status_code == 200
+    radar = wait(lambda: client.get(f"/api/radars/{rid}").json(), lambda r: r["status"] in ("done", "failed"), "rerank")
+    assert radar["status"] == "done" and not radar["used_ai"] and "Brak klucza API Gemini" in radar["error"]
+    assert radar["moments"] and radar["moments"][0]["reel_id"]  # earlier decisions are kept
+
     # rejecting / restoring a moment, keys are write-only
     assert client.post(f"/api/radars/{rid}/moments/{best['id']}/reject").json()["moments"][0]["status"] == "rejected"
     assert client.put("/api/ai/secrets/gemini_api_key", json={"value": "AIza-test-key-123"}).status_code == 200
@@ -108,3 +116,31 @@ def test_radar_autopilot_to_mp4_and_budget(client, tmp_path):
     assert {s["name"]: s["is_set"] for s in status["secrets"]}["gemini_api_key"] is True
     assert "AIza" not in client.get("/api/ai").text and "AIza" not in client.get("/api/settings").text
     assert client.put("/api/ai/secrets/whatever", json={"value": "x" * 10}).status_code == 404
+
+
+def test_optional_step_failure_does_not_fail_the_job(client, tmp_path):
+    from studioflow_core.recipes import Recipe, Step
+
+    hub = client.hub  # type: ignore[attr-defined]
+    src = make_test_video(tmp_path / "a.mp4", seconds=12, size="320x180")
+    hub.router.preferences["llm.video@1"] = "test.fake-radar"
+
+    def recipe(optional: bool) -> Recipe:
+        return Recipe(id=f"t-{optional}", title="t", steps=(
+            Step(id="watch", capability="llm.video@1", optional=optional,
+                 inputs={"video_url": "$params.url", "prompt_path": "x", "schema": {}}),
+            Step(id="tr", capability="transcribe@1", inputs={"path": "$params.path"}),
+        ))  # fmt: skip
+
+    for optional in (True, False):
+        hub.engine.recipes[f"t-{optional}"] = recipe(optional)
+        job = hub.engine.submit(
+            f"t-{optional}", title="t", params={"url": "https://youtu.be/private", "path": str(src)}
+        )
+        done = wait(lambda j=job: client.get(f"/api/jobs/{j['id']}").json(),
+                    lambda j: j["status"] in ("done", "failed"), "job", 120)  # fmt: skip
+        if optional:
+            assert done["status"] == "done" and done["steps"][0]["status"] == "skipped"
+            assert "prywatny" in done["steps"][0]["error"]
+        else:
+            assert done["status"] == "failed" and "prywatny" in done["error"]["message"]

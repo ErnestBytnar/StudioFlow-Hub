@@ -18,6 +18,7 @@ class Step:
     title: str = ""
     weight: float = 1.0
     when: str | None = None  # "$params.x" truthy -> run
+    optional: bool = False  # a failure is logged and the step result is {"error": message}; the job goes on
 
 
 @dataclass(frozen=True)
@@ -40,6 +41,7 @@ def load_recipes(directory: Path) -> dict[str, Recipe]:
                 title=s.get("title", s["id"]),
                 weight=float(s.get("weight", 1.0)),
                 when=s.get("when"),
+                optional=bool(s.get("optional", False)),
             )
             for s in data["steps"]
         )

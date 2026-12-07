@@ -16,7 +16,7 @@ import { defaultRegion, slots } from "../lib/geometry";
 import { formatMs, parseClockMs } from "../lib/time";
 import { useUi } from "../store";
 import { GraphicsOverlay } from "./GraphicsOverlay";
-import { GraphicsPanel, newGraphic } from "./GraphicsPanel";
+import { GraphicsPanel, graphicFromAsset } from "./GraphicsPanel";
 import { Library } from "./Library";
 import { PreviewCanvas } from "./PreviewCanvas";
 import { SourceStage } from "./SourceStage";
@@ -249,7 +249,7 @@ function Editor({ reel }: { reel: Reel }) {
   const unapproved = captions.filter((c) => !c.approved).length;
   const client = String(reel.source.client ?? "");
   const addGraphic = (asset: Asset) => {
-    const g = newGraphic(asset, spec.graphics, clock, lengthMs);
+    const g = graphicFromAsset(asset, spec.graphics, clock, lengthMs);
     updateGraphics([...graphics, g].sort((a, b) => a.start_ms - b.start_ms));
     setSelectedGfx(g.id);
     setLibraryOpen(false);
@@ -339,7 +339,7 @@ function Editor({ reel }: { reel: Reel }) {
             <div className="label mb-1 self-start">{t("editor.preview")}</div>
             <GraphicsOverlay
               graphics={graphics}
-              assets={assets}
+              brand={spec.brand}
               selectedId={selectedGfx}
               clockMs={clock}
               onSelect={setSelectedGfx}
@@ -352,7 +352,6 @@ function Editor({ reel }: { reel: Reel }) {
                 spec={spec}
                 captions={captions}
                 graphics={graphics}
-                assets={assets}
                 timeMs={timeMs}
                 srcW={srcW}
                 srcH={srcH}
@@ -434,6 +433,8 @@ function Editor({ reel }: { reel: Reel }) {
           clockMs={clock}
           lengthMs={lengthMs}
           defaults={spec.graphics}
+          brand={spec.brand}
+          onBrand={(b) => updateSpec({ ...spec, brand: b })}
           onSelect={(id, at) => {
             setSelectedGfx(id);
             if (at !== undefined) seek(at);

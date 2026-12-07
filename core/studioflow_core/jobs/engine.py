@@ -334,6 +334,15 @@ class JobEngine:
                         on_log=write_log,
                         cancel=cancel,
                     )
+                except PluginCallError as exc:
+                    if not step.optional or exc.code == "cancelled" or cancel.cancelled:
+                        raise
+                    write_log(f"   krok pominięty ({exc.code}): {exc.message}")
+                    steps[i]["status"] = "skipped"
+                    steps[i]["error"] = exc.message
+                    scope["steps"][step.id] = {"error": exc.message, "code": exc.code}
+                    self._update(job_id, steps=[dict(x) for x in steps], progress=round(base + span, 4))
+                    continue
                 finally:
                     if lane:
                         lane.release()

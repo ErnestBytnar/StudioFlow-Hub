@@ -140,14 +140,15 @@ class Series:
     chat_z: np.ndarray | None
     chat_rate: np.ndarray | None
     heat: np.ndarray | None
-    keywords: np.ndarray
+    keywords: np.ndarray | None  # None before transcription (regions are picked from sound and chat only)
+    video: np.ndarray | None = None  # Gemini watched the video: its picks, 0..1
 
     def to_json(self) -> dict[str, Any]:
         def r(a: np.ndarray | None) -> list[float] | None:
             return None if a is None else [round(float(v), 3) for v in a]
 
         return {"energy_z": r(self.energy_z), "chat_z": r(self.chat_z), "chat_rate": r(self.chat_rate),
-                "heat": r(self.heat), "keywords": r(self.keywords)}  # fmt: skip
+                "heat": r(self.heat), "keywords": r(self.keywords), "video": r(self.video)}  # fmt: skip
 
     @staticmethod
     def from_json(d: dict[str, Any]) -> Series:
@@ -155,11 +156,16 @@ class Series:
             return None if v is None else np.asarray(v, dtype=np.float32)
 
         return Series(np.asarray(d["energy_z"], dtype=np.float32), a(d.get("chat_z")), a(d.get("chat_rate")),
-                      a(d.get("heat")), np.asarray(d["keywords"], dtype=np.float32))  # fmt: skip
+                      a(d.get("heat")), a(d.get("keywords")), a(d.get("video")))  # fmt: skip
 
 
 def build_series(
-    n: int, energy: np.ndarray, chat: list[dict[str, Any]] | None, heat: list[dict[str, Any]], sents: list[Sentence]
+    n: int,
+    energy: np.ndarray,
+    chat: list[dict[str, Any]] | None,
+    heat: list[dict[str, Any]],
+    sents: list[Sentence] | None,
+    picks: list[dict[str, Any]] | None = None,
 ) -> Series:
     e = np.zeros(n, dtype=np.float32)
     e[: min(n, len(energy))] = energy[:n]
@@ -169,7 +175,8 @@ def build_series(
         chat_z=local_z(rate, 300) if rate is not None else None,
         chat_rate=rate,
         heat=heat_series(heat, n) if heat else None,
-        keywords=keyword_series(sents, n),
+        keywords=keyword_series(sents, n) if sents is not None else None,
+        video=video_series(picks, n) if picks else None,
     )
 
 
@@ -212,25 +219,38 @@ def score_window(series: Series, start_ms: int, end_ms: int) -> tuple[float, lis
         parts.append((0.30, h))
         if h >= 0.6:
             tags.append("najczęściej odtwarzane")
-    k = float(np.max(series.keywords[a:b]))
-    parts.append((0.15, k))
-    if k >= 0.35:
-        tags.append("mocne słowa / liczby")
+    if series.keywords is not None:
+        k = float(np.max(series.keywords[a:b]))
+        parts.append((0.15, k))
+        if k >= 0.35:
+            tags.append("mocne słowa / liczby")
+    if series.video is not None:
+        v = float(np.mean(series.video[a:b]))
+        parts.append((0.35, float(np.clip(v * 1.4, 0, 1))))
+        if v >= 0.4:
+            tags.append("wybór Gemini (obraz i dźwięk)")
     total_w = sum(w for w, _ in parts)
     return sum(w * v for w, v in parts) / total_w, tags
 
 
-def candidate_windows(sents: list[Sentence], series: Series, min_ms: int, max_ms: int) -> list[Window]:
+def candidate_windows(
+    sents: list[Sentence], series: Series, min_ms: int, max_ms: int, max_gap_ms: int = 8000
+) -> list[Window]:
+    """Runs of whole sentences min..max long; never across a long silence or an untranscribed gap."""
     out: list[Window] = []
     for i, s in enumerate(sents):
         j = i
         while j < len(sents) and sents[j].end_ms - s.start_ms < min_ms:
+            if j + 1 < len(sents) and sents[j + 1].start_ms - sents[j].end_ms > max_gap_ms:
+                j = len(sents)
+                break
             j += 1
         if j >= len(sents):
-            break
+            continue
         ends = {j}
         k = j
-        while k + 1 < len(sents) and sents[k + 1].end_ms - s.start_ms <= max_ms:
+        while (k + 1 < len(sents) and sents[k + 1].end_ms - s.start_ms <= max_ms
+               and sents[k + 1].start_ms - sents[k].end_ms <= max_gap_ms):  # fmt: skip
             k += 1
         ends.add(k)
         for e in sorted(ends):
@@ -270,13 +290,14 @@ def transcript_block(sents: list[Sentence], only: list[Window] | None = None, co
             keep.update(range(max(0, w.i - context), min(len(sents), w.j + context + 1)))
     lines: list[str] = []
     last = -2
+    last_end = 0
     for s in sents:
         if keep is not None and s.id not in keep:
             continue
-        if keep is not None and s.id != last + 1 and lines:
+        if lines and ((keep is not None and s.id != last + 1) or s.start_ms - last_end > 20_000):
             lines.append("…")
         lines.append(f"s{s.id} [{clock(s.start_ms)}] {s.text}")
-        last = s.id
+        last, last_end = s.id, s.end_ms
     return "\n".join(lines)
 
 
@@ -288,6 +309,13 @@ def signals_block(top: list[Window]) -> str:
             f"s{w.i}–s{w.j} ({clock(w.start_ms)}–{clock(w.end_ms)}): {tags}; ocena sygnałów {round(w.score * 100)}"
         )
     return "\n".join(rows) or "(brak sygnałów)"
+
+
+def picks_block(picks: list[dict[str, Any]]) -> str:
+    if not picks:
+        return ""
+    rows = [f"{clock(p['start_ms'])}–{clock(p['end_ms'])}: {p['why']} (ocena {p['score']})" for p in picks]
+    return "\n\nGemini obejrzał film (obraz i dźwięk) i wskazał:\n" + "\n".join(rows)
 
 
 def render_template(text: str, values: dict[str, str]) -> dict[str, str]:
@@ -307,3 +335,92 @@ def load_words(path: Path) -> list[dict[str, Any]]:
 
     data = json.loads(path.read_text(encoding="utf-8"))
     return [w for w in data.get("words", []) if str(w.get("text", "")).strip()]
+
+
+# -- Gemini watching the video, and regions to transcribe ---------------------------------------
+def parse_clock(text: Any) -> int | None:
+    """ "1:02:03" / "02:03" / "123" / "1:02:03.5" -> milliseconds; None when unreadable."""
+    raw = str(text).strip().rstrip("s")
+    if not re.fullmatch(r"\d+(:\d{1,2}){0,2}(\.\d+)?", raw):
+        return None
+    *head, last = raw.split(":")
+    seconds = 0
+    for h in head:
+        seconds = seconds * 60 + int(h)
+    return round((seconds * 60 + float(last)) * 1000) if head else round(float(last) * 1000)
+
+
+def video_picks(path: Path, duration_ms: int) -> list[dict[str, Any]]:
+    """``llm.video@1`` result (one answer per analysed part of the video) -> moments in absolute time.
+
+    The model is asked for times from the start of the whole video; if every time of a later part
+    fits inside the part's own length instead, they were relative and get shifted.
+    """
+    import json
+
+    data = json.loads(path.read_text(encoding="utf-8"))
+    out: list[dict[str, Any]] = []
+    for part in data.get("parts", []):
+        try:
+            answer = json.loads(str(part.get("text", "")).strip().strip("`").removeprefix("json").strip())
+        except ValueError:
+            continue
+        p_start, p_end = int(part.get("start_ms", 0)), int(part.get("end_ms", duration_ms) or duration_ms)
+        items = []
+        for m in (answer.get("moments") or []) if isinstance(answer, dict) else []:
+            a, b = parse_clock(m.get("start")), parse_clock(m.get("end"))
+            if a is None or b is None or b <= a:
+                continue
+            raw = m.get("score", 70)
+            score = max(0, min(100, int(raw) if isinstance(raw, int | float) else 70))
+            items.append({"start_ms": a, "end_ms": b, "score": score, "why": str(m.get("why", ""))[:200]})
+        if not items:
+            continue
+        slack = 30_000
+        absolute = all(p_start - slack <= it["start_ms"] <= p_end + slack for it in items)
+        relative = all(it["end_ms"] <= p_end - p_start + slack for it in items)
+        shift = p_start if (p_start > 0 and relative and not absolute) else 0
+        for it in items:
+            a, b = it["start_ms"] + shift, it["end_ms"] + shift
+            if 0 <= a < duration_ms:
+                out.append({**it, "start_ms": a, "end_ms": min(b, duration_ms)})
+    return sorted(out, key=lambda it: it["start_ms"])
+
+
+def video_series(picks: list[dict[str, Any]], n: int) -> np.ndarray:
+    s = np.zeros(n, dtype=np.float32)
+    for p in picks:
+        a, b = int(p["start_ms"]) // 1000, max(int(p["end_ms"]) // 1000, int(p["start_ms"]) // 1000 + 1)
+        s[max(0, a) : min(n, b)] = np.maximum(s[max(0, a) : min(n, b)], float(p["score"]) / 100.0)
+    return s
+
+
+def regions(
+    series: Series,
+    duration_ms: int,
+    max_ms: int,
+    k: int,
+    picks: list[dict[str, Any]] | None = None,
+    pad_ms: int = 10_000,
+    step_s: int = 5,
+) -> list[list[int]] | None:
+    """Parts of the recording worth transcribing: the best-scoring time windows (sound, chat,
+    "most replayed", Gemini picks) padded so whole sentences fit. ``None`` = transcribe everything
+    (the regions would cover most of the recording anyway)."""
+    n = len(series.energy_z)
+    length_s = max(10, max_ms // 1000)
+    windows: list[Window] = []
+    for start in range(0, max(1, n - length_s + 1), step_s):
+        score, tags = score_window(series, start * 1000, (start + length_s) * 1000)
+        windows.append(Window(-1, -1, start * 1000, (start + length_s) * 1000, score, tags))
+    chosen = [(w.start_ms, w.end_ms) for w in pick_top(windows, k)]
+    chosen += [(int(p["start_ms"]), int(p["end_ms"])) for p in picks or []]
+    spans = sorted((max(0, a - pad_ms), min(duration_ms, b + pad_ms)) for a, b in chosen)
+    merged: list[list[int]] = []
+    for a, b in spans:
+        if merged and a <= merged[-1][1] + 5000:
+            merged[-1][1] = max(merged[-1][1], b)
+        else:
+            merged.append([a, b])
+    covered = sum(b - a for a, b in merged)
+    return None if covered >= 0.7 * duration_ms else merged

@@ -1,7 +1,7 @@
 [plugin]
 id      = "sf.graphics"
-name    = "Grafiki: biblioteka, wykresy coinów, animacje"
-version = "1.0.0"
+name    = "Grafiki: biblioteka, wykresy coinów, plan grafik"
+version = "2.0.1"
 sdk     = ">=1.0,<2.0"
 runtime = "python-isolated"
 entry   = "graphics_plugin:GraphicsPlugin"
@@ -19,11 +19,7 @@ locality   = "local"
 capability = "chart.crypto@1"
 locality   = "cloud"
 
-# Coin list (CoinGecko) and icons (Iconify) for proposals from the transcript.
+# Graphics plan from the transcript (templates, times, places); coin list and logos from CoinGecko.
 [[provides]]
-capability = "graphics.suggest@1"
+capability = "graphics.suggest@2"
 locality   = "cloud"
-
-[[provides]]
-capability = "graphics.render_items@1"
-locality   = "local"

@@ -847,7 +847,7 @@ export interface components {
             height: number;
             /**
              * Layers
-             * @description Dostępne pliki: main, thumb, base, reveal
+             * @description Dostępne pliki: main, thumb, base, reveal, data (notowania wykresu)
              */
             layers: string[];
             /** Source */
@@ -865,6 +865,134 @@ export interface components {
             client?: string | null;
             /** Tags */
             tags?: string | null;
+        };
+        /**
+         * Brand
+         * @description Client brand kit for graphics: colours, fonts and card look (saved with the format).
+         */
+        "Brand-Input": {
+            /**
+             * Accent
+             * @default #FFD400
+             */
+            accent: string;
+            /**
+             * Up
+             * @default #22D67A
+             */
+            up: string;
+            /**
+             * Down
+             * @default #FF4D6D
+             */
+            down: string;
+            /**
+             * Text
+             * @default #FFFFFF
+             */
+            text: string;
+            /**
+             * Card
+             * @default glass
+             * @enum {string}
+             */
+            card: "glass" | "solid" | "neon" | "minimal";
+            /**
+             * Card Color
+             * @default #0E1118
+             */
+            card_color: string;
+            /**
+             * Font Display
+             * @default Montserrat
+             * @enum {string}
+             */
+            font_display: "Montserrat" | "Inter" | "Bebas Neue";
+            /**
+             * Font Body
+             * @default Inter
+             * @enum {string}
+             */
+            font_body: "Inter" | "Montserrat";
+            /**
+             * Radius
+             * @default 0.5
+             */
+            radius: number;
+            /**
+             * Glow
+             * @default 0.6
+             */
+            glow: number;
+            /**
+             * Shadow
+             * @default 0.7
+             */
+            shadow: number;
+        };
+        /**
+         * Brand
+         * @description Client brand kit for graphics: colours, fonts and card look (saved with the format).
+         */
+        "Brand-Output": {
+            /**
+             * Accent
+             * @default #FFD400
+             */
+            accent: string;
+            /**
+             * Up
+             * @default #22D67A
+             */
+            up: string;
+            /**
+             * Down
+             * @default #FF4D6D
+             */
+            down: string;
+            /**
+             * Text
+             * @default #FFFFFF
+             */
+            text: string;
+            /**
+             * Card
+             * @default glass
+             * @enum {string}
+             */
+            card: "glass" | "solid" | "neon" | "minimal";
+            /**
+             * Card Color
+             * @default #0E1118
+             */
+            card_color: string;
+            /**
+             * Font Display
+             * @default Montserrat
+             * @enum {string}
+             */
+            font_display: "Montserrat" | "Inter" | "Bebas Neue";
+            /**
+             * Font Body
+             * @default Inter
+             * @enum {string}
+             */
+            font_body: "Inter" | "Montserrat";
+            /**
+             * Radius
+             * @default 0.5
+             */
+            radius: number;
+            /**
+             * Glow
+             * @default 0.6
+             */
+            glow: number;
+            /**
+             * Shadow
+             * @default 0.7
+             */
+            shadow: number;
         };
         /** CaptionChunk */
         "CaptionChunk-Input": {
@@ -1160,13 +1288,13 @@ export interface components {
              * @default pop
              * @enum {string}
              */
-            anim_in: "none" | "fade" | "pop" | "slide_up" | "slide_left" | "draw";
+            anim_in: "none" | "fade" | "pop" | "slide_up" | "slide_down" | "slide_left" | "slide_right" | "zoom_blur" | "wipe" | "drop" | "stamp" | "draw";
             /**
              * Anim Out
              * @default fade
              * @enum {string}
              */
-            anim_out: "none" | "fade" | "pop";
+            anim_out: "none" | "fade" | "pop" | "slide_up" | "slide_down" | "slide_left" | "slide_right" | "zoom_blur" | "wipe";
             /**
              * Topics
              * @description Proponuj też ikony tematyczne (rakieta, wzrost, uwaga…)
@@ -1204,13 +1332,13 @@ export interface components {
              * @default pop
              * @enum {string}
              */
-            anim_in: "none" | "fade" | "pop" | "slide_up" | "slide_left" | "draw";
+            anim_in: "none" | "fade" | "pop" | "slide_up" | "slide_down" | "slide_left" | "slide_right" | "zoom_blur" | "wipe" | "drop" | "stamp" | "draw";
             /**
              * Anim Out
              * @default fade
              * @enum {string}
              */
-            anim_out: "none" | "fade" | "pop";
+            anim_out: "none" | "fade" | "pop" | "slide_up" | "slide_down" | "slide_left" | "slide_right" | "zoom_blur" | "wipe";
             /**
              * Topics
              * @description Proponuj też ikony tematyczne (rakieta, wzrost, uwaga…)
@@ -1220,13 +1348,23 @@ export interface components {
         };
         /**
          * GraphicItem
-         * @description A graphic placed on a reel. x/y = centre, w = width; fractions of the output frame.
+         * @description GraphicItem@2: a motion template on the reel. x/y = centre, w = width; fractions of the
+         *     output frame (the template sets the height). v1 items (a library picture) are ``image``.
          */
         "GraphicItem-Input": {
             /** Id */
             id: string;
+            /**
+             * Template
+             * @default image
+             */
+            template: string;
+            /** Params */
+            params?: {
+                [key: string]: string | number | boolean | null;
+            };
             /** Asset Id */
-            asset_id: string;
+            asset_id?: string | null;
             /** Start Ms */
             start_ms: number;
             /** End Ms */
@@ -1238,17 +1376,28 @@ export interface components {
             /** W */
             w: number;
             /**
+             * Rotation
+             * @default 0
+             */
+            rotation: number;
+            /**
              * Anim In
              * @default pop
              * @enum {string}
              */
-            anim_in: "none" | "fade" | "pop" | "slide_up" | "slide_left" | "draw";
+            anim_in: "none" | "fade" | "pop" | "slide_up" | "slide_down" | "slide_left" | "slide_right" | "zoom_blur" | "wipe" | "drop" | "stamp" | "draw";
             /**
              * Anim Out
              * @default fade
              * @enum {string}
              */
-            anim_out: "none" | "fade" | "pop";
+            anim_out: "none" | "fade" | "pop" | "slide_up" | "slide_down" | "slide_left" | "slide_right" | "zoom_blur" | "wipe";
+            /**
+             * Idle
+             * @default auto
+             * @enum {string}
+             */
+            idle: "auto" | "none" | "float" | "pulse" | "sway";
             /**
              * Approved
              * @default true
@@ -1262,13 +1411,23 @@ export interface components {
         };
         /**
          * GraphicItem
-         * @description A graphic placed on a reel. x/y = centre, w = width; fractions of the output frame.
+         * @description GraphicItem@2: a motion template on the reel. x/y = centre, w = width; fractions of the
+         *     output frame (the template sets the height). v1 items (a library picture) are ``image``.
          */
         "GraphicItem-Output": {
             /** Id */
             id: string;
+            /**
+             * Template
+             * @default image
+             */
+            template: string;
+            /** Params */
+            params: {
+                [key: string]: string | number | boolean | null;
+            };
             /** Asset Id */
-            asset_id: string;
+            asset_id: string | null;
             /** Start Ms */
             start_ms: number;
             /** End Ms */
@@ -1280,17 +1439,28 @@ export interface components {
             /** W */
             w: number;
             /**
+             * Rotation
+             * @default 0
+             */
+            rotation: number;
+            /**
              * Anim In
              * @default pop
              * @enum {string}
              */
-            anim_in: "none" | "fade" | "pop" | "slide_up" | "slide_left" | "draw";
+            anim_in: "none" | "fade" | "pop" | "slide_up" | "slide_down" | "slide_left" | "slide_right" | "zoom_blur" | "wipe" | "drop" | "stamp" | "draw";
             /**
              * Anim Out
              * @default fade
              * @enum {string}
              */
-            anim_out: "none" | "fade" | "pop";
+            anim_out: "none" | "fade" | "pop" | "slide_up" | "slide_down" | "slide_left" | "slide_right" | "zoom_blur" | "wipe";
+            /**
+             * Idle
+             * @default auto
+             * @enum {string}
+             */
+            idle: "auto" | "none" | "float" | "pulse" | "sway";
             /**
              * Approved
              * @default true
@@ -1402,7 +1572,8 @@ export interface components {
              *       "deliver": "express",
              *       "min_score": 60,
              *       "graphics": true,
-             *       "prefer_asr": false
+             *       "prefer_asr": false,
+             *       "watch": false
              *     }
              */
             options: components["schemas"]["RadarOptions-Input"];
@@ -1503,6 +1674,12 @@ export interface components {
              * @default false
              */
             prefer_asr: boolean;
+            /**
+             * Watch
+             * @description Gemini ogląda film z linku YouTube (obraz i dźwięk, za darmo)
+             * @default false
+             */
+            watch: boolean;
         };
         /** RadarOptions */
         "RadarOptions-Output": {
@@ -1552,6 +1729,12 @@ export interface components {
              * @default false
              */
             prefer_asr: boolean;
+            /**
+             * Watch
+             * @description Gemini ogląda film z linku YouTube (obraz i dźwięk, za darmo)
+             * @default false
+             */
+            watch: boolean;
         };
         /** RadarOut */
         RadarOut: {
@@ -1713,6 +1896,7 @@ export interface components {
              */
             glossary: string;
             graphics?: components["schemas"]["GraphicDefaults-Input"];
+            brand?: components["schemas"]["Brand-Input"];
         };
         /** ReelSpec */
         "ReelSpec-Output": {
@@ -1751,6 +1935,7 @@ export interface components {
              */
             glossary: string;
             graphics: components["schemas"]["GraphicDefaults-Output"];
+            brand: components["schemas"]["Brand-Output"];
         };
         /** Region */
         Region: {

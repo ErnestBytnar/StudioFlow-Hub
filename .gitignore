@@ -11,3 +11,10 @@ __pycache__/
 
 # JS build state
 *.tsbuildinfo
+
+# Reference reels and other media dropped in the repo root (third-party content)
+/*.mp4
+/*.mov
+/*.webm
+/*.mkv
+/references/

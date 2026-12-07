@@ -191,7 +191,7 @@ class ReelPlugin(Plugin):
                 "-frames:v",
                 str(frames),
                 "-c:v",
-                "prores_ks",
+                "prores_aw",  # ProRes 4444 with alpha, ~9x faster than prores_ks
                 "-profile:v",
                 "4",
                 "-pix_fmt",

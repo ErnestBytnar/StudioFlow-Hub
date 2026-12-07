@@ -47,5 +47,7 @@ def test_keystore_rejects_unknown_names():
 def test_plugin_manifests_declare_llm_capability():
     for name, locality in (("llm-claude", "cloud"), ("llm-gemini", "cloud"), ("llm-ollama", "local")):
         info: PluginInfo = load_plugin(ROOT / "plugins" / name / "plugin.toml")
-        (prov,) = info.provides
-        assert prov.capability == "llm.structured@1" and prov.locality == locality
+        prov = next(p for p in info.provides if p.capability == "llm.structured@1")
+        assert prov.locality == locality
+    gemini = load_plugin(ROOT / "plugins" / "llm-gemini" / "plugin.toml")
+    assert {p.capability for p in gemini.provides} == {"llm.structured@1", "llm.video@1"}

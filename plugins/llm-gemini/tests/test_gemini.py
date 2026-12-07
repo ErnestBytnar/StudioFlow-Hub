@@ -63,3 +63,66 @@ def test_free_limit_message(server, tmp_path):
     server["status"] = 429
     with pytest.raises(PluginError, match="darmowy limit"):
         _run(tmp_path, "limit")
+
+
+def test_video_by_link_in_parts_and_without_fps(monkeypatch, tmp_path):
+    bodies: list = []
+    answer = {"moments": [{"start": "0:50:10", "end": "0:50:40", "score": 80, "why": "ok"}]}
+    reply = {**RESPONSE, "steps": [{"type": "model_output", "content": [{"type": "text", "text": json.dumps(answer)}]}]}
+
+    class H(BaseHTTPRequestHandler):
+        def do_POST(self):
+            body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            bodies.append(body)
+            bad = "fps" in json.dumps(body)  # this API revision does not know the frame-rate option
+            self.send_response(400 if bad else 200)
+            self.end_headers()
+            self.wfile.write(json.dumps({"error": "fps"} if bad else reply).encode())
+
+        def log_message(self, *a):
+            pass
+
+    srv = HTTPServer(("127.0.0.1", 0), H)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    monkeypatch.setattr(gemini_plugin, "URL", f"http://127.0.0.1:{srv.server_port}/v1beta/interactions")
+    monkeypatch.setenv("SF_SECRET_GEMINI_API_KEY", "g-key")
+    p = tmp_path / "v.json"
+    p.write_text(json.dumps({"system": "S", "user": "Część: {{segment}}"}), encoding="utf-8")
+    url = "https://www.youtube.com/watch?v=abc"
+    out = invoke(gemini_plugin.GeminiPlugin(), "llm.video@1", RecordingContext(tmp_path / "v"), video_url=url,
+                 prompt_path=str(p), schema=SCHEMA, parts=[[0, 2_700_000], [2_700_000, 5_040_000]])  # fmt: skip
+    srv.shutdown()
+    ok = [b for b in bodies if "fps" not in json.dumps(b)]
+    assert len(ok) == 2 and len(bodies) == 3  # one rejected try with fps, then both parts without it
+    text, video = ok[1]["input"]
+    assert "Część: od 0:45:00 do 1:24:00" in text["text"] and video["uri"] == url
+    assert video["processing"] == {"type": "static", "start_offset": "2700s", "end_offset": "5040s"}
+    parts = json.loads(Path(out["result_path"]).read_text(encoding="utf-8"))["parts"]
+    assert [x["start_ms"] for x in parts] == [0, 2_700_000] and json.loads(parts[1]["text"]) == answer
+    assert out["usage"]["input_tokens"] == 40
+
+
+def test_overloaded_model_is_retried_then_falls_back(monkeypatch, tmp_path):
+    models: list = []
+
+    class H(BaseHTTPRequestHandler):
+        def do_POST(self):
+            body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            models.append(body["model"])
+            busy = body["model"] != gemini_plugin.FALLBACK_MODEL
+            self.send_response(503 if busy else 200)
+            self.end_headers()
+            self.wfile.write(json.dumps({"error": "high demand"} if busy else RESPONSE).encode())
+
+        def log_message(self, *a):
+            pass
+
+    srv = HTTPServer(("127.0.0.1", 0), H)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    monkeypatch.setattr(gemini_plugin, "URL", f"http://127.0.0.1:{srv.server_port}/v1beta/interactions")
+    monkeypatch.setattr(gemini_plugin, "RETRY_DELAYS_S", (0, 0))
+    monkeypatch.setenv("SF_SECRET_GEMINI_API_KEY", "g-key")
+    out = _run(tmp_path, "busy")
+    srv.shutdown()
+    assert models == ["gemini-4-hydrogen"] * 3 + [gemini_plugin.FALLBACK_MODEL]
+    assert json.loads(Path(out["result_path"]).read_text(encoding="utf-8")) == {"a": 5}

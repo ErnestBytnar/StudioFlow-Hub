@@ -3,12 +3,12 @@ import re
 import subprocess
 from pathlib import Path
 
-from studioflow_sdk import Plugin, capability
+from studioflow_sdk import Plugin, PluginError, capability
 
 
 class FakeRadar(Plugin):
     @capability("transcribe@1")
-    def transcribe(self, ctx, path, in_ms=0, out_ms=None, language="pl", glossary=""):
+    def transcribe(self, ctx, path, in_ms=0, out_ms=None, language="pl", glossary="", ranges=None):
         """One 4-second sentence after another over the whole (requested part of the) file."""
         if out_ms is None:
             out = subprocess.run(
@@ -24,8 +24,11 @@ class FakeRadar(Plugin):
             for k, w in enumerate(["Zdanie", f"numer{n}", "o", "bitcoinie."]):
                 words.append({"text": w, "start_ms": t + k * 800, "end_ms": t + k * 800 + 700, "p": 1.0})
             t, n = t + 4000, n + 1
+        if ranges:
+            words = [w for w in words if any(a <= w["start_ms"] and w["end_ms"] <= b for a, b in ranges)]
         dest = ctx.output_path("transcript.json")
-        dest.write_text(json.dumps({"schema": "Transcript@1", "language": language, "words": words}), "utf-8")
+        data = {"schema": "Transcript@1", "language": language, "words": words, "ranges": ranges}
+        dest.write_text(json.dumps(data), "utf-8")
         return {"transcript_path": str(dest), "language": language, "device": "cpu", "model": "fake",
                 "words": len(words)}  # fmt: skip
 
@@ -43,3 +46,12 @@ class FakeRadar(Plugin):
         model = ctx.settings.get("model", "fake")
         return {"result_path": str(dest), "provider": "claude", "model": model,
                 "usage": {"input_tokens": 100_000, "output_tokens": 10_000}}  # fmt: skip
+
+    @capability("llm.video@1")
+    def video(self, ctx, video_url, prompt_path, schema, parts=None, fps=0.5, nonce=None):
+        if "private" in video_url:
+            raise PluginError("Film prywatny – Gemini go nie obejrzy", code="api_error")
+        dest = ctx.output_path("result.json")
+        answer = {"moments": [{"start": "0:00:10", "end": "0:00:30", "score": 90, "why": "widać wykres"}]}
+        dest.write_text(json.dumps({"parts": [{"start_ms": 0, "end_ms": None, "text": json.dumps(answer)}]}), "utf-8")
+        return {"result_path": str(dest), "provider": "gemini", "model": "fake", "usage": {}}

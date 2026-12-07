@@ -1,10 +1,11 @@
 import { useRef } from "react";
-import type { Asset, GraphicItem } from "../api/client";
-import { graphicHeight } from "./PreviewCanvas";
+import type { Brand, GraphicItem } from "../api/client";
+import { boxOf, brandOf, type RenderOpts } from "../motion/engine";
+import { previewAssets } from "../motion/preview";
 
 interface Props {
   graphics: GraphicItem[];
-  assets: Map<string, Asset>;
+  brand: Brand;
   selectedId: string | null;
   clockMs: number;
   onSelect: (id: string | null) => void;
@@ -17,7 +18,7 @@ type Drag = { id: string; mode: "move" | "resize"; x0: number; y0: number; g: Gr
 /** Click a graphic on the 9:16 preview to select it; drag to move, drag the corner to resize. */
 export function GraphicsOverlay({
   graphics,
-  assets,
+  brand,
   selectedId,
   clockMs,
   onSelect,
@@ -27,13 +28,13 @@ export function GraphicsOverlay({
   const ref = useRef<HTMLDivElement>(null);
   const drag = useRef<Drag | null>(null);
   const selected = graphics.find((g) => g.id === selectedId);
+  const opts: RenderOpts = { outW: 1080, outH: 1920, brand: brandOf(brand), assets: previewAssets };
 
   const hit = (fx: number, fy: number): GraphicItem | undefined => {
     const active = graphics.filter((g) => clockMs >= g.start_ms && clockMs < g.end_ms);
     for (let i = active.length - 1; i >= 0; i--) {
-      const g = active[i];
-      const h = graphicHeight(g, assets.get(g.asset_id));
-      if (Math.abs(fx - g.x) <= g.w / 2 && Math.abs(fy - g.y) <= h / 2) return g;
+      const b = boxOf(active[i], opts);
+      if (fx >= b.x0 && fx <= b.x1 && fy >= b.y0 && fy <= b.y1) return active[i];
     }
     return undefined;
   };
@@ -62,15 +63,20 @@ export function GraphicsOverlay({
     if (d.mode === "move") {
       onChange(d.id, { x: pos(d.g.x + dx), y: pos(d.g.y + dy) });
     } else {
-      onChange(d.id, { w: round(Math.min(1.5, Math.max(0.04, d.g.w + dx * 2))) });
+      // Corner drag scales the whole graphic (its width sets the size; height follows the template).
+      onChange(d.id, {
+        w: round(Math.min(2, Math.max(0.04, d.g.w * (1 + (dx * 2) / Math.max(0.05, d.g.w))))),
+      });
     }
   };
 
-  const box = selected && {
-    left: `${(selected.x - selected.w / 2) * 100}%`,
-    top: `${(selected.y - graphicHeight(selected, assets.get(selected.asset_id)) / 2) * 100}%`,
-    width: `${selected.w * 100}%`,
-    height: `${graphicHeight(selected, assets.get(selected.asset_id)) * 100}%`,
+  const sb = selected && boxOf(selected, opts);
+  const box = sb && {
+    left: `${sb.x0 * 100}%`,
+    top: `${sb.y0 * 100}%`,
+    width: `${(sb.x1 - sb.x0) * 100}%`,
+    height: `${(sb.y1 - sb.y0) * 100}%`,
+    transform: `rotate(${selected?.rotation ?? 0}deg)`,
   };
 
   return (

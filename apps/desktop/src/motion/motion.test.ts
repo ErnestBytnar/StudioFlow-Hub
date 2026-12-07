@@ -1,0 +1,92 @@
+import { describe, expect, it } from "vitest";
+import { clipBounds, resolveParams, TEMPLATE_IDS, templateOf } from "./engine";
+import { changeSign, countText, parseNumber, richWords } from "./format";
+import { ANIM_IN, ANIM_OUT, inLength, stateAt } from "./presets";
+import { DEFAULT_BRAND, NO_ASSETS } from "./types";
+
+describe("numbers", () => {
+  it("parses spoken values and counts up keeping their format", () => {
+    expect(parseNumber("82k")).toMatchObject({ value: 82, suffix: "k", decimals: 0 });
+    expect(parseNumber("+3,4%")).toMatchObject({ prefix: "+", value: 3.4, decimals: 1, sep: "," });
+    expect(parseNumber("82 000 $")).toMatchObject({ value: 82000, grouped: true, suffix: " $" });
+    expect(parseNumber("UWAGA")).toBeNull();
+    expect(countText("82k", 0.5)).toBe("41k");
+    expect(countText("82 000 $", 0.25)).toBe("20 500 $");
+    expect(countText("+3,4%", 0.5)).toBe("+1,7%");
+    expect(countText("82k", 1)).toBe("82k");
+    expect(changeSign("-2%")).toBe(-1);
+    expect(changeSign("+2%")).toBe(1);
+  });
+
+  it("splits *highlighted* words", () => {
+    expect(richWords("Nikt wam *tego* nie")).toEqual([
+      { text: "Nikt", hi: false },
+      { text: "wam", hi: false },
+      { text: "tego", hi: true },
+      { text: "nie", hi: false },
+    ]);
+  });
+});
+
+describe("presets", () => {
+  it("every preset starts hidden or small and settles exactly at rest", () => {
+    for (const a of ANIM_IN) {
+      const end = stateAt(1500, 3000, a, "none", "none", 400, 200);
+      expect(end.alpha).toBe(1);
+      expect(end.scale).toBeCloseTo(1, 6);
+      expect(Math.abs(end.dx) + Math.abs(end.dy)).toBeLessThan(1e-6);
+      if (a !== "none" && a !== "wipe") {
+        const start = stateAt(0, 3000, a, "none", "none", 400, 200);
+        expect(start.alpha < 0.05 || start.scale !== 1 || start.dy !== 0 || start.dx !== 0).toBe(true);
+      }
+    }
+    for (const a of ANIM_OUT) {
+      const last = stateAt(3000, 3000, "none", a, "none", 400, 200);
+      if (a !== "none" && a !== "wipe") expect(last.alpha).toBeLessThan(0.05);
+    }
+    expect(stateAt(3000, 3000, "none", "wipe", "none", 400, 200).wipeFrom).toBeCloseTo(1);
+  });
+
+  it("entrance never takes more than ~half of a short graphic", () => {
+    expect(inLength("drop", 800)).toBeCloseTo(360);
+    expect(inLength("pop", 5000)).toBe(560);
+  });
+
+  it("is deterministic (preview and render get the same frames)", () => {
+    const a = stateAt(1234.5, 4000, "drop", "pop", "float", 300, 120);
+    const b = stateAt(1234.5, 4000, "drop", "pop", "float", 300, 120);
+    expect(a).toEqual(b);
+  });
+});
+
+describe("templates", () => {
+  it("fill missing params with defaults and fall back to a picture", () => {
+    const tpl = templateOf("price_card");
+    expect(resolveParams(tpl, { price: "1 $" })).toMatchObject({ price: "1 $", symbol: "BTC", count: true });
+    expect(templateOf("no_such").id).toBe("image");
+    expect(TEMPLATE_IDS).toContain("big_number");
+  });
+
+  it("render bounds stay inside the frame", () => {
+    const opts = { outW: 1080, outH: 1920, brand: DEFAULT_BRAND, assets: NO_ASSETS };
+    // Measuring needs a canvas: in Node only the fixed-size templates can be checked.
+    const b = clipBounds(
+      {
+        id: "x",
+        template: "level_line",
+        params: {},
+        start_ms: 0,
+        end_ms: 1000,
+        x: 0.5,
+        y: 0.5,
+        w: 0.9,
+        anim_in: "none",
+        anim_out: "fade",
+      },
+      opts,
+      25,
+    );
+    expect(b).not.toBeNull();
+    expect(b && b.x >= 0 && b.y >= 0 && b.x + b.w <= 1080 && b.y + b.h <= 1920).toBe(true);
+  });
+});

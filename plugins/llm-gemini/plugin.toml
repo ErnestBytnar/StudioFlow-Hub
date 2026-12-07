@@ -1,7 +1,7 @@
 [plugin]
 id      = "sf.llm.gemini"
 name    = "AI: Gemini (Google) – darmowy limit dzienny"
-version = "1.0.0"
+version = "1.1.0"
 sdk     = ">=1.0,<2.0"
 runtime = "python-isolated"
 entry   = "gemini_plugin:GeminiPlugin"
@@ -14,4 +14,9 @@ names = ["gemini_api_key"]
 
 [[provides]]
 capability = "llm.structured@1"
+locality   = "cloud"
+
+# Gemini watches a public YouTube video by link (Clip Radar). Free tier: up to 8 h of video a day.
+[[provides]]
+capability = "llm.video@1"
 locality   = "cloud"

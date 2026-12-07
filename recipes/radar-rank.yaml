@@ -5,6 +5,7 @@ steps:
     title: Ocena momentów przez AI
     capability: llm.structured@1
     when: $params.use_ai
+    optional: true # no key / free limit / offline: finalize ranks by signals only
     inputs:
       prompt_path: $params.prompt_path
       schema: $params.schema
