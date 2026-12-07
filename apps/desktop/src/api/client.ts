@@ -121,6 +121,8 @@ export const api = {
   roughCut: (id: string, maxPauseMs = 220) =>
     request<Job>("POST", `/api/reels/${id}/roughcut`, { max_pause_ms: maxPauseMs }),
   clearRoughCut: (id: string) => request<Reel>("DELETE", `/api/reels/${id}/roughcut`),
+  restoreCut: (id: string, startMs: number, endMs: number) =>
+    request<Reel>("POST", `/api/reels/${id}/roughcut/restore`, { start_ms: startMs, end_ms: endMs }),
   render: (id: string, target: "express" | "resolve") =>
     request<Job>("POST", `/api/reels/${id}/render`, { target }),
   reveal: (id: string) => request("POST", `/api/reels/${id}/reveal`),

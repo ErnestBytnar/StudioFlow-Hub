@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useVirtualizer } from "@tanstack/react-virtual";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   type Asset,
@@ -359,6 +360,8 @@ function Editor({ reel }: { reel: Reel }) {
               lengthMs={lengthMs}
               zoom={spec.cut_zoom ?? 1}
               onZoom={(cut_zoom) => updateSpec({ ...spec, cut_zoom })}
+              reelAt={reelTime}
+              onSeek={(ms) => seek(Math.max(0, ms))}
             />
           </div>
           <div className="flex shrink-0 flex-col items-center">
@@ -768,19 +771,99 @@ function TrimFields({ reel }: { reel: Reel }) {
 }
 
 /** Rough cut of raw footage (ADR 0006): pauses, fillers and retakes cut without AI. */
+interface CutItem {
+  start_ms: number;
+  end_ms: number;
+  reason: "silence" | "filler" | "retake";
+  text: string;
+}
+
+/** What the rough cut removed (AI colour: a machine decision), worth a look: retakes, fillers
+ * and pauses over a second. A click shows the place in the preview; "Przywróć" puts it back. */
+function CutReview({
+  reel,
+  items,
+  reelAt,
+  onSeek,
+}: {
+  reel: Reel;
+  items: CutItem[];
+  reelAt: (srcMs: number) => number;
+  onSeek: (reelMs: number) => void;
+}) {
+  const shown = useMemo(
+    () => items.filter((x) => x.reason !== "silence" || x.end_ms - x.start_ms >= 1000),
+    [items],
+  );
+  const parent = useRef<HTMLDivElement>(null);
+  const virt = useVirtualizer({
+    count: shown.length,
+    getScrollElement: () => parent.current,
+    estimateSize: () => 30,
+  });
+  const restore = useMutation({
+    mutationFn: (x: CutItem) => api.restoreCut(reel.id, x.start_ms, x.end_ms),
+  });
+  if (!shown.length) return null;
+  return (
+    <div className="mt-2 w-full">
+      <div className="label mb-1">{t("editor.roughCut.review", { count: String(shown.length) })}</div>
+      <div ref={parent} className="max-h-56 overflow-auto rounded border border-line bg-bg-1">
+        <div className="relative w-full" style={{ height: virt.getTotalSize() }}>
+          {virt.getVirtualItems().map((row) => {
+            const x = shown[row.index];
+            const at = reelAt(x.start_ms);
+            return (
+              <div
+                key={`${x.start_ms}-${x.reason}`}
+                className="absolute inset-x-0 flex items-center gap-2 px-2 text-xs"
+                style={{ top: row.start, height: row.size }}
+              >
+                <span className="tc w-14 shrink-0 text-lo">{formatMs(at)}</span>
+                <button
+                  type="button"
+                  className="min-w-0 flex-1 truncate text-left text-ai"
+                  title={t("editor.roughCut.seekHint")}
+                  onClick={() => onSeek(at - 1000)}
+                >
+                  <span className="mr-2 text-lo">{t(`editor.roughCut.reasons.${x.reason}`)}</span>
+                  <span className="line-through">{x.text || formatMs(x.end_ms - x.start_ms)}</span>
+                </button>
+                <button
+                  type="button"
+                  className="btn shrink-0 px-2 py-0.5 text-xs"
+                  disabled={restore.isPending}
+                  onClick={() => restore.mutate(x)}
+                >
+                  {t("editor.roughCut.restore")}
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+      {restore.error && <p className="mt-1 text-xs text-err">{(restore.error as Error).message}</p>}
+    </div>
+  );
+}
+
 function RoughCut({
   reel,
   lengthMs,
   zoom,
   onZoom,
+  reelAt,
+  onSeek,
 }: {
   reel: Reel;
   lengthMs: number;
   zoom: number;
   onZoom: (zoom: number) => void;
+  reelAt: (srcMs: number) => number;
+  onSeek: (reelMs: number) => void;
 }) {
   const qc = useQueryClient();
-  const media = reel.media as unknown as CutMedia & { cut_removed?: { reason: string }[] };
+  const media = reel.media as unknown as CutMedia & { cut_removed?: CutItem[] };
   const cut = useMutation({
     mutationFn: () => api.roughCut(reel.id),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["jobs"] }),
@@ -835,6 +918,7 @@ function RoughCut({
       {(cut.error || clear.error) && (
         <span className="text-err">{((cut.error || clear.error) as Error).message}</span>
       )}
+      {cuts.length > 0 && <CutReview reel={reel} items={removed} reelAt={reelAt} onSeek={onSeek} />}
     </div>
   );
 }

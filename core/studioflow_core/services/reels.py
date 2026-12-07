@@ -491,8 +491,9 @@ class ReelService:
         if autopilot:
             self._deliver(reel.id)
 
-    def relayout(self, reel_id: str) -> dict[str, Any]:
-        """Re-chunk captions from the transcript with the current style (discards manual edits)."""
+    def relayout(self, reel_id: str, merge_range: tuple[int, int] | None = None) -> dict[str, Any]:
+        """Re-chunk captions from the transcript with the current style. Without ``merge_range``
+        all manual edits are discarded; with it (reel ms) only captions inside it are replaced."""
         reel = self.get(reel_id)
         if reel.status != "ready" or not reel.media:
             raise ConflictError("Rolka nie jest jeszcze gotowa")
@@ -504,6 +505,7 @@ class ReelService:
                 "reel_id": reel.id,
                 "style": reel.spec.style.model_dump(),
                 **self._transcript_params(reel),
+                **({"merge_range": list(merge_range)} if merge_range else {}),
             },
         )
 
@@ -587,6 +589,40 @@ class ReelService:
             r.media = media
             self._publish(r)
 
+    def restore_cut(self, reel_id: str, start_ms: int, end_ms: int) -> ReelOut:
+        """Put one cut-out fragment (source ms) back into the reel; its captions come back from
+        the transcript, the rest of the captions keep their edits."""
+        if end_ms <= start_ms:
+            raise ValueError("Pusty fragment")
+        with self.db.session() as s:
+            r = s.get(Reel, reel_id)
+            if r is None:
+                raise NotFoundError(reel_id)
+            if not r.media or not r.media.get("cuts"):
+                raise ConflictError("Rolka nie ma cięć")
+            media = dict(r.media)
+            fps = media_fps(media)
+            a, b = max(int(media["in_ms"]), start_ms), min(int(media["out_ms"]), end_ms)
+            if b <= a:
+                raise ValueError("Fragment jest poza zakresem rolki")
+            old = media_pieces(media)
+            media["cuts"] = timemap.snap([*media["cuts"], [a, b]], fps)
+            media["cut_removed"] = [
+                x for x in media.get("cut_removed") or [] if not (int(x["start_ms"]) >= a and int(x["end_ms"]) <= b)
+            ]
+            new = media_pieces(media)
+            if r.captions:
+                r.captions = timemap.remap_captions(list(r.captions), old, new)
+            if r.graphics:
+                r.graphics = timemap.remap_graphics(list(r.graphics), old, new)
+            r.media = media
+            s.flush()
+            out = self._publish(r)
+        span = timemap.map_span(a, b, new)
+        if span:
+            self.relayout(reel_id, merge_range=span)
+        return out
+
     def clear_rough_cut(self, reel_id: str) -> ReelOut:
         """Back to the whole range: graphics move back, captions are laid out again."""
         with self.db.session() as s:
@@ -620,6 +656,12 @@ class ReelService:
             caps = job.result["steps"]["captions"]["captions"]
             if job.params.get("shift_ms"):
                 caps = shift_captions(caps, int(job.params["shift_ms"]), job.params.get("length_ms"))
+            if rng := job.params.get("merge_range"):
+                # Restored fragment: new captions inside it, everything else (with edits) stays.
+                a, b = int(rng[0]), int(rng[1])
+                inside = [c for c in caps if a <= (int(c["start_ms"]) + int(c["end_ms"])) // 2 < b]
+                keep = [c for c in r.captions or [] if not (a <= (int(c["start_ms"]) + int(c["end_ms"])) // 2 < b)]
+                caps = sorted([*keep, *inside], key=lambda c: int(c["start_ms"]))
             r.captions = caps
             self._publish(r)
 

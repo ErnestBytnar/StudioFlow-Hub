@@ -156,5 +156,24 @@ def test_rough_cut_of_raw_footage(client, tmp_path):
     assert j["status"] == "done", j["error"]
     assert j["result"]["steps"]["compose"]["duration_ms"] == 2400  # 60 frames at 25 fps
 
+    # Restore a cut-out fragment: a second piece; edited captions survive the merge relayout.
+    caps = reel["captions"]
+    caps[0]["words"][0]["text"] = "BTC"
+    assert client.patch(f"/api/reels/{rid}", json={"captions": caps}).status_code == 200
+    assert client.post(f"/api/reels/{rid}/roughcut/restore", json={"start_ms": 10, "end_ms": 5}).status_code == 422
+    reel = client.post(f"/api/reels/{rid}/roughcut/restore", json={"start_ms": 3000, "end_ms": 3500}).json()
+    assert reel["media"]["cuts"] == [[480, 2880], [3000, 3520]], reel["media"]["cuts"]
+    end = time.monotonic() + 300
+    while any(j["status"] in ("queued", "running") for j in client.get("/api/jobs").json()):
+        assert time.monotonic() < end
+        time.sleep(0.5)
+    reel = client.get(f"/api/reels/{rid}").json()
+    assert reel["captions"][0]["words"][0]["text"] == "BTC"
+    assert len([w for c in reel["captions"] for w in c["words"]]) == 8
+
     reel = client.delete(f"/api/reels/{rid}/roughcut").json()
     assert "cuts" not in reel["media"]
+    end = time.monotonic() + 300  # the restored range gets its captions back (relayout job)
+    while any(j["status"] in ("queued", "running") for j in client.get("/api/jobs").json()):
+        assert time.monotonic() < end
+        time.sleep(0.5)

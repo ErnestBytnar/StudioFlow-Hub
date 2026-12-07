@@ -188,6 +188,11 @@ class RenderRequest(BaseModel):
     target: Literal["express", "resolve"]
 
 
+class RestoreCutRequest(BaseModel):
+    start_ms: int = Field(ge=0, description="Początek wyciętego fragmentu w czasie źródła")
+    end_ms: int = Field(gt=0)
+
+
 class RoughCutRequest(BaseModel):
     max_pause_ms: int = Field(default=220, ge=80, le=2000, description="Dłuższe pauzy są skracane do tej długości")
 

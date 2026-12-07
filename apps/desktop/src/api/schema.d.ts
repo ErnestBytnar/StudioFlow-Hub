@@ -422,6 +422,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/reels/{reel_id}/roughcut/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Restore Cut Reel */
+        post: operations["restore_cut_reel_api_reels__reel_id__roughcut_restore_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/reels/{reel_id}/files/{kind}": {
         parameters: {
             query?: never;
@@ -2010,6 +2027,16 @@ export interface components {
              */
             target: "express" | "resolve";
         };
+        /** RestoreCutRequest */
+        RestoreCutRequest: {
+            /**
+             * Start Ms
+             * @description Początek wyciętego fragmentu w czasie źródła
+             */
+            start_ms: number;
+            /** End Ms */
+            end_ms: number;
+        };
         /** RoughCutRequest */
         RoughCutRequest: {
             /**
@@ -3242,6 +3269,43 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReelOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    restore_cut_reel_api_reels__reel_id__roughcut_restore_post: {
+        parameters: {
+            query?: {
+                token?: string | null;
+            };
+            header?: never;
+            path: {
+                reel_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RestoreCutRequest"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {

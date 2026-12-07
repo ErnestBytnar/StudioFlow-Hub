@@ -161,10 +161,12 @@ Gdy klient (np. Marek) przysyła surowe nagranie z aparatu:
    - przy powtórzonym zdaniu zostawia **późniejsze** ujęcie.
 3. Po chwili pojawi się fioletowe podsumowanie, np. „Wycięto 0:12.3 · 24 części · duble: 3”. Podgląd od razu przeskakuje wycięte fragmenty. Napisy i grafiki przesuwają się razem z treścią, a Twoje poprawki napisów zostają.
 4. **Zoom na cięciach** (obok podsumowania, domyślnie 115%): co druga część jest przybliżona na mówiącego, więc skok obrazu wygląda jak zmiana kadru. Wykres się nie przybliża. „bez” wyłącza zoom. W Resolve to zwykły Zoom klipu w Inspektorze, który możesz zmienić.
-5. Nie pasuje? **„Przywróć całość”** usuwa cięcia. Napisy ułożą się wtedy od nowa z transkryptu, więc ręczne poprawki napisów przepadną.
-6. Render i „Wyślij do Resolve” jak zwykle. W Resolve **każde cięcie to osobny klip** na osi, więc możesz je dalej przesuwać i skracać.
+5. **Wycięte fragmenty**: pod podsumowaniem jest lista tego, co automat wyciął (duble, „yyy”, pauzy dłuższe niż sekunda), fioletowa i przekreślona.
+   - Klik w tekst pokazuje to miejsce w podglądzie (sekundę przed cięciem).
+   - **„Przywróć”** wstawia fragment z powrotem. Napisy tego fragmentu wrócą same, a Twoje poprawki w pozostałych napisach zostają.
+6. Nie pasuje nic? **„Przywróć całość”** usuwa cięcia. Napisy ułożą się wtedy od nowa z transkryptu, więc ręczne poprawki napisów przepadną.
+7. Render i „Wyślij do Resolve” jak zwykle. W Resolve **każde cięcie to osobny klip** na osi, więc możesz je dalej przesuwać i skracać.
 
-Jeszcze nie ma (w drodze): przywracania pojedynczych wyciętych fragmentów kliknięciem.
 
 ## 7. Aparat i pliki
 

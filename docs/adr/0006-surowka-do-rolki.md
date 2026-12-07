@@ -33,7 +33,10 @@ Brat dostaje od klientów surowe nagrania z aparatu (np. Marek: gadająca głowa
       - kadr jest zapisany w metadanych każdego klipu OTIO (`zoom_crop`, `piece_zoom` w `reel_otio`, lustro w UI: `zoomCrop`, `pieceZoom`);
       - render ekspresowy: `split` + drugi crop nakładany `overlay` z `enable` na czas przybliżonych części;
       - Resolve: Zoom/Pan klipu w Inspektorze, z kadru danej części.
-   4. **Przegląd w edytorze**: transkrypt z przekreślonymi wyciętymi słowami (fiolet = decyzja automatu); klik przywraca fragment. Niepewne cięcia jako markery w Resolve.
+   4. ~~Przegląd w edytorze~~ (zrobione 2026-12-07):
+      - lista wyciętych fragmentów (duble, wypełniacze, pauzy ≥ 1 s), wirtualizowana, w kolorze AI i przekreślona;
+      - klik przewija podgląd; „Przywróć” (`POST /api/reels/{id}/roughcut/restore`) dokłada zakres do `cuts`, przemapowuje napisy i grafiki i przelicza napisy tylko w przywróconym zakresie (`relayout` z `merge_range`), więc ręczne poprawki gdzie indziej zostają;
+      - do zrobienia: niepewne cięcia jako markery w Resolve, ręczne wycięcie zaznaczonych słów.
    5. Wiele plików naraz (kolejne ujęcia), obrót z metadanych, LUT S-Log3 → Rec.709, głośność −14 LUFS, muzyka z duckingiem.
    6. Opcjonalnie LLM (`llm.structured@1`): podział długiego nagrania na kilka rolek i hook na początek; propozycje do akceptacji.
 
