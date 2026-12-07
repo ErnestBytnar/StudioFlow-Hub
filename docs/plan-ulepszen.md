@@ -224,7 +224,7 @@ Format: problem z przykładem · rozwiązanie · zysk tygodniowo · koszt · ryz
 - Rozwiązanie: drugi tryb wyjścia napisów: Text+ na fragment (67 ms na napis [Z: spikes]) w stylu klienta, z prostą animacją. Kinetyczne wyglądy zostają jako warstwa alfa.
 - Zysk: 10–20 min [S]. Koszt: M–L. Ryzyko: wysokie (parametryzacja makr Fusion przez API niesprawdzona). ADR: **tak**.
 
-**R3. Markery z informacją**
+**R3. Markery z informacją** (zrobione 2026-12-08: `resolve_markers` w rdzeniu, markery w dokumencie OTIO, most 1.4.0; „niepewne słowa” = niesprawdzone napisy, bo Whisper nie zapisuje pewności słów)
 - Problem: most stawia jeden marker na klatce 0 [Z: `bridge_plugin.py:235`]. W Resolve nie widać, gdzie automat ciął ani które słowa są niepewne.
 - Rozwiązanie: markery z `customData`:
   - cięcia z kolorem wg powodu (pauza / wypełniacz / dubel) i tekstem wyciętego fragmentu;

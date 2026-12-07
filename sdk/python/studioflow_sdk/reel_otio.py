@@ -84,9 +84,12 @@ def build_timeline(
     graphics: list[dict[str, Any]] | None = None,
     segments: list[tuple[int, int]] | list[list[int]] | None = None,
     cut_zoom: float = 1.0,
+    markers: list[dict[str, Any]] | None = None,
 ) -> otio_t.schema.Timeline:
     """``segments``: source ranges (ms) kept by a rough cut, in order; each becomes its own clip
-    on every layer track (separate, editable cuts in Resolve). Default: ``in_ms..out_ms``."""
+    on every layer track (separate, editable cuts in Resolve). Default: ``in_ms..out_ms``.
+    ``markers``: notes for the editor in reel time, ``{id, ms, duration_ms, name, note, color}``
+    with a Resolve colour name; they go on the timeline (``tracks.markers``)."""
     import opentimelineio as otio
 
     rate = float(fps)
@@ -153,7 +156,34 @@ def build_timeline(
             aclip.metadata[SF] = {"role": "audio"}
             a.append(aclip)
         tl.tracks.append(a)
+    _add_markers(tl, markers or [], fps)
     return tl
+
+
+MARKER_COLORS = {  # Resolve colour -> nearest OTIO marker colour (for other NLEs)
+    "Blue": "BLUE", "Cyan": "CYAN", "Green": "GREEN", "Yellow": "YELLOW", "Red": "RED", "Pink": "PINK",
+    "Purple": "PURPLE", "Fuchsia": "MAGENTA", "Rose": "PINK", "Lavender": "PURPLE", "Sky": "CYAN",
+    "Mint": "GREEN", "Lemon": "YELLOW", "Sand": "ORANGE", "Cocoa": "ORANGE", "Cream": "WHITE",
+}  # fmt: skip
+
+
+def _add_markers(tl: Any, markers: list[dict[str, Any]], fps: Fraction) -> None:
+    import opentimelineio as otio
+
+    rate = float(fps)
+    for m in markers:
+        start = round(Fraction(int(m["ms"]), 1000) * fps)
+        frames = max(1, round(Fraction(int(m.get("duration_ms") or 0), 1000) * fps))
+        color = str(m.get("color") or "Blue")
+        marker = otio.schema.Marker(
+            name=str(m.get("name") or ""),
+            marked_range=otio.opentime.TimeRange(
+                otio.opentime.RationalTime(start, rate), otio.opentime.RationalTime(frames, rate)
+            ),
+            color=MARKER_COLORS.get(color, "BLUE"),
+        )
+        marker.metadata[SF] = {"id": str(m.get("id") or ""), "note": str(m.get("note") or ""), "color": color}
+        tl.tracks.markers.append(marker)
 
 
 def assign_lanes(graphics: list[dict[str, Any]]) -> list[list[dict[str, Any]]]:
@@ -199,6 +229,15 @@ def read_plan(otio_path: str | Path) -> dict[str, Any]:
         "video": [],
         "audio": None,
         "graphics": [],
+        "markers": [
+            {
+                "frame": round(mk.marked_range.start_time.value),
+                "frames": max(1, round(mk.marked_range.duration.value)),
+                "name": mk.name,
+                **_plain(mk.metadata.get(SF, {})),
+            }
+            for mk in tl.tracks.markers
+        ],
     }
     for track in tl.tracks:
         layer: dict[str, Any] | None = None

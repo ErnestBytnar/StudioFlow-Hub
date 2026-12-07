@@ -71,7 +71,10 @@ class FakeTimeline:
         self.tracks += 1
 
     def AddMarker(self, *args):
+        if any(m[0] == args[0] for m in self.markers):
+            return False  # like Resolve: one marker per frame
         self.markers.append(args)
+        return True
 
 
 class FakeMediaPool:
@@ -198,3 +201,41 @@ def test_slog3_lut_goes_on_every_camera_clip(tmp_path: Path, monkeypatch):
     luts = {item.lut for item in fake.project.mp.placed}
     assert luts == {(1, str(media_dir / "slog3_to_rec709.cube"))}  # the copy next to the media, not the cache
     assert (media_dir / "slog3_to_rec709.cube").exists()
+
+
+def test_notes_become_markers_one_per_frame(tmp_path: Path, monkeypatch):
+    import opentimelineio as otio
+
+    src = tmp_path / "Klein stream.mp4"
+    src.write_bytes(b"x")
+    layer = {"role": "main", "crop": {"x": 0, "y": 0, "w": 1080, "h": 1920},
+             "slot": {"x": 0, "y": 0, "w": 1080, "h": 1920}}  # fmt: skip
+    notes = [
+        {"id": "graphic-hook", "ms": 0, "duration_ms": 2400, "name": "Hook", "note": "Bitcoin w górę", "color": "Pink"},
+        {"id": "cut-1000", "ms": 1000, "duration_ms": 0, "name": "Cięcie: dubel", "note": "Wycięto 1.0 s: no to",
+         "color": "Red"},
+        {"id": "check-c2", "ms": 1000, "duration_ms": 600, "name": "Sprawdź napisy", "note": "toncoin",
+         "color": "Cyan"},
+    ]  # fmt: skip
+    tl = reel_otio.build_timeline(
+        title="Markery", source=str(src), fps=Fraction(25), in_ms=0, out_ms=3000, layers=[layer], has_audio=True,
+        out_w=1080, out_h=1920, extra={}, segments=[[0, 1000], [2000, 2600]], markers=notes,
+    )  # fmt: skip
+    otio_path = tmp_path / "reel.otio"
+    otio.adapters.write_to_file(tl, str(otio_path))
+    fake = FakeResolve()
+    monkeypatch.setattr(bridge_plugin, "connect", lambda: fake)
+    out = invoke(
+        bridge_plugin.ResolveBridge(), "resolve.build_reel@1", RecordingContext(tmp_path / "ctx"),
+        otio_path=str(otio_path), timeline_name="Markery · SF 1", sf_id="r3", src_width=1080, src_height=1920,
+    )  # fmt: skip
+    assert not out["warnings"]
+    placed = fake.project.mp.timeline.markers
+    # the reel marker keeps frame 0; the hook and the second marker on frame 25 move one frame on
+    assert [(m[0], m[1], m[2], m[4], m[5]) for m in placed] == [
+        (0, "Purple", "StudioFlow", 1, "sf:r3"),
+        (1, "Pink", "Hook", 60, "sf:r3:graphic-hook"),
+        (25, "Red", "Cięcie: dubel", 1, "sf:r3:cut-1000"),
+        (26, "Cyan", "Sprawdź napisy", 15, "sf:r3:check-c2"),
+    ]
+    assert placed[2][3] == "Wycięto 1.0 s: no to"

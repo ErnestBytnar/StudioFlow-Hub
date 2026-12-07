@@ -74,6 +74,17 @@ def to_source(reel_ms: int, ps: list[Piece]) -> int:
     return ps[0].src_in if ps else reel_ms
 
 
+def seam(a: int, b: int, ps: list[Piece]) -> int | None:
+    """Reel time of the cut where source span a..b was taken out (None when it was kept)."""
+    if not ps or to_reel((a + b) // 2, ps) is not None:
+        return None
+    for p in ps:
+        if p.src_in >= (a + b) // 2:
+            return p.reel_in
+    last = ps[-1]
+    return last.reel_in + last.src_out - last.src_in
+
+
 def map_span(a: int, b: int, ps: list[Piece]) -> tuple[int, int] | None:
     """Reel span covering what is left of source span a..b (None when all of it was cut)."""
     starts = [max(a, p.src_in) for p in ps if p.src_in < b and p.src_out > a]

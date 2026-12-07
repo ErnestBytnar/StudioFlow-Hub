@@ -194,10 +194,13 @@ class ReelPlugin(Plugin):
         graphics: list[dict[str, Any]] | None = None,
         caption_clips: list[dict[str, Any]] | None = None,
         segments: list[list[int]] | None = None,
+        markers: list[dict[str, Any]] | None = None,
     ) -> dict[str, Any]:
-        """``graphics``: clips from motion.render@1 (full frame, alpha, with start_frame); the clip
-        with id "captions" is the caption layer and goes on the top track. ``segments``: source
-        ranges (ms) kept by a rough cut, played back to back (default: ``in_ms..out_ms``)."""
+        """``markers``: notes for the editor in reel time (cuts, hook, unchecked captions), put
+        on the timeline for Resolve. ``graphics``: clips from motion.render@1 (full frame, alpha,
+        with start_frame); the clip with id "captions" is the caption layer and goes on the top track.
+        ``segments``: source ranges (ms) kept by a rough cut, played back to back (default:
+        ``in_ms..out_ms``)."""
         out_ms = out_ms if out_ms is not None else int(media["duration_ms"])
         if out_ms <= in_ms:
             raise PluginError("Pusty zakres rolki", code="bad_range")
@@ -229,6 +232,7 @@ class ReelPlugin(Plugin):
             graphics=[*(graphics or []), *(caption_clips or [])],
             segments=segments,
             cut_zoom=float(spec.get("cut_zoom") or 1.0),
+            markers=markers,
         )
         otio_path = ctx.output_path("reel.otio")
         import opentimelineio as otio

@@ -121,6 +121,25 @@ def _find_timeline(project: Any, name: str) -> Any | None:
     return None
 
 
+def _add_markers(tl: Any, markers: list[dict[str, Any]], sf_id: str, taken: set[int]) -> int:
+    """Notes from the reel document (cuts, hook, graphics, captions to check) as timeline
+    markers tagged ``sf:<reel>:<marker>``. Resolve keeps one marker per frame, so a marker on a
+    taken frame moves to the next free one. Returns how many were refused."""
+    missed = 0
+    for m in markers:
+        frame = int(m["frame"])
+        while frame in taken:
+            frame += 1
+        taken.add(frame)
+        ok = tl.AddMarker(
+            frame, str(m.get("color") or "Blue"), str(m.get("name") or "StudioFlow"), str(m.get("note") or ""),
+            max(1, int(m.get("frames") or 1)), f"sf:{sf_id}:{m.get('id') or frame}",
+        )  # fmt: skip
+        if ok is False:
+            missed += 1
+    return missed
+
+
 class ResolveBridge(Plugin):
     @capability("resolve.status@1")
     def status(self, ctx: Context) -> dict[str, Any]:
@@ -248,6 +267,9 @@ class ResolveBridge(Plugin):
                 warnings.append(f"grafika {g.get('id')}: nie wstawiono")
 
         tl.AddMarker(0, "Purple", "StudioFlow", f"Rolka {timeline_name}", 1, f"sf:{sf_id}")
+        missed = _add_markers(tl, plan.get("markers") or [], sf_id, taken={0})
+        if missed:
+            warnings.append(f"markery: nie wstawiono {missed}")
         resolve.OpenPage("edit")
         if "lut" in warnings:
             warnings.remove("lut")

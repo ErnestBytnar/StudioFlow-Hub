@@ -150,6 +150,63 @@ def reel_length(m: dict[str, Any] | None) -> int:
     return int(m.get("out_ms") or 0) - int(m.get("in_ms") or 0)
 
 
+CUT_MARKERS = {  # rough-cut reason -> (Resolve marker colour, name)
+    "silence": ("Blue", "Cięcie: pauza"),
+    "filler": ("Yellow", "Cięcie: „yyy”"),
+    "retake": ("Red", "Cięcie: dubel"),
+}
+NOTE_MAX = 240
+
+
+def _short(text: str) -> str:
+    text = " ".join(text.split())
+    return text if len(text) <= NOTE_MAX else text[: NOTE_MAX - 1] + "…"
+
+
+def resolve_markers(
+    media: dict[str, Any], captions: list[dict[str, Any]], graphics: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    """Notes for the editor on the Resolve timeline (reel time, ms): where the automatic cut
+    took something out and why, the hook and the other graphics, and stretches of captions
+    nobody has checked yet (text straight from the transcription)."""
+    out: list[dict[str, Any]] = []
+    ps = media_pieces(media)
+    seams: dict[int, list[dict[str, Any]]] = {}
+    for x in media.get("cut_removed") or [] if media.get("cuts") else []:
+        at = timemap.seam(int(x["start_ms"]), int(x["end_ms"]), ps)
+        if at is not None:
+            seams.setdefault(at, []).append(x)
+    for at, removed in sorted(seams.items()):
+        reasons = [str(x.get("reason") or "silence") for x in removed]
+        main = next((r for r in ("retake", "filler", "silence") if r in reasons), "silence")
+        color, name = CUT_MARKERS.get(main, CUT_MARKERS["silence"])
+        cut_ms = sum(int(x["end_ms"]) - int(x["start_ms"]) for x in removed)
+        said = " / ".join(str(x.get("text") or "").strip() for x in removed if str(x.get("text") or "").strip())
+        note = f"Wycięto {cut_ms / 1000:.1f} s" + (f": {said}" if said else "")
+        out.append({"id": f"cut-{at}", "ms": at, "duration_ms": 0, "name": name, "note": _short(note), "color": color})
+    for g in graphics:
+        text = next((str(v) for k, v in (g.get("params") or {}).items() if isinstance(v, str) and k in
+                     ("text", "title", "headline", "label", "value", "subtitle") and v.strip()), "")  # fmt: skip
+        hook = g.get("id") == "hook"
+        out.append({
+            "id": f"graphic-{g['id']}", "ms": int(g["start_ms"]), "duration_ms": int(g["end_ms"]) - int(g["start_ms"]),
+            "name": "Hook" if hook else f"Grafika: {g.get('template')}", "note": _short(text),
+            "color": "Pink" if hook else "Green",
+        })  # fmt: skip
+    run: list[dict[str, Any]] = []
+    for c in [*captions, None]:  # consecutive unchecked captions -> one ranged marker
+        if c is not None and not c.get("approved") and c.get("words"):
+            run.append(c)
+            continue
+        if run:
+            text = " ".join(" ".join(str(w["text"]) for w in r["words"]) for r in run)
+            a, b = int(run[0]["start_ms"]), int(run[-1]["end_ms"])
+            out.append({"id": f"check-{run[0]['id']}", "ms": a, "duration_ms": b - a, "name": "Sprawdź napisy",
+                        "note": _short(text), "color": "Cyan"})  # fmt: skip
+            run = []
+    return sorted(out, key=lambda m: (m["ms"], m["id"]))
+
+
 class ReelService:
     def __init__(
         self, db: Database, engine: JobEngine, bus: EventBus, settings: SettingsService, data_dir: Path
@@ -391,6 +448,7 @@ class ReelService:
             Path(self.settings.get().workspace) / client / "Resolve" / _safe(params["timeline_name"], 80)
         )
         params["copy_source"] = not m.get("original", False)
+        params["markers"] = resolve_markers(m, captions, params["graphics"])
         return self.engine.submit(
             "reel-resolve", title=f"Do Resolve: {reel.title}", params=params, owner=f"reel:{reel.id}"
         )

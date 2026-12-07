@@ -51,7 +51,8 @@ Brat dostaje od klientów surowe nagrania z aparatu (np. Marek: gadająca głowa
       - Resolve: most kopiuje `.cube` obok mediów i daje `SetLUT(1, …)` na każdym klipie kamery; gdy wersja Resolve tego nie przyjmie, ostrzeżenie ze ścieżką pliku. Dźwięk w Resolve na razie bez normalizacji (stem audio później);
       - pomiar na PC deweloperskim (libx264, rolka 18,6 s z 4 części, źródło 4K H.264 4:2:2 10-bit): render 12,9 s → 20,2 s z LUT-em i głośnością.
    7. ~~Cięcie z formatu~~ (zrobione 2026-12-07): `ReelSpec.auto_cut` = `off` / `pauses` (pauzy i wypełniacze, dla streamów: celowe powtórzenia to nie duble) / `all` (także duble). Uruchamiane zaraz po przygotowaniu (`roughcut.plan@1` z `retakes`), a autopilot kontynuuje po cięciu, więc grafiki są planowane na pociętej rolce.
-   8. Opcjonalnie LLM (`llm.structured@1`): podział długiego nagrania na kilka rolek i hook na początek; propozycje do akceptacji.
+   8. ~~Markery w Resolve~~ (zrobione 2026-12-08): rdzeń (`resolve_markers`) zamienia wycięte fragmenty (`cut_removed`, przez `timemap.seam`), grafiki i niesprawdzone napisy na markery w czasie rolki. Trafiają do dokumentu OTIO (`tracks.markers`, kolor Resolve w metadanych SF), a most stawia je z `customData = "sf:<rolka>:<marker>"`, jeden na klatkę.
+   9. Opcjonalnie LLM (`llm.structured@1`): podział długiego nagrania na kilka rolek i hook na początek; propozycje do akceptacji.
 
 ## Konsekwencje
 

@@ -1,7 +1,7 @@
 # StudioFlow Hub – instrukcja dla brata
 
 > Dokument roboczy, uzupełniany przy każdej zmianie w Hubie. Gotowa wersja zostanie przekazana na końcu.
-> Ostatnia aktualizacja: 2026-12-07 (S-Log3 → zwykły obraz, głośność −14 LUFS).
+> Ostatnia aktualizacja: 2026-12-08 (markery w Resolve: cięcia, hook, grafiki, napisy do sprawdzenia; transkrypcja bez CUDA, gdy biblioteki GPU się nie zainstalują).
 
 ## 1. Jednorazowe przygotowanie
 
@@ -152,6 +152,13 @@ Render grafik korzysta z **Microsoft Edge** (jest w każdym Windows; Hub otwiera
 - Pliki dla Resolve (fragment VOD, nakładka napisów, grafiki) Hub kopiuje do `<folder z gotowymi rolkami>\<klient>\Resolve\<nazwa timeline'u>\`. **Nie usuwaj tego folderu, dopóki pracujesz nad tym timelinem**, bo Resolve pokaże „Media Offline”. Po oddaniu rolki stare foldery możesz usuwać.
 - **Grafiki** trafiają na osobne ścieżki nad kadrami, każda jako osobny klip z przezroczystością. Możesz je w Resolve przesuwać w czasie, skracać albo usuwać. Żeby zmienić wygląd grafiki, zmień ją w Hubie i wyślij jeszcze raz.
 - Hub sam ustawia timeline na 1080×1920 i fps materiału. Nie trzeba zmieniać ustawień projektu (domyślne 24 kl./s Ci nie przeszkadza).
+- **Markery na timelinie** podpowiadają, co zrobił automat. Najedź na marker albo otwórz listę markerów (Index → Markers), żeby zobaczyć notatkę:
+  - fioletowy na początku: sama rolka (nazwa);
+  - różowy **„Hook”**: tytuł na start, w notatce jego tekst;
+  - zielony **„Grafika: …”**: każda grafika, na całej jej długości;
+  - **cięcia automatu**: czerwony „dubel”, żółty „yyy”, niebieski „pauza”. Stoją dokładnie na cięciu, w notatce jest, ile wycięto i jakie słowa. Jeśli cięcie jest złe, wydłuż sąsiedni klip w Resolve albo przywróć fragment w Hubie;
+  - turkusowy **„Sprawdź napisy”**: napisy nikt jeszcze nie sprawdził (prosto z transkrypcji), na całej ich długości. Literówkę popraw w Hubie i wyślij jeszcze raz.
+  - Resolve trzyma jeden marker na klatkę, więc dwa w tym samym miejscu stoją klatkę obok siebie.
 - Gdy Resolve jest otwarty, rozpoznawanie mowy działa na procesorze, żeby nie zabierać pamięci karty. Jest wtedy wolniejsze, to normalne. Przy zamkniętym Resolve Hub używa karty graficznej.
 
 ## 6. Surówka z dysku: automatyczne cięcie
@@ -210,8 +217,10 @@ Po pierwszych dniach pracy daj znać:
 - [ ] Czy po „Wyślij do Resolve” **kadry twarzy i wykresu na timelinie wyglądają tak samo jak w podglądzie w Hubie**. To najważniejszy test, bo ta część była pisana bez Resolve. Jeśli nie, zrób zrzut ekranu timeline'u i podglądu z Huba.
 - [ ] Ile trwa przygotowanie rolki (od wklejenia linku do statusu „Gotowa”) przy zamkniętym i przy otwartym Resolve.
 - [ ] **Czy transkrypcja liczy się na karcie graficznej.** Przy pierwszej rolce (najlepiej przy zamkniętym Resolve) kliknij w „Zadania” **„Log”** przy przygotowaniu rolki. Ma tam być „Urządzenie: cuda”. Jeśli widzisz „Transkrypcja na GPU nie powiodła się – ponawiam na CPU”, wszystko i tak się zrobi, tylko wolniej; skopiuj wtedy cały log i wyślij.
+  - Jeśli w logu jest „Środowisko GPU wtyczki … nie zainstalowało się – uruchamiam ją bez bibliotek CUDA”, to biblioteki karty graficznej nie dały się pobrać (np. NVIDIA wycofała plik dla Windowsa). Rolka i tak się zrobi, na procesorze. Wyślij log, poprawię wersję.
 - [ ] Czy rozpoznawanie mowy po polsku jest wystarczająco dokładne. Które słowa (nazwy coinów, giełd, nazwiska) wychodzą źle? Trafią do słownika.
 - [ ] Które czcionki, kolory i animacje napisów mają klienci. Najlepiej po jednej przykładowej rolce każdego klienta.
+- [ ] **Markery:** wyślij do Resolve rolkę po automatycznym cięciu. Czy markery cięć stoją na cięciach, a notatki są czytelne? Czy ich nie jest za dużo? Kolory pasują, czy wolisz inne?
 - [ ] Czy **grafiki w Resolve** stoją dokładnie tam, gdzie na podglądzie w Hubie, i pojawiają się w dobrym momencie.
 - [ ] Czy **propozycje grafik** trafiają w sedno. Których coinów lub słów brakuje, a co proponuje niepotrzebnie?
 - [ ] Jakie **grafiki i animacje** najczęściej robisz ręcznie, a ich tu jeszcze nie ma (zrzuty tweetów, porównania dwóch coinów, odliczanie…)?

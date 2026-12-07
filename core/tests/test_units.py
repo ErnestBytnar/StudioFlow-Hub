@@ -1,3 +1,4 @@
+from fractions import Fraction
 from pathlib import Path
 
 from studioflow_core.artifacts import cache_key, result_files_exist
@@ -49,3 +50,36 @@ def test_shift_captions_drops_outside_range():
     ]
     out = shift_captions(caps, 1500, 1000)
     assert [c["id"] for c in out] == ["c2"] and out[0]["start_ms"] == 500
+
+
+def test_resolve_markers_show_cuts_hook_and_unchecked_captions():
+    from studioflow_core.services import timemap
+    from studioflow_core.services.reels import resolve_markers
+
+    media = {
+        "probe": {"fps": {"num": 25, "den": 1}}, "in_ms": 0, "out_ms": 6000,
+        "cuts": [[0, 2000], [3000, 6000]],
+        "cut_removed": [
+            {"start_ms": 2000, "end_ms": 2400, "reason": "silence", "text": ""},
+            {"start_ms": 2400, "end_ms": 3000, "reason": "retake", "text": "no to Bitcoin"},
+            {"start_ms": 5000, "end_ms": 5200, "reason": "filler", "text": "yyy"},  # restored: inside a piece
+        ],
+    }  # fmt: skip
+    ps = timemap.pieces(media["cuts"], Fraction(25))
+    assert timemap.seam(2000, 3000, ps) == 2000 and timemap.seam(5000, 5200, ps) is None
+    w = lambda t, a, b: {"text": t, "start_ms": a, "end_ms": b}  # noqa: E731
+    captions = [
+        {"id": "c1", "start_ms": 0, "end_ms": 900, "approved": True, "words": [w("Hej", 0, 900)]},
+        {"id": "c2", "start_ms": 1000, "end_ms": 1500, "approved": False, "words": [w("toncoin", 1000, 1500)]},
+        {"id": "c3", "start_ms": 1600, "end_ms": 2500, "approved": False, "words": [w("w", 1600, 1700),
+                                                                                 w("górę", 1700, 2500)]},
+    ]  # fmt: skip
+    graphics = [{"id": "hook", "template": "hook_title", "start_ms": 0, "end_ms": 2400, "params": {"text": "FOMC!"}}]
+    out = resolve_markers(media, captions, graphics)
+    assert [(m["name"], m["ms"], m["duration_ms"], m["color"]) for m in out] == [
+        ("Hook", 0, 2400, "Pink"),
+        ("Sprawdź napisy", 1000, 1500, "Cyan"),
+        ("Cięcie: dubel", 2000, 0, "Red"),  # the pause and the retake at one seam: one marker, worst reason
+    ]
+    assert out[1]["note"] == "toncoin w górę" and out[2]["note"] == "Wycięto 1.0 s: no to Bitcoin"
+    assert resolve_markers({**media, "cuts": None}, [], []) == []  # no rough cut, nothing to show

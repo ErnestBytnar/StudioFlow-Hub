@@ -35,6 +35,7 @@ steps:
       spec: $params.spec
       graphics: $steps.graphics.clips
       caption_clips: $steps.captions.clips
+      markers: $params.markers
     weight: 0.3
   - id: resolve
     title: Timeline w Resolve
