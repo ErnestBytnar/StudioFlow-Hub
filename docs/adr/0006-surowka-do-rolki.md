@@ -37,7 +37,12 @@ Brat dostaje od klientów surowe nagrania z aparatu (np. Marek: gadająca głowa
       - lista wyciętych fragmentów (duble, wypełniacze, pauzy ≥ 1 s), wirtualizowana, w kolorze AI i przekreślona;
       - klik przewija podgląd; „Przywróć” (`POST /api/reels/{id}/roughcut/restore`) dokłada zakres do `cuts`, przemapowuje napisy i grafiki i przelicza napisy tylko w przywróconym zakresie (`relayout` z `merge_range`), więc ręczne poprawki gdzie indziej zostają;
       - do zrobienia: niepewne cięcia jako markery w Resolve, ręczne wycięcie zaznaczonych słów.
-   5. Wiele plików naraz (kolejne ujęcia), obrót z metadanych, LUT S-Log3 → Rec.709, głośność −14 LUFS, muzyka z duckingiem.
+   5. Wiele plików naraz: zrobione 2026-12-07 w wersji „łączenie”.
+      - Źródło `kind: "files"` (`paths` po kolei). `ingest.source@1` łączy pliki demuxerem concat FFmpeg **bez ponownego kodowania**: sprawdza zgodność kodeka, rozmiaru, kl./s, formatu pikseli, obrotu i dźwięku, obrót z ZV-E10 II jest zachowany, a oryginały zostają nietknięte.
+      - Dalej rolka to jedno źródło, więc transkrypcja, cięcie, podgląd i Resolve działają bez zmian.
+      - Koszt: miejsce na dysku równe sumie plików. W Resolve oś wskazuje na połączony plik, a nie na oryginały.
+      - Natywne wiele źródeł w OTIO (każde ujęcie jako osobny klip oryginału) to możliwy krok później, jeśli brat będzie tego potrzebował.
+      - Zostaje: LUT S-Log3 → Rec.709, głośność −14 LUFS, muzyka z duckingiem.
    6. Opcjonalnie LLM (`llm.structured@1`): podział długiego nagrania na kilka rolek i hook na początek; propozycje do akceptacji.
 
 ## Konsekwencje

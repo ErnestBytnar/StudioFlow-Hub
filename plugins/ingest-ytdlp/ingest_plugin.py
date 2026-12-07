@@ -8,13 +8,15 @@ from __future__ import annotations
 
 import json
 import re
+import shutil
 from fractions import Fraction
 from pathlib import Path
 from typing import Any
 
+import join
 import scan
 from studioflow_sdk import Context, Plugin, PluginError, capability
-from studioflow_sdk.procs import run_tool
+from studioflow_sdk.procs import run_ffmpeg, run_tool
 from studioflow_sdk.timecode import format_clock, parse_clock
 
 # Best video up to 4K, AAC audio; fall back to anything (audio fixed afterwards).
@@ -51,9 +53,66 @@ class IngestPlugin(Plugin):
                 "in_ms": round(start * 1000) if start is not None else 0,
                 "out_ms": round(end * 1000) if end is not None else None,
             }
+        if kind == "files":
+            joined = self._join(ctx, [Path(str(p)) for p in source.get("paths") or []])
+            return {
+                **joined,
+                "in_ms": round(start * 1000) if start is not None else 0,
+                "out_ms": round(end * 1000) if end is not None else None,
+            }
         if kind == "url":
             return self._youtube(ctx, str(source.get("url", "")).strip(), start, end)
         raise PluginError("Nieznany rodzaj źródła", code="bad_source")
+
+    def _join(self, ctx: Context, paths: list[Path]) -> dict[str, Any]:
+        """Several takes from the camera, in the given order, as one file (stream copy).
+        The originals stay untouched; the joined file is a new artifact."""
+        if len(paths) < 2:
+            raise PluginError("Podaj co najmniej dwa pliki", code="bad_source")
+        for p in paths:
+            if not p.is_file():
+                raise PluginError(f"Nie znaleziono pliku: {p}", code="not_found")
+        probes = []
+        for i, p in enumerate(paths):
+            ctx.progress(0.05 * i / len(paths), f"Analiza pliku {i + 1}/{len(paths)}")
+            out = run_tool(
+                ctx,
+                [ctx.tool("ffprobe"), "-v", "error", "-print_format", "json", "-show_format", "-show_streams", str(p)],
+                error_message=f"ffprobe nie odczytał pliku {p.name}",
+            )
+            probes.append(json.loads(out))
+        sigs = [join.signature(pr) for pr in probes]
+        if diff := join.mismatch(sigs, [p.name for p in paths]):
+            raise PluginError(
+                "Tych plików nie da się połączyć bez ponownego kodowania, bo mają różne ustawienia nagrywania: "
+                f"{diff}. Zrób z nich osobne rolki albo połącz je w Resolve.",
+                code="join_mismatch",
+            )
+        total_s = sum(float(pr.get("format", {}).get("duration") or 0) for pr in probes)
+        size = sum(p.stat().st_size for p in paths)
+        out_path = ctx.output_path(f"{safe_name(paths[0].stem)} +{len(paths) - 1}.mp4")
+        if shutil.disk_usage(out_path.parent).free < size * 1.1:
+            raise PluginError(
+                f"Za mało miejsca na dysku na połączony plik (potrzeba ok. {size / 1e9:.1f} GB).",
+                code="no_space",
+            )
+        listing = ctx.output_path("join.ffconcat")
+        listing.write_text(join.concat_list(paths), encoding="utf-8")
+        rotation = sigs[0].get("rotation") or 0
+        # The camera's rotation (portrait recording) is kept explicitly: concat takes stream
+        # settings from the first file only.
+        rot = ["-display_rotation:v:0", str(rotation)] if rotation else []
+        audio = ["-map", "0:a:0"] if sigs[0].get("acodec") else []
+        run_ffmpeg(
+            ctx,
+            ["-f", "concat", "-safe", "0", *rot, "-i", str(listing), "-map", "0:v:0", *audio,
+             "-c", "copy", "-f", "mp4", str(out_path)],
+            duration_s=total_s,
+            label=f"Łączenie {len(paths)} plików",
+            base=0.05,
+            span=0.95,
+        )  # fmt: skip
+        return {"path": str(out_path), "title": paths[0].stem, "original": False, "parts": [str(p) for p in paths]}
 
     @capability("ingest.scan@1")
     def scan(

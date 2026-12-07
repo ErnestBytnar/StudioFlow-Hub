@@ -177,3 +177,18 @@ def test_rough_cut_of_raw_footage(client, tmp_path):
     while any(j["status"] in ("queued", "running") for j in client.get("/api/jobs").json()):
         assert time.monotonic() < end
         time.sleep(0.5)
+
+
+@pytest.mark.skipif("ffmpeg" not in find_tools(), reason="tools not downloaded")
+def test_reel_from_several_camera_files(client, tmp_path):
+    folder = tmp_path / "Karta Marek ąę"
+    a = make_test_video(folder / "C0001.MP4", seconds=2)
+    b = make_test_video(folder / "C0002.MP4", seconds=3)
+    assert client.post("/api/reels", json={"source": {"kind": "files", "paths": [str(a)]}}).status_code == 422
+    reel = client.post("/api/reels", json={"source": {"kind": "files", "paths": [str(a), f" {b} ", ""]}}).json()
+    assert reel["title"] == "C0001"
+    reel = wait(client, reel["id"], lambda r: r["status"] in ("ready", "failed"))
+    assert reel["status"] == "ready", reel
+    m = reel["media"]
+    assert abs(m["probe"]["duration_ms"] - 5000) < 150 and m["original"] is False
+    assert Path(m["source_path"]).is_file() and a.is_file() and b.is_file()

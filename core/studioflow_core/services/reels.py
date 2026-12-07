@@ -164,6 +164,10 @@ class ReelService:
             raise ValueError("Podaj link do filmu")
         if src.kind == "file" and not (src.path or "").strip():
             raise ValueError("Podaj ścieżkę do pliku")
+        if src.kind == "files":
+            src = src.model_copy(update={"paths": [p.strip() for p in src.paths or [] if p.strip()]})
+            if len(src.paths or []) < 2:
+                raise ValueError("Podaj co najmniej dwa pliki")
         for t in (src.start, src.end):
             if t:
                 try:
@@ -182,7 +186,8 @@ class ReelService:
                 if spec is None:
                     spec = ReelSpec.model_validate(fmt.spec)
         spec = spec or ReelSpec()
-        title = (req.title or "").strip() or (Path(src.path).stem if src.kind == "file" and src.path else "Nowa rolka")
+        first = src.path if src.kind == "file" else (src.paths or [None])[0] if src.kind == "files" else None
+        title = (req.title or "").strip() or (Path(first).stem if first else "Nowa rolka")
         reel_id = str(uuid.uuid4())
         with self.db.session() as s:
             r = Reel(
@@ -203,14 +208,14 @@ class ReelService:
     def _submit_prepare(self, reel: ReelOut) -> None:
         src = reel.source
         start_ms = _clock_ms(src.get("start")) or 0
-        frame_ms = (start_ms if src.get("kind") == "file" else 0) + 1000
+        frame_ms = (start_ms if src.get("kind") in ("file", "files") else 0) + 1000
         job = self.engine.submit(
             "reel-prepare",
             title=f"Przygotowanie: {reel.title}",
             owner=f"reel:{reel.id}",
             params={
                 "reel_id": reel.id,
-                "source": {k: src.get(k) for k in ("kind", "url", "path", "start", "end")},
+                "source": {k: src.get(k) for k in ("kind", "url", "path", "paths", "start", "end")},
                 "frame_ms": frame_ms,
                 "language": reel.spec.language,
                 "glossary": reel.spec.glossary,

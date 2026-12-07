@@ -135,9 +135,12 @@ class CaptionChunk(BaseModel):
 
 
 class ReelSourceIn(BaseModel):
-    kind: Literal["url", "file"]
+    kind: Literal["url", "file", "files"]
     url: str | None = None
     path: str | None = None
+    paths: list[str] | None = Field(
+        default=None, max_length=200, description="Kilka ujęć z aparatu (kind=files), łączone po kolei"
+    )
     start: str | None = Field(default=None, description="Początek fragmentu, np. 1:02:03 lub 12:30")
     end: str | None = None
 

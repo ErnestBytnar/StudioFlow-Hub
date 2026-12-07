@@ -878,9 +878,10 @@ Wyniki z 2026-12-06: [`docs/spikes.md`](docs/spikes.md). Potwierdzone: tryb A dz
 > - mapowanie czasu napisów i grafik;
 > - przycisk „Wytnij pauzy i duble” w edytorze;
 > - punch-in (zoom co drugiej części) na cięciach;
-> - przegląd wyciętych fragmentów i przywracanie ich kliknięciem.
+> - przegląd wyciętych fragmentów i przywracanie ich kliknięciem;
+> - kilka ujęć z karty w jednej rolce (łączenie bez ponownego kodowania).
 >
-> Dalej: kilka plików naraz, korekta koloru S-Log3 i głośność, ręczne wycinanie zaznaczonych słów.
+> Dalej: korekta koloru S-Log3 i głośność, ręczne wycinanie zaznaczonych słów.
 >
 > **Wymaganie użytkownika (2026-12-07): „surówka z dysku → gotowa rolka”.** Przykład: brat dostaje od Marka nagrania z aparatu (dysk/karta) i trzeba je profesjonalnie pociąć i zmontować. Cel: automat, a gdzie się nie da, automat robi większość i brat tylko zatwierdza.
 >

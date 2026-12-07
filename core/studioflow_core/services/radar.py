@@ -113,6 +113,8 @@ class RadarService:
             raise ValueError("Podaj link do nagrania")
         if src.kind == "file" and not (src.path or "").strip():
             raise ValueError("Podaj ścieżkę do pliku")
+        if src.kind == "files":
+            raise ValueError("Radar działa na jednym nagraniu. Kilka plików połącz w rolce (Nowa rolka → plik).")
         if req.options.max_s <= req.options.min_s:
             raise ValueError("Maksymalna długość rolki musi być większa od minimalnej")
         ensure_space(self.data_dir)

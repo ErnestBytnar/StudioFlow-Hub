@@ -119,7 +119,10 @@ export const pl = {
     sourceUrl: "Link z YouTube",
     sourceFile: "Plik z dysku",
     urlPlaceholder: "https://www.youtube.com/watch?v=…",
-    filePlaceholder: "D:\\Nagrania\\plik.mp4 (w Eksploratorze: Shift + prawy klik → Kopiuj jako ścieżkę)",
+    filePlaceholder:
+      "D:\\Nagrania\\plik.mp4 (w Eksploratorze: Shift + prawy klik → Kopiuj jako ścieżkę; kilka plików = kilka linii)",
+    filesJoined:
+      "Liczba plików: {count}. Zostaną połączone po kolei w jedno nagranie (bez utraty jakości; muszą mieć te same ustawienia nagrywania).",
     start: "Początek",
     end: "Koniec",
     timeHint: "np. 1:02:30",

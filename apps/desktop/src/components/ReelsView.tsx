@@ -22,7 +22,12 @@ function NewReelForm() {
   const [end, setEnd] = useState("");
   const [formatId, setFormatId] = useState<string>(() => localStorage.getItem("sf.lastFormat") ?? "");
   const [title, setTitle] = useState("");
-  const input = useRef<HTMLInputElement>(null);
+  const input = useRef<HTMLInputElement & HTMLTextAreaElement>(null);
+  // "Copy as path" in Explorer gives one quoted path per line; several = takes joined in order.
+  const paths = value
+    .split(/\r?\n/)
+    .map((p) => p.trim().replace(/^"|"$/g, ""))
+    .filter(Boolean);
 
   useEffect(() => {
     if (focusTick) input.current?.focus();
@@ -34,9 +39,10 @@ function NewReelForm() {
         title: title || null,
         format_id: formatId || null,
         source: {
-          kind,
+          kind: kind === "file" && paths.length > 1 ? "files" : kind,
           url: kind === "url" ? value.trim() : null,
-          path: kind === "file" ? value.trim().replace(/^"|"$/g, "") : null,
+          path: kind === "file" && paths.length === 1 ? paths[0] : null,
+          paths: kind === "file" && paths.length > 1 ? paths : null,
           start: start || null,
           end: end || null,
         },
@@ -70,13 +76,29 @@ function NewReelForm() {
           </button>
         ))}
       </div>
-      <input
-        ref={input}
-        className="field w-full"
-        value={value}
-        onChange={(e) => setValue(e.target.value)}
-        placeholder={kind === "url" ? t("reels.urlPlaceholder") : t("reels.filePlaceholder")}
-      />
+      {kind === "url" ? (
+        <input
+          ref={input}
+          className="field w-full"
+          value={value}
+          onChange={(e) => setValue(e.target.value)}
+          placeholder={t("reels.urlPlaceholder")}
+        />
+      ) : (
+        <>
+          <textarea
+            ref={input}
+            className="field w-full resize-y"
+            rows={paths.length > 1 ? Math.min(6, paths.length) : 2}
+            value={value}
+            onChange={(e) => setValue(e.target.value)}
+            placeholder={t("reels.filePlaceholder")}
+          />
+          {paths.length > 1 && (
+            <p className="text-xs text-mid">{t("reels.filesJoined", { count: String(paths.length) })}</p>
+          )}
+        </>
+      )}
       <div className="flex gap-2">
         <label className="flex-1">
           <span className="label">{t("reels.start")}</span>

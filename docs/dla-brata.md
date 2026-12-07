@@ -155,6 +155,10 @@ Render grafik korzysta z **Microsoft Edge** (jest w każdym Windows; Hub otwiera
 Gdy klient (np. Marek) przysyła surowe nagranie z aparatu:
 
 1. **Nowa rolka → plik z dysku**, wskaż nagranie. Hub zrobi transkrypcję jak przy VOD.
+   - **Kilka ujęć z karty** (C0001, C0002…): zaznacz je w Eksploratorze w kolejności nagrania, Shift + prawy klik → „Kopiuj jako ścieżkę” i wklej. Każdy plik trafi do osobnej linii.
+   - Hub połączy je po kolei w jedno nagranie bez utraty jakości.
+   - Pliki muszą mieć te same ustawienia nagrywania (kodek, rozdzielczość, kl./s). Jeśli nie mają, Hub napisze, czym się różnią.
+   - Połączony plik zajmuje tyle miejsca co oryginały razem (w danych Huba na C:).
 2. W edytorze pod „Zakres rolki” kliknij **„Wytnij pauzy i duble”** (albo `Ctrl+K` → „Wytnij pauzy i duble”). Automat, bez AI i bez internetu:
    - skraca pauzy do ok. 0,2 s;
    - wycina „yyy” i „eee”;

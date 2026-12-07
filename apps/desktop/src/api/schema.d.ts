@@ -1905,11 +1905,16 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "url" | "file";
+            kind: "url" | "file" | "files";
             /** Url */
             url?: string | null;
             /** Path */
             path?: string | null;
+            /**
+             * Paths
+             * @description Kilka ujęć z aparatu (kind=files), łączone po kolei
+             */
+            paths?: string[] | null;
             /**
              * Start
              * @description Początek fragmentu, np. 1:02:03 lub 12:30
