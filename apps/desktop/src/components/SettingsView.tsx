@@ -170,7 +170,7 @@ type Provider = AppSettings["ai_provider"];
 const MODEL_FIELD = { claude: "claude_model", gemini: "gemini_model", ollama: "ollama_model" } as const;
 const MODELS: Record<string, string[]> = {
   claude: ["claude-opus-5-5", "claude-sonnet-5-5", "claude-fable-5-2"],
-  gemini: ["gemini-4-hydrogen", "gemini-3.8-flash", "gemini-3.5-flash-lite"],
+  gemini: ["gemini-4-hydrogen", "gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite"],
   ollama: ["SpeakLeash/bielik-11b-v3.1-instruct:Q4_K_M"],
 };
 const KEY_FOR: Record<string, string> = { claude: "anthropic_api_key", gemini: "gemini_api_key" };

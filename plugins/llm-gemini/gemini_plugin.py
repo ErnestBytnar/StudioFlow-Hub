@@ -21,8 +21,13 @@ truststore.inject_into_ssl()
 URL = "https://generativelanguage.googleapis.com/v1beta/interactions"
 API_REVISION = "2026-05-20"
 DEFAULT_MODEL = "gemini-4-hydrogen"
-FALLBACK_MODEL = "gemini-3.8-flash"  # also free; used when the chosen model stays overloaded
-RETRY_DELAYS_S = (5, 20, 45)  # 500/503 "high demand" is usually over within a minute
+# Other free-tier models, tried in order when the chosen one is busy (503), out of its free
+# quota (429: each model has its own daily limit) or gone (404). Each runs on its own capacity,
+# so the next one usually answers at once instead of after a minute of retries.
+FALLBACK_MODELS = ("gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite")
+RETRY_DELAYS_S = (4,)  # one quick retry on the same model: short 503 bursts pass in seconds
+FINAL_WAIT_S = 30  # every model busy: one more round after this
+SWITCH = {"overloaded", "rate_limit", "model"}
 
 
 def output_text(resp: dict[str, Any]) -> str:
@@ -49,24 +54,53 @@ def _http_error(exc: urllib.error.HTTPError) -> PluginError:
     return PluginError(f"Gemini: błąd {exc.code}: {body}", code="api_error")
 
 
+def model_chain(model: str) -> list[str]:
+    """The chosen model first, then the other free ones (no duplicates)."""
+    return [model, *(m for m in FALLBACK_MODELS if m != model)]
+
+
 def _post(body: dict[str, Any], ctx: Context | None = None) -> dict[str, Any]:
-    """POST with retries while Google is overloaded, then once more with the fallback model."""
-    for delay in (*RETRY_DELAYS_S, None):
-        try:
-            return _post_once(body)
-        except PluginError as exc:
-            if exc.code != "overloaded":
-                raise
-            if delay is None:
-                if body.get("model") == FALLBACK_MODEL:
-                    raise
-                if ctx:
-                    ctx.log(f"Gemini {body.get('model')} przeciążony – próbuję {FALLBACK_MODEL}", level="warning")
-                return _post_once({**body, "model": FALLBACK_MODEL})
+    """POST to the chosen model; while it is busy, out of quota or unknown, go down the chain
+    of free models. When all are busy, wait once and try the chain again."""
+    chain = model_chain(str(body.get("model") or DEFAULT_MODEL))
+    errors: dict[str, PluginError] = {}
+    for round_no in range(2):
+        for model in chain:
+            if errors.get(model) is not None and errors[model].code != "overloaded":
+                continue  # out of quota or unknown: no point in a second round
+            for delay in (*RETRY_DELAYS_S, None):
+                try:
+                    resp = _post_once({**body, "model": model})
+                    if model != chain[0] and ctx:
+                        ctx.log(f"Odpowiedział zapasowy model {model}", level="warning")
+                    return resp
+                except PluginError as exc:
+                    if exc.code not in SWITCH:
+                        raise
+                    errors[model] = exc
+                    if exc.code != "overloaded" or delay is None:
+                        if ctx:
+                            ctx.log(f"Gemini {model}: {exc.message}", level="warning")
+                        break
+                    _sleep(delay, ctx)
+        if round_no == 0 and any(e.code == "overloaded" for e in errors.values()):
             if ctx:
-                ctx.log(f"Gemini przeciążony – ponawiam za {delay} s", level="warning")
-            _sleep(delay, ctx)
-    raise AssertionError("unreachable")
+                ctx.log(f"Wszystkie modele Gemini zajęte – ponawiam za {FINAL_WAIT_S} s", level="warning")
+            _sleep(FINAL_WAIT_S, ctx)
+            continue
+        break
+    codes = {e.code for e in errors.values()}
+    if codes == {"rate_limit"}:
+        raise PluginError(
+            "Gemini: wyczerpany darmowy limit na wszystkich darmowych modelach. Spróbuj jutro albo przełącz dostawcę.",
+            code="rate_limit",
+        )
+    if "overloaded" in codes:
+        raise PluginError(
+            f"Gemini: wszystkie darmowe modele przeciążone ({', '.join(chain)}). Spróbuj za kilka minut.",
+            code="overloaded",
+        )
+    raise next(iter(errors.values()))
 
 
 def _sleep(seconds: float, ctx: Context | None) -> None:

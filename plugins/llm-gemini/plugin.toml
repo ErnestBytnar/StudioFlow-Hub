@@ -1,7 +1,7 @@
 [plugin]
 id      = "sf.llm.gemini"
 name    = "AI: Gemini (Google) – darmowy limit dzienny"
-version = "1.1.0"
+version = "1.2.0"
 sdk     = ">=1.0,<2.0"
 runtime = "python-isolated"
 entry   = "gemini_plugin:GeminiPlugin"

@@ -102,6 +102,55 @@ def test_video_by_link_in_parts_and_without_fps(monkeypatch, tmp_path):
     assert out["usage"]["input_tokens"] == 40
 
 
+def _fake_google(statuses: dict, models: list):
+    """Local stand-in for the API: HTTP status per model (missing = 200)."""
+
+    class H(BaseHTTPRequestHandler):
+        def do_POST(self):
+            body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            models.append(body["model"])
+            code = statuses.get(body["model"], 200)
+            self.send_response(code)
+            self.end_headers()
+            self.wfile.write(json.dumps({"error": "x"} if code != 200 else RESPONSE).encode())
+
+        def log_message(self, *a):
+            pass
+
+    return H
+
+
+def test_busy_and_exhausted_models_fall_down_the_free_chain(monkeypatch, tmp_path):
+    models: list = []
+    # chosen busy, first fallback out of its daily quota, second one gone -> the last one answers
+    statuses = {"gemini-4-hydrogen": 503, "gemini-3.8-flash": 429, "gemini-3.6-flash": 404}
+    srv = HTTPServer(("127.0.0.1", 0), _fake_google(statuses, models))
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    monkeypatch.setattr(gemini_plugin, "URL", f"http://127.0.0.1:{srv.server_port}/v1beta/interactions")
+    monkeypatch.setattr(gemini_plugin, "RETRY_DELAYS_S", (0,))
+    monkeypatch.setenv("SF_SECRET_GEMINI_API_KEY", "g-key")
+    out = _run(tmp_path, "chain")
+    srv.shutdown()
+    assert models == ["gemini-4-hydrogen", "gemini-4-hydrogen", "gemini-3.8-flash", "gemini-3.6-flash",
+                      "gemini-3.5-flash-lite"]  # fmt: skip
+    assert json.loads(Path(out["result_path"]).read_text(encoding="utf-8")) == {"a": 5}
+
+
+def test_all_busy_waits_once_then_says_so(monkeypatch, tmp_path):
+    models: list = []
+    chain = gemini_plugin.model_chain("gemini-4-hydrogen")
+    srv = HTTPServer(("127.0.0.1", 0), _fake_google(dict.fromkeys(chain, 503), models))
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    monkeypatch.setattr(gemini_plugin, "URL", f"http://127.0.0.1:{srv.server_port}/v1beta/interactions")
+    monkeypatch.setattr(gemini_plugin, "RETRY_DELAYS_S", ())
+    monkeypatch.setattr(gemini_plugin, "FINAL_WAIT_S", 0)
+    monkeypatch.setenv("SF_SECRET_GEMINI_API_KEY", "g-key")
+    with pytest.raises(PluginError) as err:
+        _run(tmp_path, "all-busy")
+    srv.shutdown()
+    assert err.value.code == "overloaded" and models == chain * 2
+
+
 def test_overloaded_model_is_retried_then_falls_back(monkeypatch, tmp_path):
     models: list = []
 
@@ -109,7 +158,7 @@ def test_overloaded_model_is_retried_then_falls_back(monkeypatch, tmp_path):
         def do_POST(self):
             body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
             models.append(body["model"])
-            busy = body["model"] != gemini_plugin.FALLBACK_MODEL
+            busy = body["model"] == "gemini-4-hydrogen"
             self.send_response(503 if busy else 200)
             self.end_headers()
             self.wfile.write(json.dumps({"error": "high demand"} if busy else RESPONSE).encode())
@@ -124,5 +173,5 @@ def test_overloaded_model_is_retried_then_falls_back(monkeypatch, tmp_path):
     monkeypatch.setenv("SF_SECRET_GEMINI_API_KEY", "g-key")
     out = _run(tmp_path, "busy")
     srv.shutdown()
-    assert models == ["gemini-4-hydrogen"] * 3 + [gemini_plugin.FALLBACK_MODEL]
+    assert models == ["gemini-4-hydrogen"] * 3 + ["gemini-3.8-flash"]
     assert json.loads(Path(out["result_path"]).read_text(encoding="utf-8")) == {"a": 5}

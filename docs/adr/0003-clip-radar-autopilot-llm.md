@@ -64,7 +64,10 @@ Po teście na 84-minutowym filmie bez napisów (transkrypcja całości na CPU tr
 3. **Kroki opcjonalne w przepisach** (`optional: true`): błąd kroku nie przerywa joba, a wynik kroku to `{"error": ...}`.
    - Oglądanie przez Gemini i ocena AI są opcjonalne.
    - Bez klucza, po wyczerpaniu limitu albo przy przeciążeniu radar oddaje momenty z samych sygnałów i mówi dlaczego. Autopilot wtedy nie startuje sam.
-4. **Gemini przeciążony (503)**: trzy ponowienia (5/20/45 s), potem drugi darmowy model `gemini-3.8-flash`.
+4. **Gemini przeciążony (503)**: zmienione 2026-12-07 (wtyczka 1.2.0), bo trzy ponowienia na tym samym modelu przez ok. 70 s zwykle nic nie dawały.
+   - Teraz łańcuch darmowych modeli: wybrany → `gemini-3.8-flash` → `gemini-3.6-flash` → `gemini-3.5-flash-lite`.
+   - Każdy ma własną pulę mocy i własny dzienny limit, więc na następny model przechodzimy przy 503 (po jednym szybkim ponowieniu), przy 429 (wyczerpany limit modelu) i przy 404 (model wycofany).
+   - Gdy wszystkie są zajęte: jedno czekanie 30 s i druga runda, potem czytelny komunikat. Log mówi, który model odpowiedział.
 5. Momenty, z których zrobiono już rolki, zostają na liście po ponownej ocenie.
 
 ## Uzupełnienie 2 (2026-12-07): hook na ekranie, zapas, reklamy, cięcie w autopilocie

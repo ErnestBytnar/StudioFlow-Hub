@@ -19,7 +19,8 @@
 5. **AI do wyboru momentów** (Ustawienia → „AI do wyboru momentów”). Domyślnie ustawiony jest darmowy Gemini; potrzebny jest tylko klucz. Dostawcy:
    - **Gemini – na start, za darmo.** Wejdź na stronę Google AI Studio (aistudio.google.com), zaloguj się kontem Google i kliknij „Get API key” → „Create API key”. Skopiuj klucz, wklej go w Hubie w pole klucza i naciśnij Enter. Potem kliknij **„Testuj połączenie”**: ma się pojawić „Działa”.
      - Uwaga: w darmowym planie Google może wykorzystywać wysłane treści (transkrypt nagrania) do ulepszania swoich usług. Nie używaj go do materiałów, które klient chce trzymać w tajemnicy.
-     - Darmowy plan ma dzienny limit zapytań. Gdy się skończy, Hub napisze to wprost; wtedy spróbuj następnego dnia albo przełącz dostawcę.
+     - Darmowy plan ma dzienny limit zapytań, osobny dla każdego modelu. Gdy wybrany model jest zajęty („high demand”) albo wyczerpał limit, Hub sam próbuje kolejnych darmowych modeli Gemini (3.8 Flash, 3.6 Flash, 3.5 Flash-Lite). W logu zadania widać, który odpowiedział. Dopiero gdy wszystkie są zajęte albo bez limitu, Hub napisze to wprost; wtedy spróbuj później albo przełącz dostawcę.
+     - Jeśli Gemini 4 Hydrogen jest zajęty prawie zawsze, ustaw w „Model” od razu `gemini-3.8-flash`: odpowiada szybciej, a jakość wyboru momentów jest zwykle wystarczająca.
    - **Claude – płatny, najlepsza jakość.** Klucz z console.anthropic.com (wymaga doładowania konta). Przed każdą płatną oceną Hub pokazuje koszt (zwykle kilkadziesiąt groszy do ok. 2 zł za 2-godzinny stream) i pilnuje miesięcznego budżetu (domyślnie 100 zł).
    - **Ollama – darmowy, na tym komputerze, bez internetu** (opcjonalnie). Zainstaluj Ollamę z ollama.com, a potem w terminalu wpisz:
      `ollama pull SpeakLeash/bielik-11b-v3.1-instruct:Q4_K_M`
