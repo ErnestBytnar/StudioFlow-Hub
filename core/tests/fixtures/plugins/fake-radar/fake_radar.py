@@ -38,6 +38,15 @@ class FakeRadar(Plugin):
         ids = [int(i) for i in re.findall(r"^s(\d+) \[", prompt["user"], flags=re.M)]
         if task == "test":
             answer = {"ok": True, "jezyk": "pl"}
+        elif task == "assist":  # the reel assistant: ops anchored on the numbered words it was given
+            found = re.search(r"\[(\d+)\]wykres", prompt["user"])
+            word = int(found.group(1)) if found else 0
+            answer = {"summary": "Liczba na wykresie i zbliżenie", "ops": [
+                {"op": "add_graphic", "template": "big_number", "word": word,
+                 "params": [{"key": "value", "value": "+40%"}, {"key": "label", "value": "BTC"}]},
+                {"op": "camera", "kind": "punch", "phrase": "bitcoin", "zoom": 1.25},
+                {"op": "add_graphic", "template": "hologram", "ms": 100},
+            ]}  # fmt: skip
         else:
             answer = {"moments": [{"start_id": ids[2], "end_id": ids[3], "score": 95, "title": "Najlepszy moment",
                                    "hook": "Patrz na to", "reason": "mocna teza"}]}  # fmt: skip

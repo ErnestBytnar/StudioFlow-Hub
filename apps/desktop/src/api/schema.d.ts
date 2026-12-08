@@ -490,6 +490,125 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/reels/{reel_id}/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Apply Change */
+        post: operations["apply_change_api_reels__reel_id__changes_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/reels/{reel_id}/changes/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Undo Change */
+        post: operations["undo_change_api_reels__reel_id__changes_undo_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/reels/{reel_id}/changes/{change_id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Approve Change */
+        post: operations["approve_change_api_reels__reel_id__changes__change_id__approve_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/reels/{reel_id}/changes/{change_id}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reject Change */
+        post: operations["reject_change_api_reels__reel_id__changes__change_id__reject_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/reels/{reel_id}/assist/estimate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Assist Estimate */
+        post: operations["assist_estimate_api_reels__reel_id__assist_estimate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/reels/{reel_id}/assist": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Assist */
+        post: operations["assist_api_reels__reel_id__assist_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/catalog": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Catalog */
+        get: operations["catalog_api_catalog_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/effects": {
         parameters: {
             query?: never;
@@ -683,6 +802,26 @@ export interface components {
             budget_pln: number;
             /** Secrets */
             secrets: components["schemas"]["SecretStatus"][];
+        };
+        /**
+         * Anchor
+         * @description Where in the reel. One of: ``word`` (index in the reel's words, as numbered for the
+         *     assistant), ``phrase`` (its n-th ``occurrence``), ``ms`` (reel time the user gave) or ``edge``.
+         */
+        Anchor: {
+            /** Word */
+            word?: number | null;
+            /** Phrase */
+            phrase?: string | null;
+            /**
+             * Occurrence
+             * @default 1
+             */
+            occurrence: number;
+            /** Ms */
+            ms?: number | null;
+            /** Edge */
+            edge?: ("start" | "end") | null;
         };
         /** AppSettings */
         "AppSettings-Input": {
@@ -918,6 +1057,27 @@ export interface components {
             /** Tags */
             tags?: string | null;
         };
+        /** AssistIn */
+        AssistIn: {
+            /** Text */
+            text: string;
+            /**
+             * Mode
+             * @default command
+             * @enum {string}
+             */
+            mode: "command" | "director";
+            /**
+             * Clock Ms
+             * @description Miejsce odtwarzania (dla „tutaj”)
+             */
+            clock_ms?: number | null;
+            /**
+             * Confirm Cost
+             * @default false
+             */
+            confirm_cost: boolean;
+        };
         /** AudioSpec */
         "AudioSpec-Input": {
             /**
@@ -1127,6 +1287,11 @@ export interface components {
              * @default
              */
             note: string;
+            /**
+             * Change
+             * @default
+             */
+            change: string;
         };
         /**
          * CameraMove
@@ -1179,6 +1344,11 @@ export interface components {
              * @default
              */
             note: string;
+            /**
+             * Change
+             * @default
+             */
+            change: string;
         };
         /** CaptionChunk */
         "CaptionChunk-Input": {
@@ -1383,6 +1553,46 @@ export interface components {
              * @enum {string}
              */
             emphasis: "auto" | "manual" | "off";
+        };
+        /** ChangeIn */
+        ChangeIn: {
+            /** Title */
+            title: string;
+            /**
+             * Source
+             * @default parser
+             * @enum {string}
+             */
+            source: "parser" | "ai" | "director" | "manual";
+            ops: components["schemas"]["ReelOps"];
+        };
+        /**
+         * ChangeOut
+         * @description A change set on the reel: proposals that are approved (A), rejected (X) or undone together.
+         */
+        ChangeOut: {
+            /** Id */
+            id: string;
+            /** Title */
+            title: string;
+            /** Source */
+            source: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "proposed" | "approved" | "rejected";
+            /** Created At */
+            created_at: string;
+            /**
+             * Items
+             * @default 0
+             */
+            items: number;
+            /** Notes */
+            notes: string[];
+            /** Errors */
+            errors: string[];
         };
         /** ChartIn */
         ChartIn: {
@@ -1734,6 +1944,11 @@ export interface components {
              * @default
              */
             note: string;
+            /**
+             * Change
+             * @default
+             */
+            change: string;
         };
         /**
          * GraphicItem
@@ -1797,6 +2012,11 @@ export interface components {
              * @default
              */
             note: string;
+            /**
+             * Change
+             * @default
+             */
+            change: string;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -1844,6 +2064,166 @@ export interface components {
             started_at: string | null;
             /** Finished At */
             finished_at: string | null;
+        };
+        /** OpAddGraphic */
+        OpAddGraphic: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            op: "add_graphic";
+            /** Template */
+            template: string;
+            /** Params */
+            params?: {
+                [key: string]: string | number | boolean | null;
+            };
+            at?: components["schemas"]["Anchor"];
+            /** Duration Ms */
+            duration_ms?: number | null;
+            /** X */
+            x?: number | null;
+            /** Y */
+            y?: number | null;
+            /** W */
+            w?: number | null;
+            /** Anim In */
+            anim_in?: ("none" | "fade" | "pop" | "slide_up" | "slide_down" | "slide_left" | "slide_right" | "zoom_blur" | "wipe" | "drop" | "stamp" | "draw") | null;
+            /** Anim Out */
+            anim_out?: ("none" | "fade" | "pop" | "slide_up" | "slide_down" | "slide_left" | "slide_right" | "zoom_blur" | "wipe") | null;
+            /**
+             * Note
+             * @default
+             */
+            note: string;
+        };
+        /** OpCamera */
+        OpCamera: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            op: "camera";
+            /**
+             * Kind
+             * @default punch
+             * @enum {string}
+             */
+            kind: "punch" | "push";
+            at?: components["schemas"]["Anchor"];
+            /** Duration Ms */
+            duration_ms?: number | null;
+            /** Zoom */
+            zoom?: number | null;
+            /**
+             * Target
+             * @default speaker
+             * @enum {string}
+             */
+            target: "speaker" | "chart";
+        };
+        /** OpCaption */
+        OpCaption: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            op: "caption";
+            at?: components["schemas"]["Anchor"];
+            /**
+             * Words
+             * @default 1
+             */
+            words: number;
+            /**
+             * Emph
+             * @default true
+             */
+            emph: boolean;
+        };
+        /** OpEditGraphic */
+        OpEditGraphic: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            op: "edit_graphic";
+            target?: components["schemas"]["OpTarget"];
+            /** Params */
+            params?: {
+                [key: string]: string | number | boolean | null;
+            };
+            at?: components["schemas"]["Anchor"] | null;
+            /** Duration Ms */
+            duration_ms?: number | null;
+            /** X */
+            x?: number | null;
+            /** Y */
+            y?: number | null;
+            /** W */
+            w?: number | null;
+            /** Anim In */
+            anim_in?: ("none" | "fade" | "pop" | "slide_up" | "slide_down" | "slide_left" | "slide_right" | "zoom_blur" | "wipe" | "drop" | "stamp" | "draw") | null;
+            /** Anim Out */
+            anim_out?: ("none" | "fade" | "pop" | "slide_up" | "slide_down" | "slide_left" | "slide_right" | "zoom_blur" | "wipe") | null;
+        };
+        /** OpFx */
+        OpFx: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            op: "fx";
+            /**
+             * Kind
+             * @default flash
+             * @constant
+             */
+            kind: "flash";
+            at?: components["schemas"]["Anchor"];
+            /**
+             * Color
+             * @default white
+             * @enum {string}
+             */
+            color: "white" | "accent" | "up" | "down";
+        };
+        /** OpRecipe */
+        OpRecipe: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            op: "recipe";
+            /**
+             * Recipe
+             * @default
+             */
+            recipe: string;
+        };
+        /** OpRemoveGraphic */
+        OpRemoveGraphic: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            op: "remove_graphic";
+            target?: components["schemas"]["OpTarget"];
+        };
+        /**
+         * OpTarget
+         * @description Which graphic: by ``id``, or the ``nth`` (1 = first, -1 = last) of a ``template`` (any if empty).
+         */
+        OpTarget: {
+            /** Id */
+            id?: string | null;
+            /** Template */
+            template?: string | null;
+            /**
+             * Nth
+             * @default -1
+             */
+            nth: number;
         };
         /** OutputSize */
         "OutputSize-Input": {
@@ -2125,6 +2505,25 @@ export interface components {
              */
             hook?: string | null;
         };
+        /**
+         * ReelOps
+         * @description ReelOps@1: changes to a reel, applied by the core as a proposed change set.
+         */
+        ReelOps: {
+            /**
+             * Version
+             * @default 1
+             * @constant
+             */
+            version: 1;
+            /** Ops */
+            ops: (components["schemas"]["OpAddGraphic"] | components["schemas"]["OpEditGraphic"] | components["schemas"]["OpRemoveGraphic"] | components["schemas"]["OpCamera"] | components["schemas"]["OpFx"] | components["schemas"]["OpCaption"] | components["schemas"]["OpRecipe"])[];
+            /**
+             * Summary
+             * @default
+             */
+            summary: string;
+        };
         /** ReelOut */
         ReelOut: {
             /** Id */
@@ -2154,6 +2553,8 @@ export interface components {
             variety: {
                 [key: string]: unknown;
             };
+            /** Changes */
+            changes: components["schemas"]["ChangeOut"][];
             /** Outputs */
             outputs: {
                 [key: string]: unknown;
@@ -3756,6 +4157,251 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["JobOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    apply_change_api_reels__reel_id__changes_post: {
+        parameters: {
+            query?: {
+                token?: string | null;
+            };
+            header?: never;
+            path: {
+                reel_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangeIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReelOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    undo_change_api_reels__reel_id__changes_undo_post: {
+        parameters: {
+            query?: {
+                token?: string | null;
+            };
+            header?: never;
+            path: {
+                reel_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReelOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    approve_change_api_reels__reel_id__changes__change_id__approve_post: {
+        parameters: {
+            query?: {
+                token?: string | null;
+            };
+            header?: never;
+            path: {
+                reel_id: string;
+                change_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReelOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reject_change_api_reels__reel_id__changes__change_id__reject_post: {
+        parameters: {
+            query?: {
+                token?: string | null;
+            };
+            header?: never;
+            path: {
+                reel_id: string;
+                change_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReelOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    assist_estimate_api_reels__reel_id__assist_estimate_post: {
+        parameters: {
+            query?: {
+                token?: string | null;
+            };
+            header?: never;
+            path: {
+                reel_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AssistIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiCost"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    assist_api_reels__reel_id__assist_post: {
+        parameters: {
+            query?: {
+                token?: string | null;
+            };
+            header?: never;
+            path: {
+                reel_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AssistIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    catalog_api_catalog_get: {
+        parameters: {
+            query?: {
+                token?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
                 };
             };
             /** @description Validation Error */

@@ -1,0 +1,13 @@
+id: reel-assist
+title: Asystent montażu (AI)
+steps:
+  - id: llm
+    title: AI układa zmiany w rolce
+    capability: llm.structured@1
+    inputs:
+      prompt_path: $params.prompt_path
+      schema: $params.schema
+      task: assist
+      nonce: $params.nonce
+    settings: $params.llm_settings
+    weight: 1

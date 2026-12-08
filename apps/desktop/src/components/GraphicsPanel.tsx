@@ -3,24 +3,10 @@ import { useState } from "react";
 import { type Asset, api, assetUrl, type Brand, type GraphicDefaults, type GraphicItem } from "../api/client";
 import { t } from "../i18n";
 import { formatMs, parseClockMs } from "../lib/time";
+import { PLACE } from "../motion/catalog";
 import { brandOf, TEMPLATE_IDS, templateOf } from "../motion/engine";
 import { ANIM_IN, ANIM_OUT, IDLE } from "../motion/presets";
 import type { ParamSpec } from "../motion/types";
-
-/** Where each template lands by default (fractions of the 9:16 frame). */
-const PLACE: Record<string, [number, number]> = {
-  price_card: [0.26, 0.13],
-  coin_badge: [0.26, 0.14],
-  big_number: [0.46, 0.6],
-  chart: [0.5, 0.7],
-  callout: [0.5, 0.7],
-  level_line: [0.46, 0.56],
-  hook_title: [0.5, 0.12],
-  word_stamp: [0.46, 0.58],
-  lower_third: [0.4, 0.74],
-  progress_bar: [0.5, 0.004],
-  flash: [0.5, 0.5],
-};
 
 /** A new graphic of ``template`` at the playhead, with the template's defaults. */
 export function newGraphic(
@@ -52,6 +38,7 @@ export function newGraphic(
     approved: true,
     note: "",
     ...extra,
+    change: extra.change ?? "",
   };
 }
 

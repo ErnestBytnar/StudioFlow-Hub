@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel as _PydanticBase
 from pydantic import ConfigDict, Field
@@ -100,6 +100,7 @@ class GraphicItem(BaseModel):
     idle: Idle = "auto"
     approved: bool = True  # False = proposed automatically (shown in the AI colour)
     note: str = ""
+    change: str = ""  # id of the change set that proposed or edited it (ReelOps)
 
 
 class CameraMove(BaseModel):
@@ -118,6 +119,7 @@ class CameraMove(BaseModel):
     focus_y: float | None = Field(default=None, ge=0, le=1)
     approved: bool = True  # False = proposed automatically (shown in the AI colour)
     note: str = ""
+    change: str = ""
 
 
 class EffectOut(BaseModel):
@@ -250,6 +252,7 @@ class ReelOut(BaseModel):
     graphics: list[GraphicItem]
     camera: list[CameraMove] = Field(default_factory=list)
     variety: dict[str, Any] = Field(default_factory=dict)  # {reroll, recipe, fingerprint}
+    changes: list[ChangeOut] = Field(default_factory=list)
     outputs: dict[str, Any]
     created_at: str | None
     updated_at: str | None
@@ -488,3 +491,128 @@ class RadarOut(BaseModel):
 class RadarRankIn(BaseModel):
     confirm_cost: bool = Field(default=False, description="Akceptuję koszt płatnego AI")
     again: bool = Field(default=False, description="Policz od nowa zamiast brać wynik z cache")
+
+
+# -- ReelOps@1: one language of changes (ADR 0007 §1) ----------------------------------------
+
+
+class Anchor(BaseModel):
+    """Where in the reel. One of: ``word`` (index in the reel's words, as numbered for the
+    assistant), ``phrase`` (its n-th ``occurrence``), ``ms`` (reel time the user gave) or ``edge``."""
+
+    word: int | None = Field(default=None, ge=0)
+    phrase: str | None = Field(default=None, max_length=80)
+    occurrence: int = Field(default=1, ge=1, le=50)
+    ms: int | None = Field(default=None, ge=0)
+    edge: Literal["start", "end"] | None = None
+
+
+class OpTarget(BaseModel):
+    """Which graphic: by ``id``, or the ``nth`` (1 = first, -1 = last) of a ``template`` (any if empty)."""
+
+    id: str | None = None
+    template: str | None = None
+    nth: int = Field(default=-1, ge=-50, le=50)
+
+
+class OpAddGraphic(BaseModel):
+    op: Literal["add_graphic"]
+    template: str = Field(pattern=r"^[a-z_]{2,40}$")
+    params: dict[str, str | int | float | bool | None] = Field(default_factory=dict)
+    at: Anchor = Field(default_factory=Anchor)
+    duration_ms: int | None = Field(default=None, ge=200, le=120000)
+    x: float | None = Field(default=None, ge=0, le=1)
+    y: float | None = Field(default=None, ge=0, le=1)
+    w: float | None = Field(default=None, gt=0.04, le=1.5)
+    anim_in: AnimIn | None = None
+    anim_out: AnimOut | None = None
+    note: str = Field(default="", max_length=200)
+
+
+class OpEditGraphic(BaseModel):
+    op: Literal["edit_graphic"]
+    target: OpTarget = Field(default_factory=OpTarget)
+    params: dict[str, str | int | float | bool | None] = Field(default_factory=dict)
+    at: Anchor | None = None
+    duration_ms: int | None = Field(default=None, ge=200, le=120000)
+    x: float | None = Field(default=None, ge=0, le=1)
+    y: float | None = Field(default=None, ge=0, le=1)
+    w: float | None = Field(default=None, gt=0.04, le=1.5)
+    anim_in: AnimIn | None = None
+    anim_out: AnimOut | None = None
+
+
+class OpRemoveGraphic(BaseModel):
+    op: Literal["remove_graphic"]
+    target: OpTarget = Field(default_factory=OpTarget)
+
+
+class OpCamera(BaseModel):
+    op: Literal["camera"]
+    kind: Literal["punch", "push"] = "punch"
+    at: Anchor = Field(default_factory=Anchor)
+    duration_ms: int | None = Field(default=None, ge=400, le=15000)
+    zoom: float | None = Field(default=None, ge=1.0, le=2.5)
+    target: Literal["speaker", "chart"] = "speaker"
+
+
+class OpFx(BaseModel):
+    op: Literal["fx"]
+    kind: Literal["flash"] = "flash"
+    at: Anchor = Field(default_factory=Anchor)
+    color: Literal["white", "accent", "up", "down"] = "white"
+
+
+class OpCaption(BaseModel):
+    op: Literal["caption"]
+    at: Anchor = Field(default_factory=Anchor)
+    words: int = Field(default=1, ge=1, le=12)
+    emph: bool = True
+
+
+class OpRecipe(BaseModel):
+    op: Literal["recipe"]
+    recipe: str = Field(default="", max_length=60)
+
+
+ReelOp = Annotated[
+    OpAddGraphic | OpEditGraphic | OpRemoveGraphic | OpCamera | OpFx | OpCaption | OpRecipe,
+    Field(discriminator="op"),
+]
+
+
+class ReelOps(BaseModel):
+    """ReelOps@1: changes to a reel, applied by the core as a proposed change set."""
+
+    version: Literal[1] = 1
+    ops: list[ReelOp] = Field(min_length=1, max_length=40)
+    summary: str = Field(default="", max_length=300)
+
+
+class ChangeIn(BaseModel):
+    title: str = Field(min_length=1, max_length=200)
+    source: Literal["parser", "ai", "director", "manual"] = "parser"
+    ops: ReelOps
+
+
+class ChangeOut(BaseModel):
+    """A change set on the reel: proposals that are approved (A), rejected (X) or undone together."""
+
+    id: str
+    title: str
+    source: str
+    status: Literal["proposed", "approved", "rejected"]
+    created_at: str
+    items: int = 0
+    notes: list[str] = Field(default_factory=list)
+    errors: list[str] = Field(default_factory=list)
+
+
+class AssistIn(BaseModel):
+    text: str = Field(min_length=2, max_length=600)
+    mode: Literal["command", "director"] = "command"
+    clock_ms: int | None = Field(default=None, ge=0, description="Miejsce odtwarzania (dla „tutaj”)")
+    confirm_cost: bool = False
+
+
+ReelOut.model_rebuild()

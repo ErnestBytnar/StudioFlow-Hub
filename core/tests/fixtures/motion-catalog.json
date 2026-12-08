@@ -1,0 +1,586 @@
+{
+ "version": 1,
+ "templates": [
+  {
+   "id": "price_card",
+   "name": "Karta ceny",
+   "hint": "Coin, cena odliczana do wartości, zmiana %",
+   "place": [
+    0.26,
+    0.13
+   ],
+   "w": 0.52,
+   "duration_ms": 3200,
+   "anim_in": "slide_right",
+   "anim_out": "slide_left",
+   "params": [
+    {
+     "key": "symbol",
+     "kind": "text",
+     "label": "Ticker",
+     "default": "BTC"
+    },
+    {
+     "key": "name",
+     "kind": "text",
+     "label": "Nazwa",
+     "default": "Bitcoin"
+    },
+    {
+     "key": "price",
+     "kind": "text",
+     "label": "Cena",
+     "default": "82 000 $"
+    },
+    {
+     "key": "change",
+     "kind": "text",
+     "label": "Zmiana",
+     "default": "+3,4%"
+    },
+    {
+     "key": "change_label",
+     "kind": "text",
+     "label": "Okres zmiany",
+     "default": "24h"
+    },
+    {
+     "key": "count",
+     "kind": "bool",
+     "label": "Odliczanie liczby",
+     "default": true
+    }
+   ]
+  },
+  {
+   "id": "big_number",
+   "name": "Duża liczba",
+   "hint": "Liczba z puenty: 82k, +40%, 3x",
+   "place": [
+    0.46,
+    0.6
+   ],
+   "w": 0.62,
+   "duration_ms": 2200,
+   "anim_in": "zoom_blur",
+   "anim_out": "pop",
+   "params": [
+    {
+     "key": "value",
+     "kind": "text",
+     "label": "Liczba",
+     "default": "82k"
+    },
+    {
+     "key": "label",
+     "kind": "text",
+     "label": "Podpis",
+     "default": ""
+    },
+    {
+     "key": "color",
+     "kind": "select",
+     "label": "Kolor",
+     "default": "accent",
+     "options": [
+      "accent",
+      "up",
+      "down",
+      "white"
+     ]
+    },
+    {
+     "key": "count",
+     "kind": "bool",
+     "label": "Odliczanie liczby",
+     "default": true
+    },
+    {
+     "key": "sparks",
+     "kind": "bool",
+     "label": "Iskry przy lądowaniu",
+     "default": true
+    }
+   ]
+  },
+  {
+   "id": "coin_badge",
+   "name": "Plakietka coina",
+   "hint": "Logo i ticker w szklanej plakietce",
+   "place": [
+    0.26,
+    0.14
+   ],
+   "w": 0.34,
+   "duration_ms": 2400,
+   "anim_in": "pop",
+   "anim_out": "pop",
+   "params": [
+    {
+     "key": "symbol",
+     "kind": "text",
+     "label": "Ticker",
+     "default": "ETH"
+    },
+    {
+     "key": "name",
+     "kind": "text",
+     "label": "Nazwa",
+     "default": "Ethereum"
+    }
+   ]
+  },
+  {
+   "id": "callout",
+   "name": "Strzałka z podpisem",
+   "hint": "Wskaż miejsce na wykresie",
+   "place": [
+    0.5,
+    0.7
+   ],
+   "w": 0.42,
+   "duration_ms": 3000,
+   "anim_in": "pop",
+   "anim_out": "fade",
+   "params": [
+    {
+     "key": "text",
+     "kind": "text",
+     "label": "Tekst",
+     "default": "TU ODBICIE"
+    },
+    {
+     "key": "direction",
+     "kind": "select",
+     "label": "Kierunek strzałki",
+     "default": "down",
+     "options": [
+      "down",
+      "up",
+      "left",
+      "right"
+     ]
+    },
+    {
+     "key": "ring",
+     "kind": "bool",
+     "label": "Kółko na końcu",
+     "default": true
+    },
+    {
+     "key": "ring_size",
+     "kind": "number",
+     "label": "Wielkość kółka",
+     "default": 95,
+     "min": 30,
+     "max": 300
+    },
+    {
+     "key": "color",
+     "kind": "select",
+     "label": "Kolor",
+     "default": "accent",
+     "options": [
+      "accent",
+      "up",
+      "down",
+      "white"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "level_line",
+   "name": "Linia poziomu",
+   "hint": "Opór, wsparcie albo cel na wykresie",
+   "place": [
+    0.46,
+    0.56
+   ],
+   "w": 0.86,
+   "duration_ms": 3500,
+   "anim_in": "none",
+   "anim_out": "fade",
+   "params": [
+    {
+     "key": "text",
+     "kind": "text",
+     "label": "Tekst",
+     "default": "OPÓR 85K"
+    },
+    {
+     "key": "kind",
+     "kind": "select",
+     "label": "Rodzaj",
+     "default": "resistance",
+     "options": [
+      "resistance",
+      "support",
+      "target"
+     ]
+    },
+    {
+     "key": "side",
+     "kind": "select",
+     "label": "Podpis po stronie",
+     "default": "left",
+     "options": [
+      "left",
+      "right"
+     ]
+    },
+    {
+     "key": "dashed",
+     "kind": "bool",
+     "label": "Linia przerywana",
+     "default": true
+    }
+   ]
+  },
+  {
+   "id": "hook_title",
+   "name": "Tytuł na start",
+   "hint": "Hasło na pierwsze sekundy rolki",
+   "place": [
+    0.5,
+    0.12
+   ],
+   "w": 0.9,
+   "duration_ms": 2400,
+   "anim_in": "none",
+   "anim_out": "fade",
+   "params": [
+    {
+     "key": "text",
+     "kind": "textarea",
+     "label": "Tekst",
+     "default": "Nikt wam *tego* nie powie"
+    },
+    {
+     "key": "style",
+     "kind": "select",
+     "label": "Styl",
+     "default": "box",
+     "options": [
+      "box",
+      "marker",
+      "plain"
+     ]
+    },
+    {
+     "key": "size",
+     "kind": "number",
+     "label": "Wielkość",
+     "default": 76,
+     "min": 40,
+     "max": 140
+    },
+    {
+     "key": "uppercase",
+     "kind": "bool",
+     "label": "Wielkie litery",
+     "default": true
+    }
+   ]
+  },
+  {
+   "id": "word_stamp",
+   "name": "Akcent słowa",
+   "hint": "UWAGA, SPADKI, WZROSTY…",
+   "place": [
+    0.46,
+    0.58
+   ],
+   "w": 0.5,
+   "duration_ms": 1600,
+   "anim_in": "stamp",
+   "anim_out": "fade",
+   "params": [
+    {
+     "key": "text",
+     "kind": "text",
+     "label": "Tekst",
+     "default": "UWAGA"
+    },
+    {
+     "key": "color",
+     "kind": "select",
+     "label": "Kolor",
+     "default": "down",
+     "options": [
+      "accent",
+      "up",
+      "down",
+      "white"
+     ]
+    },
+    {
+     "key": "icon",
+     "kind": "select",
+     "label": "Ikona",
+     "default": "warn",
+     "options": [
+      "none",
+      "up",
+      "down",
+      "warn",
+      "check",
+      "cross"
+     ]
+    },
+    {
+     "key": "shape",
+     "kind": "select",
+     "label": "Kształt",
+     "default": "stamp",
+     "options": [
+      "stamp",
+      "tag"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "lower_third",
+   "name": "Pasek z podpisem",
+   "hint": "Imię, temat albo wezwanie do obserwacji",
+   "place": [
+    0.4,
+    0.74
+   ],
+   "w": 0.66,
+   "duration_ms": 3500,
+   "anim_in": "none",
+   "anim_out": "wipe",
+   "params": [
+    {
+     "key": "title",
+     "kind": "text",
+     "label": "Tytuł",
+     "default": "Obserwuj po więcej"
+    },
+    {
+     "key": "subtitle",
+     "kind": "text",
+     "label": "Podtytuł",
+     "default": "Nowa analiza codziennie"
+    }
+   ]
+  },
+  {
+   "id": "progress_bar",
+   "name": "Pasek postępu",
+   "hint": "Cienki pasek u góry przez całą rolkę",
+   "place": [
+    0.5,
+    0.004
+   ],
+   "w": 1,
+   "duration_ms": 60000,
+   "anim_in": "fade",
+   "anim_out": "none",
+   "params": [
+    {
+     "key": "thickness",
+     "kind": "number",
+     "label": "Grubość",
+     "default": 10,
+     "min": 4,
+     "max": 30
+    },
+    {
+     "key": "color",
+     "kind": "select",
+     "label": "Kolor",
+     "default": "accent",
+     "options": [
+      "accent",
+      "up",
+      "down",
+      "white"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "flash",
+   "name": "Błysk",
+   "hint": "Krótki rozbłysk całego kadru na cięciu albo mocnym słowie",
+   "place": [
+    0.5,
+    0.5
+   ],
+   "w": 1,
+   "duration_ms": 320,
+   "anim_in": "none",
+   "anim_out": "none",
+   "params": [
+    {
+     "key": "color",
+     "kind": "select",
+     "label": "Kolor",
+     "default": "white",
+     "options": [
+      "white",
+      "accent",
+      "up",
+      "down"
+     ]
+    },
+    {
+     "key": "strength",
+     "kind": "number",
+     "label": "Siła",
+     "default": 0.85,
+     "min": 0.1,
+     "max": 1
+    }
+   ]
+  },
+  {
+   "id": "ranking",
+   "name": "Ranking (lista 1–10)",
+   "hint": "Numerowana lista; logo wyskakuje i leci na swoje miejsce",
+   "place": [
+    0.5,
+    0.5
+   ],
+   "w": 1,
+   "duration_ms": 15000,
+   "anim_in": "fade",
+   "anim_out": "fade",
+   "params": [
+    {
+     "key": "title",
+     "kind": "text",
+     "label": "Tytuł",
+     "default": "RANKING KRYPTOWALUT"
+    },
+    {
+     "key": "entries",
+     "kind": "textarea",
+     "label": "Pozycje (jedna w linii: „9 Aster @1.2”, czas w s od początku grafiki)",
+     "default": "10 Bitcoin @0.5\n9 Ethereum @3\n8 Solana @5.5"
+    },
+    {
+     "key": "places",
+     "kind": "number",
+     "label": "Liczba miejsc",
+     "default": 10,
+     "min": 3,
+     "max": 10
+    },
+    {
+     "key": "side",
+     "kind": "select",
+     "label": "Podpis po stronie",
+     "default": "left",
+     "options": [
+      "left",
+      "right"
+     ]
+    },
+    {
+     "key": "suffix",
+     "kind": "text",
+     "label": "Znak po nazwie w nagłówku",
+     "default": "?"
+    },
+    {
+     "key": "pop_y",
+     "kind": "number",
+     "label": "Wysokość wyskoku logo",
+     "default": 0.6,
+     "min": 0.2,
+     "max": 0.85
+    }
+   ]
+  },
+  {
+   "id": "tier_list",
+   "name": "Tier lista (S–F)",
+   "hint": "Rzędy S–F, które zapełniają się w trakcie rolki",
+   "place": [
+    0.5,
+    0.5
+   ],
+   "w": 1,
+   "duration_ms": 15000,
+   "anim_in": "fade",
+   "anim_out": "fade",
+   "params": [
+    {
+     "key": "title",
+     "kind": "text",
+     "label": "Tytuł",
+     "default": ""
+    },
+    {
+     "key": "tiers",
+     "kind": "text",
+     "label": "Rzędy (np. S A B C D F)",
+     "default": "S A B C D F"
+    },
+    {
+     "key": "entries",
+     "kind": "textarea",
+     "label": "Pozycje (jedna w linii: „9 Aster @1.2”, czas w s od początku grafiki)",
+     "default": "S Bitcoin @0.5\nA Ethereum @3\nF Memecoiny @5.5"
+    },
+    {
+     "key": "board_y",
+     "kind": "number",
+     "label": "Położenie tabeli",
+     "default": 0.58,
+     "min": 0.3,
+     "max": 0.8
+    },
+    {
+     "key": "suffix",
+     "kind": "text",
+     "label": "Znak po nazwie w nagłówku",
+     "default": ""
+    },
+    {
+     "key": "pop_y",
+     "kind": "number",
+     "label": "Wysokość wyskoku logo",
+     "default": 0.3,
+     "min": 0.2,
+     "max": 0.85
+    }
+   ]
+  }
+ ],
+ "anim_in": [
+  "pop",
+  "slide_up",
+  "slide_down",
+  "slide_left",
+  "slide_right",
+  "zoom_blur",
+  "wipe",
+  "drop",
+  "stamp",
+  "fade",
+  "none"
+ ],
+ "anim_out": [
+  "fade",
+  "pop",
+  "slide_up",
+  "slide_down",
+  "slide_left",
+  "slide_right",
+  "zoom_blur",
+  "wipe",
+  "none"
+ ],
+ "idle": [
+  "auto",
+  "float",
+  "pulse",
+  "sway",
+  "none"
+ ]
+}

@@ -27,11 +27,26 @@ interface Props {
   reelId: string;
   spec: ReelSpec;
   variant: number;
+  clockMs: number;
   onSpec: (s: ReelSpec) => void;
 }
 
+/** "✨ Dopracuj z AI": the whole reel through the assistant in director mode, after the cost is shown. */
+export async function director(reelId: string, clockMs: number) {
+  try {
+    const body = { text: "", mode: "director" as const, clock_ms: Math.round(clockMs) };
+    const est = await api.assistEstimate(reelId, body);
+    const cost = est.free ? "0 zł" : est.cost_pln === null ? t("assist.unknownCost") : `≈${est.cost_pln} zł`;
+    const who = t(`assist.providers.${est.provider}`);
+    if (!window.confirm(t("assist.directorConfirm", { who, cost }))) return;
+    await api.assist(reelId, { ...body, confirm_cost: true });
+  } catch (e) {
+    window.alert((e as Error).message);
+  }
+}
+
 /** Effects recipes (ADR 0007 §9) and variety (§7): one click for a whole look. */
-export function EffectsPanel({ reelId, spec, variant, onSpec }: Props) {
+export function EffectsPanel({ reelId, spec, variant, clockMs, onSpec }: Props) {
   const { data: effects = [] } = useEffects();
   const g = spec.graphics;
   const current = g.recipe ?? "";
@@ -47,6 +62,15 @@ export function EffectsPanel({ reelId, spec, variant, onSpec }: Props) {
     <section>
       <div className="mb-1 flex items-center justify-between gap-2">
         <span className="label">{t("editor.effects.title")}</span>
+        <span className="flex-1" />
+        <button
+          type="button"
+          className="btn px-2 py-1 text-xs text-ai"
+          title={t("assist.directorHint")}
+          onClick={() => director(reelId, clockMs)}
+        >
+          ✨ {t("assist.director")}
+        </button>
         <button
           type="button"
           className="btn px-2 py-1 text-xs text-ai"

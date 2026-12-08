@@ -19,12 +19,27 @@ from studioflow_core.db.models import Format, Job, Reel
 from studioflow_core.db.session import Database
 from studioflow_core.events import EventBus
 from studioflow_core.jobs.engine import JobEngine
-from studioflow_core.schemas import CaptionStyle, ReelCreate, ReelOut, ReelPatch, ReelSpec, SuggestIn
+from studioflow_core.schemas import (
+    AiCost,
+    AssistIn,
+    CaptionStyle,
+    ChangeIn,
+    ChangeOut,
+    ReelCreate,
+    ReelOps,
+    ReelOut,
+    ReelPatch,
+    ReelSpec,
+    SuggestIn,
+)
+from studioflow_core.services import assist as assist_ctx
+from studioflow_core.services import changes as change_ops
 from studioflow_core.services import timemap
 from studioflow_core.services.settings import SettingsService
 from studioflow_core.services.system import ensure_space
 
 if TYPE_CHECKING:
+    from studioflow_core.services.ai import AiService
     from studioflow_core.services.assets import AssetService
 
 log = logging.getLogger(__name__)
@@ -51,6 +66,7 @@ def reel_to_out(r: Reel) -> ReelOut:
         graphics=r.graphics or [],
         camera=r.camera or [],
         variety=r.variety or {},
+        changes=[ChangeOut.model_validate({k: v for k, v in c.items() if k != "before"}) for c in (r.changes or [])],
         outputs=r.outputs or {},
         created_at=r.created_at.isoformat() if r.created_at else None,
         updated_at=r.updated_at.isoformat() if r.updated_at else None,
@@ -109,6 +125,7 @@ def shift_graphics(items: list[dict[str, Any]], delta_ms: int, length_ms: int | 
     return out
 
 
+CHANGES_KEPT = 30  # change sets remembered per reel (with what they touched, for undo)
 HANDLE_MS = 10_000  # kept around a requested range by ingest.source@1 (widening needs no new download)
 HOOK_MS = 2400
 
@@ -227,6 +244,11 @@ class ReelService:
         self.assets: AssetService | None = None  # set by the Hub (avoids an import cycle)
         self.ui_dist: Path | None = None  # UI build with the motion engine page (set by the Hub)
         self.effects: dict[str, dict[str, Any]] = {}  # effects/*.yaml (set by the Hub)
+        self.catalog_path: Path | None = None  # dist/motion-catalog.json of the UI build (set by the Hub)
+        self.prompts_dir: Path | None = None
+        self.ai: AiService | None = None  # costs and the LLM provider (set by the Hub)
+        self._catalog: tuple[float, dict[str, Any]] | None = None
+        engine.when_done("reel-assist", self._assisted)
         engine.when_done("reel-suggest", self._suggested)
         engine.when_done("reel-prepare", self._prepared)
         engine.when_done("reel-render", self._rendered)
@@ -711,6 +733,171 @@ class ReelService:
             self._publish(r)
         if autopilot:
             self._deliver(reel.id)
+
+    # -- change sets (ReelOps@1, ADR 0007 §1) ------------------------------------------------
+    def catalog(self) -> dict[str, Any]:
+        """The template catalog from the UI build (cached until the file changes)."""
+        path = self.catalog_path
+        if path is None or not path.is_file():
+            raise ConflictError("Brak katalogu szablonów: zbuduj interfejs (StudioFlow.bat robi to sam)")
+        mtime = path.stat().st_mtime
+        if self._catalog is None or self._catalog[0] != mtime:
+            self._catalog = (mtime, json.loads(path.read_text(encoding="utf-8")))
+        return self._catalog[1]
+
+    def apply_change(self, reel_id: str, req: ChangeIn) -> ReelOut:
+        """Apply ReelOps as one proposed change set. Fails when nothing could be applied."""
+        reel = self.get(reel_id)
+        if reel.status != "ready" or not reel.media:
+            raise ConflictError("Rolka nie jest jeszcze gotowa")
+        change_id = uuid.uuid4().hex[:12]
+        layers = change_ops.Layers(
+            [g.model_dump() for g in reel.graphics], [c.model_dump() for c in reel.camera],
+            [c.model_dump() for c in reel.captions or []], reel_length(reel.media),
+        )  # fmt: skip
+        res = change_ops.apply(layers, req.ops, self.catalog(), change_id, recipes=set(self.effects))
+        if not res.items and not res.recipes:
+            raise ValueError("; ".join(res.errors) or "Nic do zmiany")
+        record = {"id": change_id, "title": req.title[:200], "source": req.source, "status": "proposed",
+                  "created_at": datetime.now().astimezone().isoformat(timespec="seconds"), "items": res.items,
+                  "notes": res.notes[:20], "errors": res.errors[:20], "before": res.before}  # fmt: skip
+        with self.db.session() as s:
+            r = s.get(Reel, reel_id)
+            if r is None:
+                raise NotFoundError(reel_id)
+            r.graphics, r.camera, r.captions = res.layers.graphics, res.layers.camera, res.layers.captions
+            r.changes = [*(r.changes or []), record][-CHANGES_KEPT:]
+            out = self._publish(r)
+        for recipe in res.recipes:
+            self.suggest_graphics(reel_id, SuggestIn(recipe=recipe))
+        return out
+
+    def _change_layers(self, reel_id: str, change_id: str | None, action: str) -> ReelOut:
+        with self.db.session() as s:
+            r = s.get(Reel, reel_id)
+            if r is None:
+                raise NotFoundError(reel_id)
+            sets = list(r.changes or [])
+            if change_id is None:  # undo: the newest one that is not undone yet
+                change = next((c for c in reversed(sets) if c["status"] != "rejected"), None)
+                if change is None:
+                    raise ConflictError("Nie ma czego cofnąć")
+            else:
+                change = next((c for c in sets if c["id"] == change_id), None)
+                if change is None:
+                    raise NotFoundError(change_id)
+            layers = change_ops.Layers(list(r.graphics or []), list(r.camera or []), list(r.captions or []), 0)
+            if action == "approve":
+                layers, status = change_ops.approve(layers, change), "approved"
+            else:
+                layers, status = change_ops.reject(layers, change), "rejected"
+            r.graphics, r.camera, r.captions = layers.graphics, layers.camera, layers.captions
+            r.changes = [{**c, "status": status} if c["id"] == change["id"] else c for c in sets]
+            return self._publish(r)
+
+    def approve_change(self, reel_id: str, change_id: str) -> ReelOut:
+        return self._change_layers(reel_id, change_id, "approve")
+
+    def reject_change(self, reel_id: str, change_id: str) -> ReelOut:
+        return self._change_layers(reel_id, change_id, "reject")
+
+    def undo_change(self, reel_id: str) -> ReelOut:
+        return self._change_layers(reel_id, None, "reject")
+
+    # -- the assistant's AI request (ADR 0007 §4) ---------------------------------------------
+    def _assist_prompt(self, reel: ReelOut, req: AssistIn) -> dict[str, str]:
+        if self.prompts_dir is None:
+            raise ConflictError("Brak katalogu promptów")
+        client = ""
+        if reel.format_id:
+            with self.db.session() as s:
+                fmt = s.get(Format, reel.format_id)
+                client = fmt.client if fmt else ""
+        recipe = self.effects.get(reel.spec.graphics.recipe or "")
+        command = req.text
+        if req.mode == "director":
+            style = f"przepis „{recipe['name']}”: {recipe.get('description', '')}" if recipe else "styl domowy klienta"
+            command = f"Dopracuj całą rolkę ({style}). {req.text}".strip()
+        return assist_ctx.render(
+            self.prompts_dir / assist_ctx.PROMPT, catalog=self.catalog(), recipes=self.effects, client=client,
+            layout=reel.spec.layout, length_ms=reel_length(reel.media),
+            captions=[c.model_dump() for c in reel.captions or []],
+            graphics=[g.model_dump() for g in reel.graphics], camera=[c.model_dump() for c in reel.camera],
+            command=command, playhead_ms=req.clock_ms, director=req.mode == "director",
+        )  # fmt: skip
+
+    def assist_estimate(self, reel_id: str, req: AssistIn) -> AiCost:
+        if self.ai is None:
+            raise ConflictError("AI niedostępne")
+        reel = self.get(reel_id)
+        provider, model = self.ai.provider()
+        if provider == "none":
+            raise ConflictError("Wybierz dostawcę AI w Ustawienia → AI (albo pisz polecenia, które Hub zna bez AI)")
+        tokens = assist_ctx.estimate_tokens(self._assist_prompt(reel, req))
+        return self.ai.cost(provider, model, tokens, assist_ctx.EST_OUTPUT_TOKENS, estimate=True)
+
+    def assist(self, reel_id: str, req: AssistIn) -> dict[str, Any]:
+        """An AI request: the LLM turns the command into ReelOps, applied as a proposal when done."""
+        assert self.ai is not None
+        reel = self.get(reel_id)
+        if reel.status != "ready" or not reel.media:
+            raise ConflictError("Rolka nie jest jeszcze gotowa")
+        est = self.assist_estimate(reel_id, req)
+        if not est.free and not req.confirm_cost:
+            raise ConflictError(f"Płatny krok AI (ok. {est.cost_pln} zł): potwierdź koszt")
+        self.ai.check_budget(est)
+        prompt = self._assist_prompt(reel, req)
+        dest = self.data_dir / "reels" / reel.id / f"assist-{uuid.uuid4().hex[:8]}.json"
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_text(json.dumps(prompt, ensure_ascii=False), encoding="utf-8")
+        title = ("Dopracuj z AI" if req.mode == "director" else f"Asystent: {req.text}")[:200]
+        return self.engine.submit(
+            "reel-assist",
+            title=f"{title} · {reel.title}"[:300],
+            owner=f"reel:{reel.id}",
+            params={
+                "reel_id": reel.id,
+                "prompt_path": str(dest),
+                "schema": assist_ctx.SCHEMA,
+                "llm_settings": self.ai.llm_settings(),
+                "nonce": dest.stem,
+                "change_title": title,
+                "mode": req.mode,
+            },
+        )
+
+    def _assist_state(self, reel_id: str, state: dict[str, Any]) -> None:
+        with self.db.session() as s:
+            r = s.get(Reel, reel_id)
+            if r is not None:
+                r.outputs = {**(r.outputs or {}), "assist": state}
+                self._publish(r)
+
+    def _assisted(self, job: Job) -> None:
+        reel_id = job.params["reel_id"]
+        if job.status != "done" or not job.result:
+            msg = (job.error or {}).get("message", "AI nie odpowiedziało")
+            self._assist_state(reel_id, {"status": "failed", "error": msg, "job": job.id})
+            return
+        if self.ai is not None:
+            try:
+                self.ai.record_job(job, "assist")
+            except Exception:
+                log.exception("AI usage not recorded")
+        try:
+            data = json.loads(Path(job.result["steps"]["llm"]["result_path"]).read_text(encoding="utf-8"))
+            summary = str(data.get("summary") or "")
+            if not data.get("ops"):
+                self._assist_state(reel_id, {"status": "empty", "summary": summary, "job": job.id})
+                return
+            ops: ReelOps = assist_ctx.from_flat(data)
+            source = "director" if job.params.get("mode") == "director" else "ai"
+            self.apply_change(reel_id, ChangeIn(title=job.params["change_title"], source=source, ops=ops))
+            self._assist_state(reel_id, {"status": "done", "summary": summary, "job": job.id})
+        except (ValueError, KeyError, OSError, ConflictError) as exc:
+            log.warning("assistant result not applied: %s", exc)
+            msg = f"Nie udało się zastosować zmian AI: {exc}"
+            self._assist_state(reel_id, {"status": "failed", "error": msg, "job": job.id})
 
     def relayout(self, reel_id: str, merge_range: tuple[int, int] | None = None) -> dict[str, Any]:
         """Re-chunk captions from the transcript with the current style. Without ``merge_range``

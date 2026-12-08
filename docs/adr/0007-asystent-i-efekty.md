@@ -1,6 +1,6 @@
 # ADR 0007: Asystent montażu, wyzwalacze z treści i efekty „wow”
 
-- Status: **przyjęta, w realizacji** (2026-12-08). Kolejność wdrożenia w [`docs/plan-ulepszen.md`](../plan-ulepszen.md) §7. Zrobione: sesje E1 (kamera, błysk; bez `ReelOps@1`) i E2 (przepisy, różnorodność, puste miejsca); szczegóły w §13.
+- Status: **przyjęta, w realizacji** (2026-12-08). Kolejność wdrożenia w [`docs/plan-ulepszen.md`](../plan-ulepszen.md) §7. Zrobione: sesje E1 (kamera, błysk), E2 (przepisy, różnorodność, puste miejsca) i E3 (`ReelOps@1`, zestawy zmian, asystent z parserem „Bez AI” i zapytaniem do AI, „Dopracuj z AI”); szczegóły w §13.
 - Data: 2026-12-08
 - Powiązane: [ADR 0002](0002-grafiki-v1.md) (biblioteka), [ADR 0003](0003-clip-radar-autopilot-llm.md) (LLM, koszty), [ADR 0004](0004-grafiki-v2-motion.md) (silnik motion), [ADR 0005](0005-napisy-kinetyczne.md) (napisy), [ADR 0006](0006-surowka-do-rolki.md) (cięcia, timemap)
 - Zastępuje zapowiadany osobny ADR o przebitkach (plan, Q5): źródła, licencje i wycinanie tła opisuje tu §9 i §11.
@@ -367,4 +367,18 @@ Dlatego:
 - **UI**: sekcja „Efekty” (karty, „Przelosuj” `R`, suwak, próg), pasek pod filmem, `Ctrl+K` „Przepis: …” i „Przelosuj propozycje”.
 
 **Odłożone z E2:** poprawki stylu napisów w przepisie (zmieniałyby zatwierdzony styl, a nie propozycję: poczekają na zestawy zmian z `ReelOps@1` w E3), reguły klienta z §7 (zakazane szablony, limity) i animowane miniatury kart. Szablony `breaking`, glitch i wstrząs z przepisów Breaking news i Hype dojdą w E7 (F8).
+
+**Sesja E3 (2026-12-08): asystent montażu i zestawy zmian** [Z]
+
+- **`ReelOps@1`** (`core/studioflow_core/schemas.py`): `add_graphic`, `edit_graphic`, `remove_graphic`, `camera` (punch/push), `fx` (błysk), `caption` (wyróżnienie słów), `recipe`. Kotwica: numer słowa napisów, fraza z numerem wystąpienia, czas w ms albo początek/koniec rolki. Cel edycji: id, szablon i numer kolejny (`nth`, −1 = ostatni).
+- **Zestawy zmian** (`services/changes.py`, kolumna `reels.changes`, migracja 0007): rdzeń rozwiązuje kotwice, sprawdza parametry z katalogiem szablonów, stosuje operacje jako propozycje (`approved: false`, pole `change` w grafice i ruchu kamery) i zapamiętuje stan sprzed zmiany każdego dotkniętego elementu. Zatwierdzenie (`A`) zatwierdza elementy zestawu, odrzucenie (`X`) przywraca stan sprzed, `Ctrl+Z` odrzuca najnowszy nieodrzucony zestaw (także zatwierdzony). Pamięć: 30 zestawów na rolkę. Operacja, której nie da się wykonać, trafia do `errors` zestawu („3. Nie ma grafiki »ranking«”), reszta się stosuje. Zestaw bez żadnej zmiany to błąd 422.
+- **Katalog szablonów** z buildu UI (`apps/desktop/src/motion/catalog.ts` → `dist/motion-catalog.json`, wtyczka Vite przy `closeBundle`): nazwy, miejsca, czasy, parametry z typami i opcjami. Ten sam plik czyta rdzeń (walidacja) i prompt. Test UI pilnuje zgodności z kopią w `core/tests/fixtures`.
+- **Parser „Bez AI”** w UI (`lib/assist/parse.ts`): czasowniki (dodaj/pokaż, usuń, przesuń, wydłuż/skróć, podkreśl/wyróżnij, zoom/przybliż/najazd, błysk, „zrób z tego …”), czas („0:12”, „0:05–0:09”, „przez 3 s”, „gdy mówi o …”, „na początku/końcu”, „tutaj”), liczby mówione („64k”, „85 tysięcy”, „1,2 mln”, „+40%”), coiny, kolory, kolejność („drugą plakietkę”). Linia podglądu przed Enterem mówi, co się stanie i kiedy.
+- **Zapytanie do AI**: polecenia, których parser nie zna, idą do joba `reel-assist` (`llm.structured@1`, prompt `prompts/reel-assist@1.md`). LLM dostaje płaski schemat (parametry jako lista `key/value`, bo nie każdy dostawca przyjmuje słowniki o dowolnych kluczach), rdzeń zamienia go na `ReelOps@1` i waliduje. Koszt widać w linii podglądu, zanim padnie Enter; płatny dostawca wymaga `confirm_cost`, budżet jak w radarze, koszt zapisywany jako „assist”.
+- **„✨ Dopracuj z AI”** (sekcja „Efekty”, `Ctrl+K`): te same rury w trybie reżysera (`DIRECTOR_RULES` w prompcie: przejrzyj całą rolkę w stylu przepisu, popraw rytm, nie dubluj), z kosztorysem w oknie potwierdzenia.
+- **UI**: pole „Powiedz, co zmienić…” pod filmem (`/`, historia `↑`, zapisane polecenia ☆ jako przyciski), pasek zestawów (✓/✗, `A`/`X`, „Cofnij” `Ctrl+Z`), `Ctrl+K` „Asystent: <tekst>”.
+
+**Odstępstwa od projektu:** schemat `ReelOps@1` jest w rdzeniu, nie w SDK (SDK nie ma zależności od Pydantic, a operacje stosuje tylko rdzeń). Nie ma wtyczki `sf.assist`: prompt składa rdzeń z szablonu w `prompts/` (jak test AI), a LLM wołany jest przez możliwość `llm.structured@1`, więc niezmiennik „bez logiki AI w rdzeniu” zostaje. `assist.resolve@1` niepotrzebne: kotwice i parametry rozwiązuje deterministyczny kod zestawów zmian. „Zapisz jako przepis” zastąpiły zapisane polecenia (przepis z kilku poleceń wróci, gdy przepisy dostaną operacje, E8).
+
+**Odłożone z E3:** operacje `cut` (A7 z planu §5), `sfx` i `style` (w sesjach, które je wprowadzają), dane rynkowe w poleceniach („pokaż MACD”, `market.ohlc@1`), osobny prompt reżysera `reel-director@1` (na razie tryb w `reel-assist@1`) i zbiór 40 poleceń testowych od brata (dla-brata §8).
 

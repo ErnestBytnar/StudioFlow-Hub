@@ -23,6 +23,15 @@ export type GraphicItem = components["schemas"]["GraphicItem-Output"];
 export type CameraMove = components["schemas"]["CameraMove-Output"];
 export type Effect = components["schemas"]["EffectOut"];
 export type SuggestIn = Partial<components["schemas"]["SuggestIn"]>;
+export type ChangeSet = components["schemas"]["ChangeOut"];
+export type AssistIn = Pick<components["schemas"]["AssistIn"], "text"> &
+  Partial<components["schemas"]["AssistIn"]>;
+/** ReelOps@1 as the assistant builds it (the core validates every op). */
+export type ChangeIn = {
+  title: string;
+  source: "parser" | "ai" | "director" | "manual";
+  ops: { version: 1; ops: { op: string }[]; summary?: string };
+};
 export type GraphicDefaults = components["schemas"]["GraphicDefaults-Output"];
 export type AssetRole = "main" | "thumb" | "base" | "reveal" | "data";
 export type Brand = components["schemas"]["Brand-Output"];
@@ -132,6 +141,15 @@ export const api = {
   suggestGraphics: (id: string, body?: SuggestIn) =>
     request<Job>("POST", `/api/reels/${id}/suggest-graphics`, body),
   effects: () => request<Effect[]>("GET", "/api/effects"),
+  applyChange: (id: string, body: ChangeIn) => request<Reel>("POST", `/api/reels/${id}/changes`, body),
+  approveChange: (id: string, change: string) =>
+    request<Reel>("POST", `/api/reels/${id}/changes/${change}/approve`),
+  rejectChange: (id: string, change: string) =>
+    request<Reel>("POST", `/api/reels/${id}/changes/${change}/reject`),
+  undoChange: (id: string) => request<Reel>("POST", `/api/reels/${id}/changes/undo`),
+  assistEstimate: (id: string, body: AssistIn) =>
+    request<AiCost>("POST", `/api/reels/${id}/assist/estimate`, body),
+  assist: (id: string, body: AssistIn) => request<Job>("POST", `/api/reels/${id}/assist`, body),
   job: (id: string) => request<Job>("GET", `/api/jobs/${id}`),
   assets: (p: { client?: string; q?: string; kind?: string } = {}) => {
     const qs = new URLSearchParams(

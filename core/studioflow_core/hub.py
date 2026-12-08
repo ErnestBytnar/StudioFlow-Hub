@@ -66,9 +66,12 @@ class Hub:
         self.reels.assets = self.assets
         self.reels.ui_dist = config.ui_dist
         self.reels.effects = load_effects(config.effects_dir)
+        self.reels.catalog_path = config.ui_dist / "motion-catalog.json"
+        self.reels.prompts_dir = config.prompts_dir
         self.keys = KeyStore(memory=config.memory_secrets)
         self.host.secret = self.keys.get
         self.ai = AiService(self.db, self.engine, self.router, self.settings, self.keys, config.data_dir / "scratch")
+        self.reels.ai = self.ai
         self.radar = RadarService(
             self.db, self.engine, self.bus, self.settings, self.ai, self.reels, config.data_dir, config.prompts_dir
         )

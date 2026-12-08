@@ -22,7 +22,9 @@ import { type CutMedia, piecesOf, pieceZoom, reelLength, skipTo, toReel, toSourc
 import { CAPTION_PRESETS, EMPHASIS_MODES } from "../motion/captions";
 import { CLIENT_LOOKS, type ClientLook } from "../motion/looks";
 import { useUi } from "../store";
+import { AssistBar } from "./AssistBar";
 import { CameraPanel, newCameraMove } from "./CameraPanel";
+import { ChangesBar } from "./ChangesBar";
 import { DynamicsBar } from "./DynamicsBar";
 import { applyRecipe, EffectsPanel, reroll } from "./EffectsPanel";
 import { GraphicsOverlay } from "./GraphicsOverlay";
@@ -389,6 +391,8 @@ function Editor({ reel }: { reel: Reel }) {
               )}
             </SourceStage>
             <DynamicsBar reelId={reel.id} lengthMs={lengthMs} dynamics={dynamics} onSeek={seek} />
+            <AssistBar reel={reel} clockMs={clock} lengthMs={lengthMs} onSeek={seek} />
+            <ChangesBar reel={reel} />
             {!videoOk && <p className="mt-1 text-xs text-warn">{t("editor.noVideo")}</p>}
             {videoOk && (
               <div className="mt-2 flex items-center gap-3">
@@ -519,6 +523,7 @@ function Editor({ reel }: { reel: Reel }) {
           reelId={reel.id}
           spec={spec}
           variant={Number(reel.variety?.reroll ?? 0)}
+          clockMs={clock}
           onSpec={updateSpec}
         />
 

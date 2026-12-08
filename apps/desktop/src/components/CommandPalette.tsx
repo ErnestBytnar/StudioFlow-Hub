@@ -1,15 +1,17 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { Command } from "cmdk";
+import { useState } from "react";
 import { api } from "../api/client";
 import { t } from "../i18n";
 import { useUi } from "../store";
-import { useEffects } from "./EffectsPanel";
+import { director, useEffects } from "./EffectsPanel";
 
 export function CommandPalette() {
   const { paletteOpen, setPalette, setView, focusNewReel, focusNewRadar, reelId, radarId, view, toggleJobs } =
     useUi();
   const qc = useQueryClient();
   const { data: effects = [] } = useEffects();
+  const [search, setSearch] = useState("");
   const run = (fn: () => void) => () => {
     setPalette(false);
     fn();
@@ -25,6 +27,8 @@ export function CommandPalette() {
       className="fixed left-1/2 top-24 z-50 w-[520px] -translate-x-1/2 overflow-hidden rounded-lg border border-line bg-bg-1 shadow-2xl"
     >
       <Command.Input
+        value={search}
+        onValueChange={setSearch}
         placeholder={t("palette.placeholder")}
         className="w-full border-b border-line bg-transparent px-4 py-3 outline-none"
       />
@@ -61,6 +65,16 @@ export function CommandPalette() {
                   fn: () => window.dispatchEvent(new Event("sf:camera-here")),
                 },
                 { label: t("palette.reroll"), fn: () => window.dispatchEvent(new Event("sf:reroll")) },
+                { label: t("palette.director"), fn: () => director(reelId, 0) },
+                ...(search.trim().length >= 3
+                  ? [
+                      {
+                        label: t("palette.assist", { text: search.trim() }),
+                        fn: () =>
+                          window.dispatchEvent(new CustomEvent("sf:assist", { detail: search.trim() })),
+                      },
+                    ]
+                  : []),
                 ...[{ id: "", name: t("editor.effects.house") }, ...effects].map((e) => ({
                   label: t("palette.recipe", { name: e.name }),
                   fn: () => window.dispatchEvent(new CustomEvent("sf:recipe", { detail: e.id })),

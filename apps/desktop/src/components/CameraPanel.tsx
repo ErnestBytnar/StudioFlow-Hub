@@ -28,6 +28,7 @@ export function newCameraMove(atMs: number, lengthMs: number): CameraMove {
     focus_y: null,
     approved: true,
     note: "",
+    change: "",
   };
 }
 

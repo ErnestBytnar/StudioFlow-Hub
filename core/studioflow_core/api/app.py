@@ -11,7 +11,7 @@ import subprocess
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, PlainTextResponse
@@ -23,12 +23,15 @@ from studioflow_core.db.models import Job
 from studioflow_core.hub import Hub
 from studioflow_core.jobs.engine import job_to_dict
 from studioflow_core.schemas import (
+    AiCost,
     AiStatus,
     AppSettings,
     AssetImportIn,
     AssetJobOut,
     AssetOut,
     AssetPatch,
+    AssistIn,
+    ChangeIn,
     ChartIn,
     CleanupRequest,
     EffectOut,
@@ -330,6 +333,41 @@ def create_app(hub: Hub) -> FastAPI:
     @errors
     def suggest_graphics(reel_id: str, body: SuggestIn | None = None) -> JobOut:
         return JobOut.model_validate(hub.reels.suggest_graphics(reel_id, body))
+
+    @app.post("/api/reels/{reel_id}/changes", dependencies=secured, tags=["reels"])
+    @errors
+    def apply_change(reel_id: str, body: ChangeIn) -> ReelOut:
+        return hub.reels.apply_change(reel_id, body)
+
+    @app.post("/api/reels/{reel_id}/changes/undo", dependencies=secured, tags=["reels"])
+    @errors
+    def undo_change(reel_id: str) -> ReelOut:
+        return hub.reels.undo_change(reel_id)
+
+    @app.post("/api/reels/{reel_id}/changes/{change_id}/approve", dependencies=secured, tags=["reels"])
+    @errors
+    def approve_change(reel_id: str, change_id: str) -> ReelOut:
+        return hub.reels.approve_change(reel_id, change_id)
+
+    @app.post("/api/reels/{reel_id}/changes/{change_id}/reject", dependencies=secured, tags=["reels"])
+    @errors
+    def reject_change(reel_id: str, change_id: str) -> ReelOut:
+        return hub.reels.reject_change(reel_id, change_id)
+
+    @app.post("/api/reels/{reel_id}/assist/estimate", dependencies=secured, tags=["reels"])
+    @errors
+    def assist_estimate(reel_id: str, body: AssistIn) -> AiCost:
+        return hub.reels.assist_estimate(reel_id, body)
+
+    @app.post("/api/reels/{reel_id}/assist", dependencies=secured, tags=["reels"])
+    @errors
+    def assist(reel_id: str, body: AssistIn) -> JobOut:
+        return JobOut.model_validate(hub.reels.assist(reel_id, body))
+
+    @app.get("/api/catalog", dependencies=secured, tags=["reels"])
+    @errors
+    def catalog() -> dict[str, Any]:
+        return hub.reels.catalog()
 
     @app.get("/api/effects", dependencies=secured, tags=["reels"])
     def effects() -> list[EffectOut]:

@@ -1,7 +1,7 @@
 # StudioFlow Hub – instrukcja dla brata
 
 > Dokument roboczy, uzupełniany przy każdej zmianie w Hubie. Gotowa wersja zostanie przekazana na końcu.
-> Ostatnia aktualizacja: 2026-12-08 (przepisy efektów, „Przelosuj”, suwak „Spójny ↔ Odważny”, puste miejsca; kamera: płynne zbliżenia na akcentach i najazd na hook, szablon „Błysk”; markery w Resolve: cięcia, hook, grafiki, napisy do sprawdzenia; transkrypcja bez CUDA, gdy biblioteki GPU się nie zainstalują).
+> Ostatnia aktualizacja: 2026-12-08 (asystent montażu: polecenia słowami, zestawy zmian z cofaniem, „Dopracuj z AI”; przepisy efektów, „Przelosuj”, suwak „Spójny ↔ Odważny”, puste miejsca; kamera: płynne zbliżenia na akcentach i najazd na hook, szablon „Błysk”; markery w Resolve: cięcia, hook, grafiki, napisy do sprawdzenia; transkrypcja bez CUDA, gdy biblioteki GPU się nie zainstalują).
 
 ## 1. Jednorazowe przygotowanie
 
@@ -159,6 +159,23 @@ W polu „Klient” możesz przypisać grafikę do klienta (np. jego logo). Pust
 - Hub pamięta wygląd **10 ostatnich rolek klienta** i unika powtórek, żeby kolejne rolki nie wyglądały identycznie.
 - **Przepis i suwak zapisuje „Zaktualizuj format”**, a autopilot stosuje przepis z formatu sam.
 
+**Asystent: „Powiedz, co zmienić…”** (pole pod filmem, klawisz **/**). Piszesz polecenie po polsku, Enter, a zmiana pojawia się na fioletowo jako propozycja.
+
+- Polecenia, które Hub zna **bez AI** (natychmiast i za darmo; linia pod polem pokazuje „Bez AI · …” i czas):
+  - `dodaj linię wsparcia na 64k od 0:12`, `linia oporu 85 tysięcy 0:05–0:09`
+  - `pokaż cenę BTC 82 tysiące gdy mówi o ATH`, `dodaj liczbę +40% na zielono tutaj`
+  - `dodaj plakietkę solany na początku`, `pieczątka „uwaga” przy słowie spadki`, `tytuł „Nikt wam *tego* nie powie” przez 3 s`
+  - `strzałka w dół „TU ODBICIE” 0:07`, `wezwanie „Obserwuj po więcej” na końcu`, `dodaj pasek postępu`
+  - `zoom na wykres przez 3 s`, `przybliż o 30% gdy mówi o ATH`, `powolny najazd na początku`, `błysk na 0:12`
+  - `usuń drugą plakietkę`, `usuń ostatnią grafikę`, `wydłuż tytuł o 2 s`, `przesuń plakietkę na 0:15`, `przesuń pierwszą plakietkę wyżej`
+  - `podkreśl ATH`, `wyróżnij „no więc”`, `zrób z tego Hype`
+  „tutaj” albo brak czasu = miejsce odtwarzania.
+- Resztę („niech logo coina przeleci do rogu”, „zrób to bardziej dynamiczne w drugiej połowie”) Hub wysyła do **AI** (dostawca z Ustawienia → AI). Linia pod polem pokazuje wtedy dostawcę i **koszt przed Enterem** (Gemini: 0 zł).
+- Pod polem pojawia się **pasek zmian**: „✓ Zatwierdź” (klawisz **A**), „✗ Odrzuć” (**X**). Odrzucenie przywraca dokładnie to, co było. **Ctrl+Z** cofa ostatnią zmianę, także zatwierdzoną. Jeśli części polecenia nie dało się wykonać, pasek pokazuje „pominięte: N” (szczegóły po najechaniu myszą).
+- **↑** przywołuje poprzednie polecenia, **☆** zapisuje polecenie jako przycisk pod polem (np. Twoje stałe „zoom na wykres przez 3 s”).
+- `Ctrl+K`: wpisz polecenie i wybierz „Asystent: …”.
+- **„✨ Dopracuj z AI”** (sekcja „Efekty”): AI przegląda całą rolkę w stylu wybranego przepisu i proponuje poprawki (grafiki, kamera, wyróżnienia). Najpierw pokaże koszt. Zatwierdzasz albo odrzucasz całość jak wyżej.
+
 **Puste miejsca** (cienki pasek pod suwakiem filmu). Pomarańczowe fragmenty to miejsca, gdzie **obraz nie zmienia się dłużej niż próg** (cięcie, grafika i ruch kamery liczą się jako zmiana; propozycje dopiero po zatwierdzeniu). Obok: „Zmiana obrazu średnio co X s”.
 - Kliknij pomarańczowy fragment, żeby do niego przejść.
 - **„Wypełnij”** proponuje zbliżenia (na najdłuższych słowach) i grafiki **tylko w pustych miejscach**. Reszta rolki zostaje.
@@ -259,6 +276,8 @@ Po pierwszych dniach pracy daj znać:
 - [ ] **Markery:** wyślij do Resolve rolkę po automatycznym cięciu. Czy markery cięć stoją na cięciach, a notatki są czytelne? Czy ich nie jest za dużo? Kolory pasują, czy wolisz inne?
 - [ ] **Przepisy:** wypróbuj każdy przepis na tej samej rolce Kleina, MaxData i Marka. Który pasuje do którego klienta? Co w przepisie jest „nie tak” (za gęsto, za mocne zbliżenia, złe wejścia)? Ustaw przepis w formacie klienta i daj znać, który wybrałeś.
 - [ ] **Przelosuj i suwak:** czy po kilku „R” warianty są ciekawsze, a nie przypadkowe? Przy jakim położeniu suwaka rolki klienta wyglądają jeszcze „jak jego”?
+- [ ] **Asystent — 40 poleceń:** zapisz (w notatniku) ok. 40 poleceń, które naprawdę wydajesz przy montażu rolek klientów, tak jak byś je powiedział („daj tu zoom”, „wywal tę drugą plakietkę”…). Wypróbuj je w polu „Powiedz, co zmienić…” i odeślij listę z dopiskiem przy każdym: „Bez AI” / „AI dobrze” / „AI źle” / „nie zrozumiał”. Z tego rozbuduję parser, żeby najczęstsze polecenia nie kosztowały nic.
+- [ ] **Dopracuj z AI:** na 2–3 gotowych rolkach kliknij „✨ Dopracuj z AI” (z Gemini i, jeśli masz klucz, z Claude). Czy propozycje coś wnoszą, czy tylko zaśmiecają? Ile z nich zatwierdziłeś?
 - [ ] **Puste miejsca:** czy pomarańczowe fragmenty to rzeczywiście nudne momenty? Jaki próg pasuje każdemu klientowi? Czy „Wypełnij” robi z nich coś sensownego?
 - [ ] **Kamera:** kliknij „Zaproponuj” w 2–3 rolkach i zatwierdź zbliżenia. Czy trafiają w mocne słowa, czy jest ich za dużo albo za mało? Czy 118% to dobry „punch-in” dla Twoich klientów (Klein, MaxData, Marek)? Czy w MP4 ruch jest płynny, bez drgań? W Resolve: czy skok na osobnym klipie Ci pasuje, czy wolisz, żeby Hub od razu wstawiał klatki kluczowe?
 - [ ] Czy **grafiki w Resolve** stoją dokładnie tam, gdzie na podglądzie w Hubie, i pojawiają się w dobrym momencie.
