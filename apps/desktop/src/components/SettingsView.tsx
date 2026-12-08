@@ -80,6 +80,7 @@ export function SettingsView() {
         <span className="block text-xs text-lo">{t("settings.cacheHint")}</span>
       </label>
       <AiSection form={form} setForm={setForm} save={() => save.mutateAsync(form)} />
+      <StockKeys />
       <button type="button" className="btn btn-primary" onClick={() => save.mutate(form)}>
         {t("settings.save")}
       </button>
@@ -354,6 +355,78 @@ function AiSection(props: {
           {test.error && <span className="text-err">{(test.error as Error).message}</span>}
         </div>
       )}
+    </section>
+  );
+}
+
+const STOCK_KEYS = [
+  { name: "pexels_api_key", url: "https://www.pexels.com/api/" },
+  { name: "pixabay_api_key", url: "https://pixabay.com/api/docs/" },
+] as const;
+
+/** Free API keys for b-roll search (Pexels, Pixabay), stored in the Windows Credential Manager. */
+function StockKeys() {
+  const qc = useQueryClient();
+  const { data: ai } = useQuery({ queryKey: ["ai"], queryFn: api.ai });
+  const [values, setValues] = useState<Record<string, string>>({});
+  const setKey = useMutation({
+    mutationFn: ({ name, value }: { name: string; value: string }) => api.setSecret(name, value),
+    onSuccess: (st, v) => {
+      qc.setQueryData(["ai"], st);
+      setValues((x) => ({ ...x, [v.name]: "" }));
+    },
+  });
+  const delKey = useMutation({
+    mutationFn: (name: string) => api.deleteSecret(name),
+    onSuccess: (st) => qc.setQueryData(["ai"], st),
+  });
+  return (
+    <section className="space-y-3 rounded border border-line p-4">
+      <div className="label">{t("settings.stock.title")}</div>
+      <p className="text-xs text-lo">{t("settings.stock.hint")}</p>
+      {STOCK_KEYS.map(({ name, url }) => {
+        const info = ai?.secrets.find((k) => k.name === name);
+        const value = values[name] ?? "";
+        return (
+          <form
+            key={name}
+            className="space-y-1"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (value.trim()) setKey.mutate({ name, value: value.trim() });
+            }}
+          >
+            <span className="label">
+              {info?.label}{" "}
+              <span className={info?.is_set ? "text-ok" : "text-warn"}>
+                ({info?.is_set ? t("settings.ai.keySet") : t("settings.ai.keyMissing")})
+              </span>{" "}
+              <a className="text-xs underline" href={url} target="_blank" rel="noreferrer">
+                {t("settings.stock.getKey")}
+              </a>
+            </span>
+            <div className="flex gap-2">
+              <input
+                type="password"
+                autoComplete="off"
+                className="field flex-1"
+                value={value}
+                onChange={(e) => setValues((x) => ({ ...x, [name]: e.target.value }))}
+                placeholder={t("settings.ai.keyPlaceholder")}
+              />
+              <button type="submit" className="btn" disabled={!value.trim() || setKey.isPending}>
+                {t("settings.ai.keySave")}
+              </button>
+              {info?.is_set && (
+                <button type="button" className="btn text-err" onClick={() => delKey.mutate(name)}>
+                  {t("settings.ai.keyDelete")}
+                </button>
+              )}
+            </div>
+          </form>
+        );
+      })}
+      {setKey.error && <span className="block text-xs text-err">{(setKey.error as Error).message}</span>}
     </section>
   );
 }

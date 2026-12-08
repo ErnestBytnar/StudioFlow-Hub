@@ -21,6 +21,31 @@ type ChartFull = components["schemas"]["ChartIn"];
 export type ChartIn = Pick<ChartFull, "coin_id" | "name" | "symbol"> & Partial<ChartFull>;
 type MarketFull = components["schemas"]["MarketIn"];
 export type MarketIn = Pick<MarketFull, "symbol" | "end"> & Partial<MarketFull>;
+export type StockSearchIn = Pick<components["schemas"]["StockSearchIn"], "query"> &
+  Partial<components["schemas"]["StockSearchIn"]>;
+export type StockPickIn = components["schemas"]["StockPickIn"];
+/** One search result of broll.search@1 (plugin sf.stock). */
+export interface StockHit {
+  provider: "pexels" | "pixabay";
+  id: string;
+  kind: "video" | "photo";
+  title: string;
+  thumb: string;
+  width: number;
+  height: number;
+  duration_ms: number;
+  author: string;
+  author_url: string;
+  page_url: string;
+  file: { url: string; width: number; height: number };
+  license: string;
+}
+export interface StockResult {
+  query: string;
+  kind: "video" | "photo";
+  results: StockHit[];
+  status: Record<string, string>;
+}
 export type GraphicItem = components["schemas"]["GraphicItem-Output"];
 export type CameraMove = components["schemas"]["CameraMove-Output"];
 export type FxItem = components["schemas"]["FxItem-Output"];
@@ -165,6 +190,8 @@ export const api = {
     request<AssetJob>("POST", `/api/assets/upload?${new URLSearchParams({ name: file.name, client })}`, file),
   chartAsset: (c: ChartIn) => request<AssetJob>("POST", "/api/assets/chart", c),
   marketAsset: (m: MarketIn) => request<AssetJob>("POST", "/api/assets/market", m),
+  stockSearch: (s: StockSearchIn) => request<Job>("POST", "/api/stock/search", s),
+  stockPick: (p: StockPickIn) => request<AssetJob>("POST", "/api/stock/pick", p),
   patchAsset: (id: string, p: { name?: string; client?: string; tags?: string }) =>
     request<Asset>("PATCH", `/api/assets/${id}`, p),
   deleteAsset: (id: string) => request("DELETE", `/api/assets/${id}`),

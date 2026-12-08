@@ -1,0 +1,23 @@
+[plugin]
+id      = "sf.stock"
+name    = "Przebitki: wyszukiwanie i pobieranie klipów i zdjęć (Pexels, Pixabay)"
+version = "1.0.0"
+sdk     = ">=1.0,<2.0"
+runtime = "python-isolated"
+entry   = "stock_plugin:StockPlugin"
+
+[runtime.python]
+python = "3.12"
+
+# Free API keys of the user (Windows Credential Manager); only the search query goes out.
+[secrets]
+names = ["pexels_api_key", "pixabay_api_key"]
+
+# Search results are cached by the core per day (``day`` input): Pixabay asks for 24 h caching.
+[[provides]]
+capability = "broll.search@1"
+locality   = "cloud"
+
+[[provides]]
+capability = "broll.fetch@1"
+locality   = "cloud"

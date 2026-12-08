@@ -16,7 +16,15 @@ from studioflow_core.db.models import Asset, Job
 from studioflow_core.db.session import Database
 from studioflow_core.events import EventBus
 from studioflow_core.jobs.engine import JobEngine
-from studioflow_core.schemas import AssetImportIn, AssetOut, AssetPatch, ChartIn, MarketIn
+from studioflow_core.schemas import (
+    AssetImportIn,
+    AssetOut,
+    AssetPatch,
+    ChartIn,
+    MarketIn,
+    StockPickIn,
+    StockSearchIn,
+)
 from studioflow_core.services.reels import NotFoundError, ohlc_key
 
 log = logging.getLogger(__name__)
@@ -53,6 +61,8 @@ class AssetService:
         engine.when_done("asset-chart", self._charted)
         engine.when_done("asset-market", self._marketed)
         engine.when_done("asset-video", self._clipped)
+        engine.when_done("asset-stock-video", self._clipped)
+        engine.when_done("asset-stock-photo", self._imported)
         # Called after candles for a reel proposal arrive: (attach, asset id or None on failure).
         self.on_market: Callable[[dict[str, Any], str | None], None] | None = None
 
@@ -93,7 +103,7 @@ class AssetService:
         if not key:
             return None
         with self.db.session() as s:
-            for a in s.scalars(select(Asset).where(Asset.kind.in_(("icon", "logo", "image", "chart")))):
+            for a in s.scalars(select(Asset).where(Asset.kind.in_(("icon", "logo", "image", "chart", "video")))):
                 if (a.source or {}).get("key") == key:
                     return asset_to_out(a)
         return None
@@ -151,6 +161,41 @@ class AssetService:
             "asset-chart",
             title=f"Wykres: {req.name} ({req.days})",
             params={**req.model_dump(mode="json"), "as_of": date.today().isoformat()},
+            owner="assets",
+        )
+        return {"job": job}
+
+    def stock_search(self, req: StockSearchIn) -> dict[str, Any]:
+        """Search job; results are reused for the rest of the day (``day`` is in the cache key)."""
+        return self.engine.submit(
+            "stock-search",
+            title=f"Przebitki: {req.query}",
+            params={**req.model_dump(mode="json"), "day": date.today().isoformat()},
+            owner="assets",
+        )
+
+    def stock_pick(self, req: StockPickIn) -> dict[str, Any]:
+        """Downloads a picked result into the library (once: the same file again gives the asset)."""
+        key = f"{req.provider}:{req.id}:{req.kind}"
+        existing = self.find_by_key(key)
+        if existing is not None:
+            return {"asset": existing.model_dump(mode="json")}
+        meta = {"name": req.name.strip()[:300], "client": req.client, "tags": req.tags,
+                "kind": "video" if req.kind == "video" else "image", "provider": req.provider,
+                "license": req.license, "key": key, "url": req.page_url, "author": req.author}  # fmt: skip
+        recipe = "asset-stock-video" if req.kind == "video" else "asset-stock-photo"
+        what = "Klip" if req.kind == "video" else "Zdjęcie"
+        job = self.engine.submit(
+            recipe,
+            title=f"{what} z {req.provider.capitalize()}: {meta['name']}",
+            params={
+                "provider": req.provider,
+                "id": req.id,
+                "kind": req.kind,
+                "url": req.file_url,
+                "meta": meta,
+                "max_seconds": CLIP_MAX_S,
+            },
             owner="assets",
         )
         return {"job": job}
@@ -245,6 +290,8 @@ class AssetService:
             meta = job.params.get("meta") or {}
             res = job.result["steps"]["import"]
             source = {k: meta.get(k, "") for k in ("provider", "license", "key", "url")}
+            if meta.get("author"):
+                source["author"] = meta["author"]
             if not source["url"] and str(job.params.get("source", "")).startswith("http"):
                 source["url"] = job.params["source"]
             self.create_from_files(
@@ -335,8 +382,9 @@ class AssetService:
                 client=meta.get("client") or "",
                 tags=meta.get("tags") or "",
                 source={
-                    "provider": "plik",
-                    "license": "",
+                    **{k: meta.get(k, "") for k in ("provider", "license", "key", "url", "author") if meta.get(k)},
+                    "provider": meta.get("provider") or "plik",
+                    "license": meta.get("license") or "",
                     "duration_ms": res.get("duration_ms", 0),
                     "cut": bool(res.get("cut")),
                 },

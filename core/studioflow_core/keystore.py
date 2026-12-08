@@ -14,6 +14,8 @@ SERVICE = "StudioFlow Hub"
 KNOWN: dict[str, str] = {
     "anthropic_api_key": "Anthropic (Claude)",
     "gemini_api_key": "Google Gemini",
+    "pexels_api_key": "Pexels (przebitki)",
+    "pixabay_api_key": "Pixabay (przebitki)",
 }
 
 

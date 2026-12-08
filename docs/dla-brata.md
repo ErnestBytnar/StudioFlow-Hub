@@ -27,7 +27,11 @@
      Przy otwartym Resolve liczy na procesorze, więc jest wolna (kilka minut na radar). Najlepsza na noc albo przy zamkniętym Resolve.
    - **Bez AI** – za darmo, momenty tylko po reakcji czatu, głośności i mocnych słowach. Bez tytułów i hooków.
    - Klucze trafiają do Menedżera poświadczeń Windows. Hub ich nigdzie nie pokazuje ani nie zapisuje w plikach.
-6. **Czcionki klientów:** napisy korzystają z czcionek zainstalowanych w Windows. Jeśli klient ma własną czcionkę, zainstaluj ją (prawy klik → „Zainstaluj dla wszystkich użytkowników”). Potem wpisz jej nazwę w polu „Czcionka”.
+6. **Przebitki ze stocku (od 2026-12-09, darmowe, opcjonalnie):** Ustawienia → „Przebitki (Pexels, Pixabay)”. Wystarczy jeden klucz, z dwoma wyników jest więcej.
+   - **Pexels:** załóż konto na pexels.com, wejdź na pexels.com/api, kliknij „Your API Key”, wypełnij krótki formularz (opis: „wyszukiwanie przebitek do montażu rolek”) i skopiuj klucz.
+   - **Pixabay:** załóż konto na pixabay.com i wejdź na pixabay.com/api/docs: po zalogowaniu klucz jest na stronie (w sekcji „Parameters”, pole `key`).
+   - Wklej klucz w Hubie i kliknij „Zapisz”. Klucze trafiają do Menedżera poświadczeń Windows.
+7. **Czcionki klientów:** napisy korzystają z czcionek zainstalowanych w Windows. Jeśli klient ma własną czcionkę, zainstaluj ją (prawy klik → „Zainstaluj dla wszystkich użytkowników”). Potem wpisz jej nazwę w polu „Czcionka”.
 
 ## 2. Codzienna praca: rolka z VOD
 
@@ -117,6 +121,12 @@ Zamiast samemu szukać fragmentów w 2-godzinnym streamie, wklej link w zakładc
   - W inspektorze możesz przełączyć go na **„Przebitkę na pełny ekran”**: klip zasłania cały kadr, a jeśli ustawisz „Zmniejsz do karty”, po podanym czasie maleje do karty u góry, na środku albo na dole (jak u MaxData).
   - „Początek w klipie (ms)” wybiera, od którego miejsca klipu grać. Krótszy klip niż grafika zapętla się.
   - Wrzucaj tylko klipy, do których klient ma prawa (własne nagrania, stock z licencją). Logo i wizerunki osób to odpowiedzialność Twoja i klienta.
+- **Przebitki (od 2026-12-09):** zakładka „Przebitki” w „Dodaj do biblioteki” (najpierw klucze, patrz §1 pkt 6).
+  - Wpisz hasło (po polsku, np. „giełda”, „miasto nocą”, „pieniądze”), wybierz klipy albo zdjęcia i proporcje, kliknij **Szukaj**.
+  - Kliknięty wynik Hub pobiera do biblioteki (klip jako lekką kopię). Autor i licencja są w podpowiedzi przy grafice.
+  - Wyniki tego samego hasła Hub pamięta do końca dnia. Pexels pozwala na 200 wyszukiwań na godzinę, więc szukaj konkretnie.
+  - Licencje Pexels i Pixabay pozwalają używać ich w rolkach klientów, także zarobkowo, bez podpisywania autora. Nie wolno sprzedawać ani udostępniać samych plików. Uważaj na logo marek i rozpoznawalne osoby w kadrze.
+  - **Podzielony ekran:** w inspektorze klipu (albo zdjęcia) wybierz szablon „Podzielony ekran”. Klip wjeżdża na górną albo dolną część kadru (ustawiasz, jaką część) z linią w kolorze akcentu. Uwaga: zasłania tę część obrazu prowadzącego, więc ustaw go tak, żeby twarz była w drugiej połowie.
 
 W polu „Klient” możesz przypisać grafikę do klienta (np. jego logo). Puste pole oznacza grafikę dla wszystkich.
 
@@ -310,6 +320,7 @@ Po pierwszych dniach pracy daj znać:
 - [ ] **Dźwięki — pytanie przed kolejnym krokiem:** czy Twoi klienci (Klein, MaxData, Marek) chcą w rolkach **dźwięków efektów** (pop przy wejściu grafiki, „whoosh” przy zbliżeniu, tykanie przy liczniku, uderzenie przy błysku)? Jeśli tak, to u którego klienta i jak głośno (ledwo słyszalne czy wyraźne)? Od odpowiedzi zależy, czy to robię.
 - [ ] **Nowe szablony:** wypróbuj licznik, piktogramy i pasek PILNE (przepis „Breaking news”) w 2–3 rolkach. Czy licznik nie trwa za długo (ok. 1,5 s)? Czy piktogramy wyglądają jak u MaxData (jeśli nie, zrzut ekranu ich rolki)? Czy dekoracje słów w napisach (kółko, podkreślenie, zakreślacz, emoji) są czytelne na telefonie?
 - [ ] **Świece AT i czas nagrania:** zrób „Świece AT” dla 2–3 rolek (ze streamu i z pliku z aparatu). Czy wykres kończy się na tej minucie, o której mówi prowadzący (porównaj z TradingView)? Przy pliku z aparatu: czy godzina się zgadza, czy przesunięta o 1 h (zegar aparatu)? Napisz, ile wynosi przesunięcie. Czy klienci używają MACD/RSI, czy innych wskaźników (średnie, Fibo)? Czy „Zaproponuj” dodaje wykres AT tam, gdzie trzeba (i nie tam, gdzie nie trzeba)? Jakich słów AT używają prowadzący, a Hub ich nie łapie? Czy zegar Fear & Greed pasuje do stylu klientów?
+- [ ] **Przebitki:** po założeniu kluczy wyszukaj 3–4 hasła, których używasz u klientów. Czy wyniki pasują (po polsku i po angielsku)? Czy podzielony ekran przydałby się z przesunięciem prowadzącego do drugiej połowy, zamiast zasłaniania?
 - [ ] **Klipy wideo:** wrzuć 2–3 przebitki (np. z telefonu albo ze stocku) i zrób rolkę z „Kartą wideo” i „Przebitką na pełny ekran” zmniejszaną do karty. Czy podgląd w Hubie nadąża przy odtwarzaniu? Czy w MP4 klip jest płynny i zgadza się z podglądem? Jakich proporcji i podpisów używają klienci (MaxData)?
 - [ ] **Przejścia:** zrób 2–3 rolki z cięciami w przepisie Hype albo Breaking news. Czy przejścia w MP4 wyglądają dobrze (whip nie za długi, glitch nie za mocny)? Których rodzajów używają Twoi klienci, a których nie? Czy w Resolve wolisz markery i własne przejścia, czy żeby Hub wstawiał gotowy klip z efektem nad cięciem?
 - [ ] **Asystent — 40 poleceń:** zapisz (w notatniku) ok. 40 poleceń, które naprawdę wydajesz przy montażu rolek klientów, tak jak byś je powiedział („daj tu zoom”, „wywal tę drugą plakietkę”…). Wypróbuj je w polu „Powiedz, co zmienić…” i odeślij listę z dopiskiem przy każdym: „Bez AI” / „AI dobrze” / „AI źle” / „nie zrozumiał”. Z tego rozbuduję parser, żeby najczęstsze polecenia nie kosztowały nic.

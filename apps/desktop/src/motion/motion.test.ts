@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { clipBounds, resolveParams, TEMPLATE_IDS, templateOf } from "./engine";
 import { changeSign, countText, parseNumber, richWords } from "./format";
 import { ANIM_IN, ANIM_OUT, inLength, stateAt } from "./presets";
-import { cardRect, clipMs, videoCard } from "./templates/video";
+import { cardRect, clipMs, splitRect, videoCard } from "./templates/video";
 import { DEFAULT_BRAND, NO_ASSETS } from "./types";
 
 describe("numbers", () => {
@@ -169,5 +169,11 @@ describe("video clips", () => {
       expect(r.y).toBeGreaterThan(0);
       expect(r.y + r.h).toBeLessThan(1920);
     }
+  });
+
+  it("split takes the top or bottom part of the frame, within limits", () => {
+    expect(splitRect("top", 0.5)).toEqual({ x: 0, y: 0, w: 1080, h: 960 });
+    expect(splitRect("bottom", 0.4)).toEqual({ x: 0, y: 1152, w: 1080, h: 768 });
+    expect(splitRect("top", 0.95).h).toBe(1440);
   });
 });

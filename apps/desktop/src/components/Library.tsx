@@ -1,7 +1,16 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { type Asset, type AssetJob, api, assetUrl, type ChartIn, type MarketIn } from "../api/client";
+import {
+  type Asset,
+  type AssetJob,
+  api,
+  assetUrl,
+  type ChartIn,
+  type MarketIn,
+  type StockHit,
+  type StockResult,
+} from "../api/client";
 import { t } from "../i18n";
 import { formatMs } from "../lib/time";
 import { type Coin, iconUrl, searchCoins, searchIcons } from "../lib/webSources";
@@ -118,7 +127,7 @@ function AssetGrid({ assets, onPick }: { assets: Asset[]; onPick?: (a: Asset) =>
               <div key={a.id} className="group relative flex flex-col" style={{ width: CELL - 8 }}>
                 <button
                   type="button"
-                  title={`${a.name}${a.source.license ? `\n${t("library.license", { license: String(a.source.license) })}` : ""}`}
+                  title={`${a.name}${a.source.license ? `\n${t("library.license", { license: String(a.source.license) })}` : ""}${a.source.author ? `\n${t("library.author", { author: String(a.source.author) })}` : ""}`}
                   className={`flex h-[124px] items-center justify-center rounded border border-line p-2 ${CHECKER} ${onPick ? "hover:border-accent" : ""}`}
                   onClick={() => onPick?.(a)}
                 >
@@ -158,7 +167,7 @@ function AssetGrid({ assets, onPick }: { assets: Asset[]; onPick?: (a: Asset) =>
   );
 }
 
-type Tab = "icons" | "coin" | "chart" | "file";
+type Tab = "icons" | "coin" | "chart" | "stock" | "file";
 
 function AddPanel({
   client,
@@ -182,7 +191,7 @@ function AddPanel({
     <section className="rounded border border-line bg-bg-1 p-3">
       <div className="flex flex-wrap items-center gap-2">
         <span className="label mr-2">{t("library.add")}</span>
-        {(["icons", "coin", "chart", "file"] as const).map((k) => (
+        {(["icons", "coin", "chart", "stock", "file"] as const).map((k) => (
           <button
             key={k}
             type="button"
@@ -224,6 +233,7 @@ function AddPanel({
           recordedKind={recordedKind}
         />
       )}
+      {tab === "stock" && <StockSearch client={client} onDone={done} onError={fail} />}
       {tab === "file" && <FileImport client={client} onDone={done} onError={fail} />}
       {tab && <p className="mt-2 text-xs text-lo">{t("library.rights")}</p>}
       {msg && <p className="mt-1 text-xs text-accent">{msg}</p>}
@@ -290,6 +300,134 @@ function IconSearch({ client, onDone, onError }: Done) {
           </button>
         ))}
       </div>
+    </div>
+  );
+}
+
+/** B-roll from Pexels and Pixabay (plugin sf.stock, the user's free API keys). Searching is a job
+ * (the keys stay in the core); a picked result is downloaded once into the library. */
+function StockSearch({ client, onDone, onError }: Done) {
+  const [q, setQ] = useState("");
+  const [kind, setKind] = useState<"video" | "photo">("video");
+  const [orientation, setOrientation] = useState<"" | "vertical" | "horizontal">("");
+  const [jobId, setJobId] = useState<string | null>(null);
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const search = useMutation({
+    mutationFn: () => api.stockSearch({ query: q.trim(), kind, orientation }),
+    onSuccess: (j) => setJobId(j.id),
+    onError: (e: Error) => onError(e),
+  });
+  const { data: job } = useQuery({
+    queryKey: ["job", jobId],
+    queryFn: () => api.job(jobId as string),
+    enabled: !!jobId,
+    refetchInterval: (query) =>
+      ["done", "failed", "cancelled"].includes(query.state.data?.status ?? "") ? false : 500,
+  });
+  const res =
+    (job?.status === "done" ? (job.result as { steps?: { search?: StockResult } })?.steps?.search : null) ??
+    null;
+  const busy =
+    search.isPending || (!!jobId && !!job && !["done", "failed", "cancelled"].includes(job.status));
+  const pick = (h: StockHit) => {
+    setPicked((s) => new Set(s).add(`${h.provider}:${h.id}`));
+    api
+      .stockPick({
+        provider: h.provider,
+        id: h.id,
+        kind: h.kind,
+        file_url: h.file.url,
+        name: (h.title || `${h.provider} ${h.id}`).slice(0, 300),
+        page_url: h.page_url,
+        author: h.author,
+        license: h.license,
+        client,
+        tags: `${res?.query ?? q} ${h.title}`.slice(0, 300),
+      })
+      .then(onDone, onError);
+  };
+  const missingKeys = res && Object.values(res.status).every((v) => v !== "ok");
+  return (
+    <div className="mt-3 space-y-2">
+      <form
+        className="flex flex-wrap gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (q.trim()) search.mutate();
+        }}
+      >
+        <input
+          className="field min-w-0 flex-1"
+          placeholder={t("library.stock.query")}
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+        />
+        <select className="field" value={kind} onChange={(e) => setKind(e.target.value as "video" | "photo")}>
+          <option value="video">{t("library.stock.video")}</option>
+          <option value="photo">{t("library.stock.photo")}</option>
+        </select>
+        <select
+          className="field"
+          value={orientation}
+          onChange={(e) => setOrientation(e.target.value as "" | "vertical" | "horizontal")}
+        >
+          <option value="">{t("library.stock.anyShape")}</option>
+          <option value="vertical">{t("library.stock.vertical")}</option>
+          <option value="horizontal">{t("library.stock.horizontal")}</option>
+        </select>
+        <button type="submit" className="btn" disabled={busy || !q.trim()}>
+          {busy ? t("library.stock.searching") : t("library.stock.search")}
+        </button>
+      </form>
+      {job?.status === "failed" && (
+        <p className="text-xs text-err">{String(job.error?.message ?? job.message)}</p>
+      )}
+      {res && !missingKeys && (
+        <p className="text-xs text-lo">
+          {Object.entries(res.status)
+            .filter(([, v]) => v !== "ok")
+            .map(([p, v]) =>
+              t(v === "no_key" ? "library.stock.noKey" : "library.stock.failed", { provider: p, error: v }),
+            )
+            .join(" ")}
+        </p>
+      )}
+      {res && res.results.length === 0 && <p className="text-xs text-lo">{t("library.noResults")}</p>}
+      <div className="grid max-h-72 grid-cols-4 gap-1 overflow-auto">
+        {res?.results.map((h) => {
+          const key = `${h.provider}:${h.id}`;
+          return (
+            <button
+              key={key}
+              type="button"
+              title={`${h.title}\n${t("library.stock.by", { author: h.author, provider: h.provider })} · ${h.license}`}
+              className={`relative overflow-hidden rounded border ${picked.has(key) ? "border-ok" : "border-transparent hover:border-accent"}`}
+              onClick={() => pick(h)}
+            >
+              <img src={h.thumb} alt={h.title} loading="lazy" className="aspect-video w-full object-cover" />
+              {h.kind === "video" && (
+                <span className="absolute bottom-0.5 left-0.5 rounded bg-bg-0/80 px-1 text-[10px] text-hi">
+                  ▶ {formatMs(h.duration_ms, false)}
+                </span>
+              )}
+              <span className="absolute right-0.5 bottom-0.5 rounded bg-bg-0/80 px-1 text-[10px] text-mid">
+                {h.provider === "pexels" ? "Pexels" : "Pixabay"}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+      <p className="text-xs text-lo">
+        {t("library.stock.credit")}{" "}
+        <a className="underline" href="https://www.pexels.com" target="_blank" rel="noreferrer">
+          Pexels
+        </a>{" "}
+        ·{" "}
+        <a className="underline" href="https://pixabay.com" target="_blank" rel="noreferrer">
+          Pixabay
+        </a>
+        . {t("library.stock.rights")}
+      </p>
     </div>
   );
 }

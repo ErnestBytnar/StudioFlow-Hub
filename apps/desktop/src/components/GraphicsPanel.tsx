@@ -8,8 +8,10 @@ import { brandOf, FROM_LIBRARY, TEMPLATE_IDS, templateOf } from "../motion/engin
 import { ANIM_IN, ANIM_OUT, IDLE } from "../motion/presets";
 import type { ParamSpec } from "../motion/types";
 
-/** A library clip can be shown in a card or full screen: the inspector switches between them. */
-const CLIP_TEMPLATES = ["video_card", "broll"];
+/** A library clip shows in a card, full screen or half of the frame; a picture as itself or in
+ * half of the frame. The inspector switches between them. */
+const CLIP_TEMPLATES = ["video_card", "broll", "split"];
+const PICTURE_TEMPLATES = ["image", "split"];
 
 /** A new graphic of ``template`` at the playhead, with the template's defaults. */
 export function newGraphic(
@@ -395,10 +397,15 @@ function Inspector({
     const next = { start_ms: g.start_ms, end_ms: g.end_ms, [which]: v };
     if (next.end_ms - next.start_ms >= 200) onPatch({ [which]: v });
   };
-  const switchTemplate = (id: string, extra: Partial<GraphicItem> = {}) => {
+  const switchable =
+    asset?.kind === "video" ? CLIP_TEMPLATES : asset?.kind === "image" ? PICTURE_TEMPLATES : [];
+  const switchTemplate = (id: string, extra: Partial<GraphicItem> = {}, set: Record<string, string> = {}) => {
     const next = templateOf(id);
     const keep = Object.fromEntries(
-      next.params.map((s) => [s.key, params[s.key] !== undefined ? params[s.key] : s.default]),
+      next.params.map((s) => [
+        s.key,
+        set[s.key] ?? (params[s.key] !== undefined ? params[s.key] : s.default),
+      ]),
     );
     onPatch({
       template: id,
@@ -451,17 +458,19 @@ function Inspector({
           ⧉
         </button>
       </div>
-      {CLIP_TEMPLATES.includes(g.template) && (
+      {switchable.includes(g.template) && (
         <Row label={t("motion.template")}>
           <select
             className="field w-40 py-0.5"
             value={g.template}
             onChange={(e) => {
-              const [x, y] = PLACE[e.target.value] ?? [0.5, 0.5];
-              switchTemplate(e.target.value, { x, y });
+              const id = e.target.value;
+              const [x, y] = id === "image" ? [0.5, 0.5] : (PLACE[id] ?? [0.5, 0.5]);
+              const media = asset?.kind === "video" ? "video" : "image";
+              switchTemplate(id, { x, y }, id === "split" ? { media } : {});
             }}
           >
-            {CLIP_TEMPLATES.map((id) => (
+            {switchable.map((id) => (
               <option key={id} value={id}>
                 {t(`motion.templates.${id}`)}
               </option>

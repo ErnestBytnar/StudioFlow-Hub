@@ -30,7 +30,8 @@ def test_secrets_only_reach_plugins_that_declare_them(tmp_path, monkeypatch):
     assert "ANTHROPIC_API_KEY" not in env
     other = host.environment(media)
     assert not any(k.startswith("SF_SECRET_") or k == "ANTHROPIC_API_KEY" for k in other)
-    assert keys.status() == {"anthropic_api_key": True, "gemini_api_key": False}
+    assert keys.status() == {"anthropic_api_key": True, "gemini_api_key": False, "pexels_api_key": False,
+                             "pixabay_api_key": False}  # fmt: skip
 
 
 def test_keystore_rejects_unknown_names():

@@ -26,6 +26,7 @@ export const PLACE: Record<string, [number, number]> = {
   fear_greed: [0.5, 0.62],
   video_card: [0.5, 0.36],
   broll: [0.5, 0.5],
+  split: [0.5, 0.5],
 };
 
 export interface CatalogParam {

@@ -99,3 +99,22 @@ class FakeRadar(Plugin):
         answer = {"moments": [{"start": "0:00:10", "end": "0:00:30", "score": 90, "why": "widać wykres"}]}
         dest.write_text(json.dumps({"parts": [{"start_ms": 0, "end_ms": None, "text": json.dumps(answer)}]}), "utf-8")
         return {"result_path": str(dest), "provider": "gemini", "model": "fake", "usage": {}}
+
+    @capability("broll.search@1")
+    def broll_search(self, ctx, query, kind="video", orientation="", page=1, day="", **_):
+        r = {"provider": "pexels", "id": "123", "kind": kind, "title": f"{query} z drona", "thumb": "https://images.pexels.com/t.jpg",
+             "width": 1920, "height": 1080, "duration_ms": 2000, "author": "Jan Kowalski",
+             "author_url": "https://www.pexels.com/@jan", "page_url": "https://www.pexels.com/video/x-123/",
+             "file": {"url": "https://videos.pexels.com/video-files/123/hd.mp4", "width": 1920, "height": 1080},
+             "license": "Pexels License"}  # fmt: skip
+        return {"query": query, "kind": kind, "results": [r], "status": {"pexels": "ok", "pixabay": "no_key"}}
+
+    @capability("broll.fetch@1")
+    def broll_fetch(self, ctx, provider, id, kind, url):
+        dest = ctx.output_path(f"{provider}_{id}.mp4")
+        subprocess.run(
+            [ctx.tool("ffmpeg"), "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=1280x720:r=25:d=2",
+             "-c:v", "libx264", "-pix_fmt", "yuv420p", str(dest)],
+            check=True, stdin=subprocess.DEVNULL,
+        )  # fmt: skip
+        return {"path": str(dest), "kind": kind, "bytes": dest.stat().st_size}

@@ -1,0 +1,13 @@
+id: asset-stock-photo
+title: Zdjęcie ze stocku do biblioteki
+steps:
+  - id: fetch
+    title: Pobieranie zdjęcia
+    capability: broll.fetch@1
+    inputs: { provider: $params.provider, id: $params.id, kind: $params.kind, url: $params.url }
+    weight: 1
+  - id: import
+    title: Przygotowanie grafiki
+    capability: graphics.import@1
+    inputs: { source: $steps.fetch.path }
+    weight: 1

@@ -748,6 +748,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/stock/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Stock Search
+         * @description B-roll search (Pexels, Pixabay): a job; results in ``result.steps.search``.
+         */
+        post: operations["stock_search_api_stock_search_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/stock/pick": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Stock Pick */
+        post: operations["stock_pick_api_stock_pick_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/assets/{asset_id}": {
         parameters: {
             query?: never;
@@ -2923,6 +2960,78 @@ export interface components {
             /** Is Set */
             is_set: boolean;
         };
+        /**
+         * StockPickIn
+         * @description A search result the editor picked: downloaded once and added to the library.
+         */
+        StockPickIn: {
+            /**
+             * Provider
+             * @enum {string}
+             */
+            provider: "pexels" | "pixabay";
+            /** Id */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "video" | "photo";
+            /** File Url */
+            file_url: string;
+            /** Name */
+            name: string;
+            /**
+             * Page Url
+             * @default
+             */
+            page_url: string;
+            /**
+             * Author
+             * @default
+             */
+            author: string;
+            /**
+             * License
+             * @default
+             */
+            license: string;
+            /**
+             * Client
+             * @default
+             */
+            client: string;
+            /**
+             * Tags
+             * @default
+             */
+            tags: string;
+        };
+        /**
+         * StockSearchIn
+         * @description B-roll search in Pexels and Pixabay (plugin sf.stock; only the query goes out).
+         */
+        StockSearchIn: {
+            /** Query */
+            query: string;
+            /**
+             * Kind
+             * @default video
+             * @enum {string}
+             */
+            kind: "video" | "photo";
+            /**
+             * Orientation
+             * @default
+             * @enum {string}
+             */
+            orientation: "" | "vertical" | "horizontal" | "square";
+            /**
+             * Page
+             * @default 1
+             */
+            page: number;
+        };
         /** StorageArea */
         StorageArea: {
             /**
@@ -4819,6 +4928,76 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["MarketIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssetJobOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    stock_search_api_stock_search_post: {
+        parameters: {
+            query?: {
+                token?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StockSearchIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    stock_pick_api_stock_pick_post: {
+        parameters: {
+            query?: {
+                token?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StockPickIn"];
             };
         };
         responses: {

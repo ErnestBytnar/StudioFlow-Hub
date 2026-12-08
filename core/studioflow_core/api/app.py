@@ -50,6 +50,8 @@ from studioflow_core.schemas import (
     RestoreCutRequest,
     RoughCutRequest,
     SecretIn,
+    StockPickIn,
+    StockSearchIn,
     StorageOut,
     SuggestIn,
     SystemOut,
@@ -419,6 +421,17 @@ def create_app(hub: Hub) -> FastAPI:
     @errors
     def market_asset(body: MarketIn) -> AssetJobOut:
         return _asset_job(hub.assets.market(body))
+
+    @app.post("/api/stock/search", dependencies=secured, tags=["assets"])
+    @errors
+    def stock_search(body: StockSearchIn) -> JobOut:
+        """B-roll search (Pexels, Pixabay): a job; results in ``result.steps.search``."""
+        return JobOut.model_validate(hub.assets.stock_search(body))
+
+    @app.post("/api/stock/pick", dependencies=secured, tags=["assets"])
+    @errors
+    def stock_pick(body: StockPickIn) -> AssetJobOut:
+        return _asset_job(hub.assets.stock_pick(body))
 
     @app.patch("/api/assets/{asset_id}", dependencies=secured, tags=["assets"])
     @errors

@@ -1,0 +1,8 @@
+id: stock-search
+title: Wyszukiwanie przebitek (Pexels, Pixabay)
+steps:
+  - id: search
+    title: Wyszukiwanie
+    capability: broll.search@1
+    inputs: { query: $params.query, kind: $params.kind, orientation: $params.orientation, page: $params.page, day: $params.day }
+    weight: 1

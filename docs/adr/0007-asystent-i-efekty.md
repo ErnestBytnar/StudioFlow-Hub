@@ -1,6 +1,6 @@
 # ADR 0007: Asystent montażu, wyzwalacze z treści i efekty „wow”
 
-- Status: **przyjęta, w realizacji** (2026-12-08). Kolejność wdrożenia w [`docs/plan-ulepszen.md`](../plan-ulepszen.md) §7. Zrobione: sesje E1 (kamera, błysk), E2 (przepisy, różnorodność, puste miejsca), E3 (`ReelOps@1`, zestawy zmian, asystent z parserem „Bez AI” i zapytaniem do AI, „Dopracuj z AI”) E7 (licznik, piktogramy, pasek PILNE, dekoracje słów), E5 (data nagrania, `sf.market`, szablon `chart_ta` z MACD/RSI) E6 (propozycje AT z wypowiedzi z samoczynnym pobieraniem świec, Fear & Greed) i E9 (przejścia na cięciach, glitch i wstrząs: wypalone w MP4, markery w Resolve) i E10 (klipy wideo w bibliotece i w silniku: `video_card`, `broll` z przejściem do karty); E4 (dźwięki) czeka na odpowiedź brata; szczegóły w §13.
+- Status: **przyjęta, w realizacji** (2026-12-08). Kolejność wdrożenia w [`docs/plan-ulepszen.md`](../plan-ulepszen.md) §7. Zrobione: sesje E1 (kamera, błysk), E2 (przepisy, różnorodność, puste miejsca), E3 (`ReelOps@1`, zestawy zmian, asystent z parserem „Bez AI” i zapytaniem do AI, „Dopracuj z AI”) E7 (licznik, piktogramy, pasek PILNE, dekoracje słów), E5 (data nagrania, `sf.market`, szablon `chart_ta` z MACD/RSI) E6 (propozycje AT z wypowiedzi z samoczynnym pobieraniem świec, Fear & Greed) i E9 (przejścia na cięciach, glitch i wstrząs: wypalone w MP4, markery w Resolve) i E10 (klipy wideo w bibliotece i w silniku: `video_card`, `broll` z przejściem do karty) i E11 (przebitki z Pexels i Pixabay, `split`); E4 (dźwięki) czeka na odpowiedź brata; szczegóły w §13.
 - Data: 2026-12-08
 - Powiązane: [ADR 0002](0002-grafiki-v1.md) (biblioteka), [ADR 0003](0003-clip-radar-autopilot-llm.md) (LLM, koszty), [ADR 0004](0004-grafiki-v2-motion.md) (silnik motion), [ADR 0005](0005-napisy-kinetyczne.md) (napisy), [ADR 0006](0006-surowka-do-rolki.md) (cięcia, timemap)
 - Zastępuje zapowiadany osobny ADR o przebitkach (plan, Q5): źródła, licencje i wycinanie tła opisuje tu §9 i §11.
@@ -267,7 +267,7 @@ Każde źródło sprawdzamy przed włączeniem: zapisujemy licencję w bibliotec
 | flag-icons | flagi SVG | MIT | [S] |
 | Pakiet ikon 3D (np. 3dicons) | obiekty 3D | CC0 | [S] |
 | LottieFiles | animowane emoji i akcenty | Lottie Simple License, sprawdzić każdą animację | [S] |
-| Pexels, Pixabay | przebitki wideo i zdjęcia | darmowe do użytku komercyjnego, klucz API | [S] |
+| Pexels, Pixabay | przebitki wideo i zdjęcia | darmowe do użytku komercyjnego w nowym utworze, bez sprzedaży samych plików; pokazać źródło przy wynikach; Pixabay: cache 24 h, bez hotlinków (§13 E11) | [Z] |
 | MODNet / MediaPipe | wycinanie postaci | Apache 2.0 | [S] |
 | BiRefNet / U²-Net | wycinanie tła zdjęć | MIT | [S] |
 | YuNet (OpenCV Zoo) | twarz | do sprawdzenia | [S] |
@@ -381,6 +381,41 @@ Dlatego:
 **Odstępstwa od projektu:** schemat `ReelOps@1` jest w rdzeniu, nie w SDK (SDK nie ma zależności od Pydantic, a operacje stosuje tylko rdzeń). Nie ma wtyczki `sf.assist`: prompt składa rdzeń z szablonu w `prompts/` (jak test AI), a LLM wołany jest przez możliwość `llm.structured@1`, więc niezmiennik „bez logiki AI w rdzeniu” zostaje. `assist.resolve@1` niepotrzebne: kotwice i parametry rozwiązuje deterministyczny kod zestawów zmian. „Zapisz jako przepis” zastąpiły zapisane polecenia (przepis z kilku poleceń wróci, gdy przepisy dostaną operacje, E8).
 
 **Odłożone z E3:** operacje `cut` (A7 z planu §5), `sfx` i `style` (w sesjach, które je wprowadzają), dane rynkowe w poleceniach („pokaż MACD”, `market.ohlc@1`), osobny prompt reżysera `reel-director@1` (na razie tryb w `reel-assist@1`) i zbiór 40 poleceń testowych od brata (dla-brata §8).
+
+**Sesja E11 (2026-12-09): przebitki ze stocku (Pexels, Pixabay), podzielony ekran** [Z]
+
+- Warunki sprawdzone 2026-12-09 (strony API i licencji obu serwisów, regulaminy z 2026-10-20):
+  - obie licencje pozwalają na użytek komercyjny i przeróbki bez podawania autora;
+  - nie wolno sprzedawać ani rozpowszechniać samych plików (także przyciętych czy z filtrem), sugerować poparcia przez osoby czy marki z kadru ani używać ich w znaku towarowym;
+  - za zgody osób i marek z kadru odpowiada użytkownik;
+  - klip w zmontowanej rolce to nowy utwór, więc jest dozwolony;
+  - oba API wymagają pokazania źródła przy wynikach wyszukiwania, a Pexels także widocznego linku;
+  - Pixabay: odpowiedzi trzeba trzymać w pamięci podręcznej przez 24 h; pliki pobiera się na swój dysk zamiast linkować do serwerów Pixabay; masowe pobieranie jest zabronione;
+  - Pexels: nie wolno kopiować ani masowo pobierać zasobów ani budować konkurencyjnej usługi; limit to 200 zapytań na godzinę i 20 000 na miesiąc.
+- Wtyczka `sf.stock` 1.0.0:
+  - `broll.search@1` przeszukuje oba serwisy, do których jest klucz (sekrety `pexels_api_key`, `pixabay_api_key` w `keyring`), i przeplata wyniki;
+  - stan każdego serwisu: `ok`, `no_key` albo opis błędu;
+  - wysyłane jest tylko hasło, z językiem polskim (`pl-PL`/`pl`) i `safesearch` w Pixabay;
+  - wybierany jest plik o dłuższym boku do 1920 px;
+  - rdzeń dokłada do kluczy cache dzień (`day`), więc te same wyniki wracają do końca dnia (wymóg 24 h);
+  - `broll.fetch@1` pobiera tylko z hostów dostawcy (https, `pexels.com`/`vimeo.com`/`vimeocdn.com`, `pixabay.com`), z limitem rozmiaru i bez adresu z kluczem w błędach.
+- Rdzeń:
+  - `POST /api/stock/search` uruchamia job `stock-search`;
+  - `POST /api/stock/pick` uruchamia przepis `asset-stock-video` (pobranie i `media.clip@1`) albo `asset-stock-photo` (pobranie i `graphics.import@1`);
+  - klucz bez duplikatów to `provider:id:rodzaj`;
+  - `source` zasobu zawiera dostawcę, licencję, stronę i autora.
+- UI:
+  - zakładka „Przebitki” w „Dodaj do biblioteki”: hasło, klipy albo zdjęcia, proporcje;
+  - wyszukiwanie dopiero po kliknięciu „Szukaj” (limity API);
+  - wyniki z dostawcą i długością, stopka „Zdjęcia i filmy: Pexels · Pixabay” z linkami i przypomnieniem o logo i wizerunkach;
+  - w Ustawieniach sekcja „Przebitki” na dwa klucze.
+- Szablon `split`:
+  - klip albo zdjęcie z biblioteki (ukryty parametr `media`) na górnej lub dolnej części kadru (25–75%);
+  - odsłania się od krawędzi bez ściskania obrazu, z linią w kolorze akcentu i podpisem przy linii;
+  - inspektor przełącza klip między kartą, pełnym ekranem i podziałem, a zdjęcie między obrazem i podziałem.
+- Test end-to-end na sztucznym dostawcy: wyszukanie, wybór, klip w bibliotece z autorem i licencją, a ponowny wybór zwraca ten sam zasób bez pobierania.
+
+**Odłożone z E11:** prawdziwy podział z przesunięciem obrazu kamery do drugiej połowy (dziś podział zasłania część kadru), podgląd klipu po najechaniu w wynikach, kolejne strony wyników.
 
 **Sesja E10 (2026-12-09): wideo w silniku, karta wideo, przebitka na pełny ekran** [Z]
 

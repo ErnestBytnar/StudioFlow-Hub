@@ -5,7 +5,7 @@
 import { clamp, easeInOutCubic, easeOutBack, lerp, span } from "../ease";
 import { cardRadius, font, noShadow, rgba, roundRect, shadow } from "../paint";
 import type { Ctx2D, Frame, ImageLike, Size, Template } from "../types";
-import { num, str } from "./util";
+import { bool, num, str } from "./util";
 
 const ASPECTS: Record<string, number> = { "16:9": 9 / 16, "1:1": 1, "4:5": 5 / 4, "9:16": 16 / 9 };
 
@@ -178,5 +178,69 @@ export const broll: Template = {
     }
     if (e >= 1) label(ctx, f, str(f, "label"), s.w / 2, card.y + card.h + 18, card.w - 80);
     else if (where === "none") label(ctx, f, str(f, "label"), s.w / 2, s.h * 0.8, s.w - 160);
+  },
+};
+
+const WIPE_MS = 420;
+
+/** Picture of a split: the library clip, or a picture when the graphic shows a photo. */
+function mediaOf(f: Frame): ImageLike | null {
+  if (!f.assetId) return null;
+  return str(f, "media") === "image" ? f.assets.image(f.assetId, "main") : clipOf(f);
+}
+
+/** Region of the split (design units of the 1080x1920 frame) once fully in. */
+export function splitRect(side: string, ratio: number): { x: number; y: number; w: number; h: number } {
+  const h = Math.round(1920 * clamp(ratio, 0.25, 0.75));
+  return { x: 0, y: side === "bottom" ? 1920 - h : 0, w: 1080, h };
+}
+
+export const split: Template = {
+  id: "split",
+  designW: 1080,
+  pad: 0,
+  params: [
+    { key: "half", kind: "select", default: "top", options: ["top", "bottom"] },
+    { key: "ratio", kind: "number", default: 0.5, min: 0.25, max: 0.75, step: 0.05 },
+    { key: "label", kind: "text", default: "" },
+    { key: "divider", kind: "bool", default: true },
+    { key: "from_ms", kind: "number", default: 0, min: 0, max: 600000, step: 100 },
+    { key: "media", kind: "select", default: "video", options: ["video", "image"], hidden: true },
+  ],
+  defaults: { w: 1, duration_ms: 3000, anim_in: "none", anim_out: "none", idle: "none" },
+  size() {
+    return { w: 1080, h: 1920 };
+  },
+  draw(ctx, f, s) {
+    const side = str(f, "half");
+    const full = splitRect(side, num(f, "ratio", 0.5));
+    // The half wipes in from its frame edge and back out at the end.
+    const inU = easeInOutCubic(clamp(f.t / WIPE_MS));
+    const outU = easeInOutCubic(clamp((f.dur - f.t) / (WIPE_MS * 0.7)));
+    const u = Math.min(inU, outU);
+    if (u <= 0) return;
+    const h = full.h * u;
+    const y = side === "bottom" ? s.h - h : 0;
+    const im = mediaOf(f);
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, y, s.w, h);
+    ctx.clip();
+    ctx.fillStyle = "#000";
+    ctx.fillRect(0, y, s.w, h);
+    // The picture keeps its full-size framing while the region opens (a reveal, not a squash).
+    if (im) cover(ctx, im, 0, full.y, s.w, full.h, 1.04 - 0.04 * clamp(f.t / Math.max(1, f.dur)));
+    ctx.restore();
+    const edge = side === "bottom" ? y : y + h;
+    if (bool(f, "divider")) {
+      ctx.save();
+      shadow(ctx, f, rgba(f.brand.accent, 0.9 * Math.max(0.3, f.brand.glow)), 22);
+      ctx.fillStyle = f.brand.accent;
+      ctx.fillRect(0, edge - 4, s.w, 8);
+      noShadow(ctx);
+      ctx.restore();
+    }
+    const text = str(f, "label");
+    if (text && u >= 1) label(ctx, f, text, s.w / 2, side === "bottom" ? edge + 26 : edge - 84, s.w - 160);
   },
 };

@@ -1,0 +1,13 @@
+id: asset-stock-video
+title: Klip ze stocku do biblioteki
+steps:
+  - id: fetch
+    title: Pobieranie klipu
+    capability: broll.fetch@1
+    inputs: { provider: $params.provider, id: $params.id, kind: $params.kind, url: $params.url }
+    weight: 2
+  - id: clip
+    title: Kopia klipu (H.264) i miniatura
+    capability: media.clip@1
+    inputs: { source: $steps.fetch.path, max_seconds: $params.max_seconds }
+    weight: 1

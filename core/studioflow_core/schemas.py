@@ -378,6 +378,30 @@ class AssetImportIn(BaseModel):
     key: str = Field(default="", description="Identyfikator u dostawcy (np. noto:rocket) – bez duplikatów")
 
 
+class StockSearchIn(BaseModel):
+    """B-roll search in Pexels and Pixabay (plugin sf.stock; only the query goes out)."""
+
+    query: str = Field(min_length=1, max_length=100)
+    kind: Literal["video", "photo"] = "video"
+    orientation: Literal["", "vertical", "horizontal", "square"] = ""
+    page: int = Field(default=1, ge=1, le=50)
+
+
+class StockPickIn(BaseModel):
+    """A search result the editor picked: downloaded once and added to the library."""
+
+    provider: Literal["pexels", "pixabay"]
+    id: str = Field(min_length=1, max_length=40)
+    kind: Literal["video", "photo"]
+    file_url: str = Field(min_length=8, max_length=4000)
+    name: str = Field(min_length=1, max_length=300)
+    page_url: str = ""
+    author: str = ""
+    license: str = ""
+    client: str = ""
+    tags: str = ""
+
+
 class ChartTheme(BaseModel):
     background: Literal["panel", "none"] = "panel"
     line: str | None = Field(default=None, description="Kolor linii; puste = zielony/czerwony wg zmiany")
