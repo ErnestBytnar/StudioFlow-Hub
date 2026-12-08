@@ -18,4 +18,5 @@ steps:
       recent: $params.recent
       ranges: $params.ranges
       max_still_ms: $params.max_still_ms
+      recorded_on: $params.recorded_on
     weight: 1

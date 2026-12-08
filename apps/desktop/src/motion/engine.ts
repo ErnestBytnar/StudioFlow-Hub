@@ -5,6 +5,7 @@ import { chart, coinBadge, image, priceCard } from "./templates/cards";
 import { ranking, tierList } from "./templates/lists";
 import { callout, flash, levelLine, progressBar } from "./templates/marks";
 import { breaking } from "./templates/news";
+import { fearGreed } from "./templates/sentiment";
 import { counter, pictograms } from "./templates/stats";
 import { chartTa } from "./templates/ta";
 import { bigNumber, hookTitle, lowerThird, wordStamp } from "./templates/text";
@@ -17,6 +18,7 @@ export const TEMPLATES: Record<string, Template> = Object.fromEntries(
     bigNumber,
     chart,
     chartTa,
+    fearGreed,
     coinBadge,
     callout,
     levelLine,

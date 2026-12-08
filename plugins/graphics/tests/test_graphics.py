@@ -224,3 +224,53 @@ def test_breaking_news_recipe_opens_with_the_bar_and_counts_numbers():
     assert count["params"]["value"] == "75 842 $"  # counters roll the full digits, not "75,8k"
     house = director.plan(w, coins(), LAYOUT, 20000)
     assert not any(g["template"] in ("breaking", "counter") for g in house)
+
+
+def test_technical_talk_becomes_candles_with_spoken_levels():
+    talk = words(("Bitcoin", 500), ("na", 900), ("dziennym", 1200), ("RSI", 2000), ("wychodzi", 2300), ("z", 2600),
+                 ("wyprzedania", 2900), ("wsparcie", 4000), ("na", 4300), ("82", 4600), ("tysiącach", 4900),
+                 ("a", 5600), ("opór", 6000), ("85", 6300), ("tysięcy", 6600), ("dolarów", 6900),
+                 ("uwaga", 12000), ("solana", 16000), ("200", 16400), ("dolarów", 16700))  # fmt: skip
+    items = director.plan(talk, coins(), LAYOUT, 30000)
+    chart = next(g for g in items if g["template"] == "chart_ta")
+    assert chart["params"]["indicator"] == "rsi" and chart["params"]["levels"] == "82000 WSPARCIE\n85000 OPÓR"
+    assert chart["market"] == {"symbol": "btc", "coin_id": "bitcoin", "name": "Bitcoin", "interval": "1d",
+                               "at_ms": 2000}  # fmt: skip
+    assert "coin" not in chart and 5500 <= chart["end_ms"] - chart["start_ms"] <= 9000
+    # Nothing else starts while the chart is up; the levels' numbers are not repeated as big numbers.
+    others = [g for g in items if g is not chart and g["template"] != "flash"]
+    assert all(not chart["start_ms"] <= g["start_ms"] < chart["end_ms"] for g in others)
+    assert any(g["template"] == "price_card" and g["start_ms"] > 15000 for g in items)
+    # Above the captions? No: the larger free band, inside the safe area.
+    top = chart["y"] - chart["w"] * 1080 * 750 / 860 / 1920 / 2
+    bottom = chart["y"] + chart["w"] * 1080 * 750 / 860 / 1920 / 2
+    assert bottom <= 0.78 + 1e-6 and (top >= 0.40 + 0.05 or bottom <= 0.40 - 0.05)
+
+
+def test_one_level_or_a_chart_word_alone_is_not_enough():
+    one = words(("Bitcoin", 500), ("opór", 1500), ("85", 2100), ("tysięcy", 2400))
+    assert not any(g["template"] == "chart_ta" for g in director.plan(one, coins(), LAYOUT, 20000))
+    chart_word = words(("na", 500), ("wykresie", 900), ("Bitcoina", 1300), ("dzisiaj", 1700))
+    assert not any(g["template"] == "chart_ta" for g in director.plan(chart_word, coins(), LAYOUT, 20000))
+    no_coin = words(("MACD", 500), ("się", 900), ("przecina", 1300))
+    assert not any(g["template"] == "chart_ta" for g in director.plan(no_coin, coins(), LAYOUT, 20000))
+    ath = words(("Ethereum", 500), ("blisko", 900), ("szczytu", 1300), ("wszech", 1600), ("czasów", 1900))
+    chart = next(g for g in director.plan(ath, coins(), LAYOUT, 20000) if g["template"] == "chart_ta")
+    assert chart["market"]["coin_id"] == "ethereum" and chart["market"]["interval"] == "1h"
+    assert chart["params"]["indicator"] == "none"
+
+
+def test_fear_and_greed_of_the_recording_day():
+    import sentiment
+
+    api = {"data": [{"value": "71", "timestamp": "1765065600"}, {"value": "20", "timestamp": "1764979200"}]}
+    assert sentiment.fear_greed(lambda url: api, "2025-12-07") == 71
+    assert sentiment.fear_greed(lambda url: api, "2025-12-06") == 20
+    assert sentiment.fear_greed(lambda url: api, "2025-12-01") is None
+    talk = words(("Indeks", 800), ("strachu", 1100), ("i", 1400), ("chciwości", 1600), ("pokazuje", 2000))
+    assert director.sentiment_talk(talk) == (800, "Indeks strachu i chciwości")
+    assert director.sentiment_talk(words(("strach", 500), ("przed", 800), ("spadkami", 1100))) is None
+    items = director.plan(talk, coins(), LAYOUT, 20000, fear_greed=(71, "7.12.2025"))
+    g = next(g for g in items if g["template"] == "fear_greed")
+    assert g["params"]["value"] == 71 and g["params"]["date"] == "7.12.2025" and g["start_ms"] == 680
+    assert not any(g["template"] == "fear_greed" for g in director.plan(talk, coins(), LAYOUT, 20000))

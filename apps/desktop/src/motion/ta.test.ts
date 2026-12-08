@@ -67,3 +67,21 @@ describe("technical analysis", () => {
     expect(niceTicks(0.4812, 0.5233)).toEqual([0.5, 0.52]);
   });
 });
+
+describe("fear & greed zones", () => {
+  it("follow alternative.me's classification", async () => {
+    const { zoneOf } = await import("./templates/sentiment");
+    expect([0, 24, 25, 46, 47, 54, 55, 75, 76, 100].map((v) => zoneOf(v).label)).toEqual([
+      "SKRAJNY STRACH",
+      "SKRAJNY STRACH",
+      "STRACH",
+      "STRACH",
+      "NEUTRALNIE",
+      "NEUTRALNIE",
+      "CHCIWOŚĆ",
+      "CHCIWOŚĆ",
+      "SKRAJNA CHCIWOŚĆ",
+      "SKRAJNA CHCIWOŚĆ",
+    ]);
+  });
+});

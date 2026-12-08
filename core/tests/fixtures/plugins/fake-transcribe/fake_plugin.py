@@ -37,6 +37,7 @@ class FakeTranscribe(Plugin):
         recent=None,
         ranges=None,
         max_still_ms=3000,
+        recorded_on="",
     ):
         """Echoes what the core sent: one graphic and one camera move (in the range when filling)."""
         recipe = recipe or {}
@@ -66,8 +67,15 @@ class FakeTranscribe(Plugin):
             "target": "speaker",
             "note": "Zbliżenie",
         }
+        items = [item]
+        if recipe.get("id") == "analiza-techniczna" and not ranges:
+            # Technical talk: candles of the spoken minute, fetched by the core (sf.market).
+            items.append({**item, "template": "chart_ta", "start_ms": 1500, "end_ms": 3800, "at_ms": 1500,
+                          "params": {"levels": "82000 WSPARCIE", "indicator": "rsi"}, "note": "„RSI”",
+                          "market": {"symbol": "btc", "coin_id": "bitcoin", "name": "Bitcoin", "interval": "1h",
+                                     "at_ms": 1500}})  # fmt: skip
         return {
-            "items": [item],
+            "items": items,
             "logos": {},
             "camera": [move] if camera else [],
             "fingerprint": {"recipe": recipe.get("id", ""), "anim_in": {"big_number": item["anim_in"]}},

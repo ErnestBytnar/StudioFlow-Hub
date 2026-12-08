@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import shutil
 import uuid
+from collections.abc import Callable
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -16,7 +17,7 @@ from studioflow_core.db.session import Database
 from studioflow_core.events import EventBus
 from studioflow_core.jobs.engine import JobEngine
 from studioflow_core.schemas import AssetImportIn, AssetOut, AssetPatch, ChartIn, MarketIn
-from studioflow_core.services.reels import NotFoundError
+from studioflow_core.services.reels import NotFoundError, ohlc_key
 
 log = logging.getLogger(__name__)
 
@@ -48,6 +49,8 @@ class AssetService:
         engine.when_done("asset-import", self._imported)
         engine.when_done("asset-chart", self._charted)
         engine.when_done("asset-market", self._marketed)
+        # Called after candles for a reel proposal arrive: (attach, asset id or None on failure).
+        self.on_market: Callable[[dict[str, Any], str | None], None] | None = None
 
     # -- queries ---------------------------------------------------------------------
     def list(self, client: str | None = None, q: str = "", kind: str | None = None) -> list[AssetOut]:
@@ -86,7 +89,7 @@ class AssetService:
         if not key:
             return None
         with self.db.session() as s:
-            for a in s.scalars(select(Asset).where(Asset.kind.in_(("icon", "logo", "image")))):
+            for a in s.scalars(select(Asset).where(Asset.kind.in_(("icon", "logo", "image", "chart")))):
                 if (a.source or {}).get("key") == key:
                     return asset_to_out(a)
         return None
@@ -134,12 +137,16 @@ class AssetService:
         )
         return {"job": job}
 
-    def market(self, req: MarketIn) -> dict[str, Any]:
-        """Candles of a coin ending at ``req.end`` (the recording time) for the chart_ta template."""
+    def market(self, req: MarketIn, attach: dict[str, Any] | None = None) -> dict[str, Any]:
+        """Candles of a coin ending at ``req.end`` (the recording time) for the chart_ta template.
+        ``attach``: ``{reel_id, graphic_id}`` of a proposal waiting for these candles."""
+        params = req.model_dump(mode="json")
+        if attach:
+            params["attach"] = attach
         job = self.engine.submit(
             "asset-market",
             title=f"Świece: {req.symbol.upper()} {req.interval} do {req.end[:16].replace('T', ' ')}",
-            params=req.model_dump(mode="json"),
+            params=params,
             owner="assets",
         )
         return {"job": job}
@@ -262,13 +269,16 @@ class AssetService:
         )
 
     def _marketed(self, job: Job) -> None:
-        if job.status != "done" or not job.result:
-            return
         p = job.params
+        attach = p.get("attach")
+        if job.status != "done" or not job.result:
+            if attach and self.on_market and job.status in ("failed", "cancelled"):
+                self.on_market(attach, None)
+            return
         res = job.result["steps"]["candles"]
         source = {"binance": "Binance", "coingecko": "CoinGecko"}.get(res["source"], res["source"])
         when = p["end"][:16].replace("T", " ")
-        self.create_from_files(
+        asset = self.create_from_files(
             files=res["files"],
             name=f"{p.get('name') or p['symbol'].upper()} – świece {p['interval']} do {when}",
             kind="chart",
@@ -285,5 +295,8 @@ class AssetService:
                 "end": p["end"],
                 "ath": res.get("ath"),
                 "license": f"dane: {source}",
+                "key": ohlc_key(p["symbol"], p["interval"], p["end"]),
             },
         )
+        if attach and self.on_market:
+            self.on_market(attach, asset.id)

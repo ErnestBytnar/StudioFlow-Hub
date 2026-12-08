@@ -104,6 +104,47 @@
    ]
   },
   {
+   "id": "fear_greed",
+   "name": "Fear & Greed (zegar)",
+   "hint": "Indeks strachu i chciwości z dnia nagrania, wskazówka na skali",
+   "place": [
+    0.5,
+    0.62
+   ],
+   "w": 0.62,
+   "duration_ms": 3800,
+   "anim_in": "pop",
+   "anim_out": "fade",
+   "params": [
+    {
+     "key": "value",
+     "kind": "number",
+     "label": "Liczba",
+     "default": 25,
+     "min": 0,
+     "max": 100
+    },
+    {
+     "key": "label",
+     "kind": "text",
+     "label": "Podpis",
+     "default": "FEAR & GREED"
+    },
+    {
+     "key": "date",
+     "kind": "text",
+     "label": "Data pod zegarem",
+     "default": ""
+    },
+    {
+     "key": "source",
+     "kind": "bool",
+     "label": "Źródło danych na dole",
+     "default": true
+    }
+   ]
+  },
+  {
    "id": "coin_badge",
    "name": "Plakietka coina",
    "hint": "Logo i ticker w szklanej plakietce",

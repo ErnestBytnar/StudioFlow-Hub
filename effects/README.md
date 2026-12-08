@@ -13,10 +13,13 @@ graphics:
   per_graphic_s: 5      # mniej więcej jedna grafika na tyle sekund
   min_gap_ms: 3000      # odstęp między grafikami
   max_stamps: 2         # akcenty słów na rolkę
-  templates: [price_card, big_number, coin_badge, word_stamp, ranking, level_line, counter, pictograms]
+  templates: [price_card, big_number, coin_badge, word_stamp, ranking, level_line, counter, pictograms,
+              chart_ta, fear_greed]
   levels: false         # „opór / wsparcie / cel” + liczba → linia poziomu
   numbers: {big_number: 1}   # liczba bez ceny coina: duża liczba albo licznik (counter), wagi
                              # pictograms = „1 na 10”, „co trzeci” z wypowiedzi (styl domowy też)
+                             # chart_ta = świece z minuty nagrania przy rozmowie o AT (rdzeń je pobiera)
+                             # fear_greed = zegar indeksu z dnia nagrania, gdy o nim mowa
 variants:               # palety wejść/wyjść/ruchu w trakcie z wagami (najcięższa = styl domowy)
   big_number: {anim_in: {zoom_blur: 4, pop: 2}}
 camera:

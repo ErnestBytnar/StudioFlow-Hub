@@ -21,7 +21,11 @@ def client(tmp_path):
         data_dir=tmp_path / "data",
         token="t",  # noqa: S106 - test session token
         extra_plugin_dirs=[FIXTURES],
-        provider_preferences={"transcribe@1": "test.fake-transcribe", "graphics.suggest@2": "test.fake-transcribe"},
+        provider_preferences={
+            "transcribe@1": "test.fake-transcribe",
+            "graphics.suggest@2": "test.fake-transcribe",
+            "market.ohlc@1": "test.fake-radar",
+        },
     )
     hub = Hub(cfg)
     hub.settings.put(hub.settings.get().model_copy(update={"workspace": str(tmp_path / "Wyniki ąę")}))
@@ -77,3 +81,35 @@ def test_recipes_reroll_memory_and_fill(client, tmp_path):
     assert reel["variety"]["reroll"] == 1  # filling does not count as a reroll
     bad = client.post(f"/api/reels/{rid}/suggest-graphics", json={"ranges": [[3000, 2000]]})
     assert bad.status_code in (400, 422)
+
+
+def test_technical_talk_fetches_candles_of_the_recording_minute(client, tmp_path):
+    src = make_test_video(tmp_path / "Klein ą" / "stream.mp4", seconds=4)
+    reel = client.post("/api/reels", json={"source": {"kind": "file", "path": str(src)}})
+    reel = wait(client, reel.json()["id"], lambda r: r["status"] in ("ready", "failed"))
+    reel = suggest(client, reel["id"], {"recipe": "analiza-techniczna"})
+    chart = next(g for g in reel["graphics"] if g["template"] == "chart_ta")
+    # The test file has no recording date: today's candles, and the note says so.
+    assert chart["asset_id"] and "brak daty nagrania" in chart["note"] and not chart["approved"]
+    asset = next(a for a in client.get("/api/assets").json() if a["id"] == chart["asset_id"])
+    assert asset["source"]["ohlc"] and asset["source"]["interval"] == "1h" and "data" in asset["layers"]
+    # Again: the same minute's candles come from the library, no second download.
+    markets = lambda: [j for j in client.get("/api/jobs").json() if j["recipe"] == "asset-market"]  # noqa: E731
+    n = len(markets())
+    reel = suggest(client, reel["id"], {"recipe": "analiza-techniczna", "reroll": True})
+    again = next(g for g in reel["graphics"] if g["template"] == "chart_ta")
+    if again["asset_id"] == chart["asset_id"]:  # same minute (the test did not cross a minute boundary)
+        assert len(markets()) == n
+
+
+def test_recording_minute_follows_the_reel_cuts():
+    from types import SimpleNamespace
+
+    from studioflow_core.services.reels import ReelService
+
+    media = {"recorded_at": "2026-12-06T18:00:00Z", "in_ms": 10000, "out_ms": 70000,
+             "cuts": [[10000, 20000], [60000, 70000]], "probe": {"fps": {"num": 25, "den": 1}}}  # fmt: skip
+    reel = SimpleNamespace(media=media)
+    # 12 s into the reel = 2 s into the second piece = 62 s into the stream.
+    assert ReelService._recorded_time(None, reel, 12000) == ("2026-12-06T18:01:00+00:00", True)  # type: ignore[arg-type]
+    assert ReelService._recorded_time(None, SimpleNamespace(media={}), 0)[1] is False  # type: ignore[arg-type]

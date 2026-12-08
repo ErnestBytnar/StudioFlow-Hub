@@ -64,6 +64,7 @@ class Hub:
         self.reels = ReelService(self.db, self.engine, self.bus, self.settings, config.data_dir)
         self.assets = AssetService(self.db, self.engine, self.bus, config.data_dir)
         self.reels.assets = self.assets
+        self.assets.on_market = self.reels.attach_market
         self.reels.ui_dist = config.ui_dist
         self.reels.effects = load_effects(config.effects_dir)
         self.reels.catalog_path = config.ui_dist / "motion-catalog.json"

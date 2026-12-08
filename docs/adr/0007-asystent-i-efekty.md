@@ -1,6 +1,6 @@
 # ADR 0007: Asystent montażu, wyzwalacze z treści i efekty „wow”
 
-- Status: **przyjęta, w realizacji** (2026-12-08). Kolejność wdrożenia w [`docs/plan-ulepszen.md`](../plan-ulepszen.md) §7. Zrobione: sesje E1 (kamera, błysk), E2 (przepisy, różnorodność, puste miejsca), E3 (`ReelOps@1`, zestawy zmian, asystent z parserem „Bez AI” i zapytaniem do AI, „Dopracuj z AI”) E7 (licznik, piktogramy, pasek PILNE, dekoracje słów) i E5 (data nagrania, `sf.market`, szablon `chart_ta` z MACD/RSI); E4 (dźwięki) czeka na odpowiedź brata; szczegóły w §13.
+- Status: **przyjęta, w realizacji** (2026-12-08). Kolejność wdrożenia w [`docs/plan-ulepszen.md`](../plan-ulepszen.md) §7. Zrobione: sesje E1 (kamera, błysk), E2 (przepisy, różnorodność, puste miejsca), E3 (`ReelOps@1`, zestawy zmian, asystent z parserem „Bez AI” i zapytaniem do AI, „Dopracuj z AI”) E7 (licznik, piktogramy, pasek PILNE, dekoracje słów), E5 (data nagrania, `sf.market`, szablon `chart_ta` z MACD/RSI) i E6 (propozycje AT z wypowiedzi z samoczynnym pobieraniem świec, Fear & Greed); E4 (dźwięki) czeka na odpowiedź brata; szczegóły w §13.
 - Data: 2026-12-08
 - Powiązane: [ADR 0002](0002-grafiki-v1.md) (biblioteka), [ADR 0003](0003-clip-radar-autopilot-llm.md) (LLM, koszty), [ADR 0004](0004-grafiki-v2-motion.md) (silnik motion), [ADR 0005](0005-napisy-kinetyczne.md) (napisy), [ADR 0006](0006-surowka-do-rolki.md) (cięcia, timemap)
 - Zastępuje zapowiadany osobny ADR o przebitkach (plan, Q5): źródła, licencje i wycinanie tła opisuje tu §9 i §11.
@@ -381,6 +381,23 @@ Dlatego:
 **Odstępstwa od projektu:** schemat `ReelOps@1` jest w rdzeniu, nie w SDK (SDK nie ma zależności od Pydantic, a operacje stosuje tylko rdzeń). Nie ma wtyczki `sf.assist`: prompt składa rdzeń z szablonu w `prompts/` (jak test AI), a LLM wołany jest przez możliwość `llm.structured@1`, więc niezmiennik „bez logiki AI w rdzeniu” zostaje. `assist.resolve@1` niepotrzebne: kotwice i parametry rozwiązuje deterministyczny kod zestawów zmian. „Zapisz jako przepis” zastąpiły zapisane polecenia (przepis z kilku poleceń wróci, gdy przepisy dostaną operacje, E8).
 
 **Odłożone z E3:** operacje `cut` (A7 z planu §5), `sfx` i `style` (w sesjach, które je wprowadzają), dane rynkowe w poleceniach („pokaż MACD”, `market.ohlc@1`), osobny prompt reżysera `reel-director@1` (na razie tryb w `reel-assist@1`) i zbiór 40 poleceń testowych od brata (dla-brata §8).
+
+**Sesja E6 (2026-12-09): propozycje AT z wypowiedzi, Fear & Greed** [Z]
+
+- **Słownik AT w reżyserze** (`plugins/graphics/director.py`, wtyczka 2.5.0): MACD, RSI („eresaj”), ATH („szczyt wszech czasów”, „all time high”), dywergencja, Fibo, średnie (mocne sygnały) oraz wykres/świece i wolumen (słabe), plus dotychczasowe wsparcie, opór i cel. Interwał z wypowiedzi („na dziennym”, „czterogodzinny”, „H1”, „piętnastominutowy”; domyślnie 1 h).
+  - Rozmowa o AT (`ta_talks`): sygnały w odstępach do 10 s. Wykres świecowy dostaje mocny sygnał, dwa poziomy z ceną albo słowo „wykres” z drugim sygnałem. Jeden poziom zostaje linią `level_line` (jak dotąd), a samo „na wykresie” niczego nie dodaje.
+  - Coin: ostatnio wymieniony przed rozmową albo pierwszy w trakcie. Bez coina nie ma wykresu.
+  - Propozycja `chart_ta`: poziomy z wypowiedzianych cen („82000 WSPARCIE”), MACD albo RSI (także przy dywergencji), 5,5–9 s. Liczby poziomów nie wracają jako duże liczby, a w czasie wykresu nie zaczyna się żadna inna grafika.
+  - Miejsce: większy wolny pas nad albo pod napisami, w strefie bezpiecznej (do 0,78 wysokości), tak szeroko, jak się mieści (`free_place`).
+  - `graphics.suggest@2` zostaje: zmiana jest addytywna (opcjonalne wejście `recorded_on`, opcjonalne pole `market` w propozycji, nowe szablony). ADR §5 przewidywał `@3`; nie trzeba go, bo stare wyniki pozostają poprawne.
+- **Samo pobieranie świec po „Zaproponuj”** (rdzeń, `_suggested`): dla propozycji z `market` rdzeń liczy minutę nagrania (`recorded_at` + pozycja w źródle przez `services/timemap.py`, czyli z uwzględnieniem cięć), szuka w bibliotece tych samych świec (klucz `ohlc:<SYMBOL>:<interwał>:<minuta>`, dane historyczne się nie zmieniają), a jeśli ich nie ma, zleca job `asset-market` z `attach = {reel_id, graphic_id}`. Gdy świece przyjdą, `AssetService.on_market` podpina je pod propozycję (`ReelService.attach_market`); jeśli pobieranie się nie uda, niezatwierdzona propozycja znika. Bez daty nagrania: dzisiejsze notowania i dopisek w notatce „brak daty nagrania: sprawdź datę”. Autopilot pomija wykres AT, bo renderuje od razu.
+- **Fear & Greed** (szablon `fear_greed`, `motion/templates/sentiment.ts`): półokrągła skala w pięciu strefach alternative.me, wskazówka wychyla się z lekkim przestrzałem, liczba i nazwa strefy po polsku („SKRAJNY STRACH” … „SKRAJNA CHCIWOŚĆ”), data i źródło na dole.
+  - Reżyser proponuje go, gdy pada „fear and greed”, „strach i chciwość” albo „indeks strachu”, i zna wartość z dnia nagrania.
+  - Wartość pobiera wtyczka propozycji (`plugins/graphics/sentiment.py`, alternative.me, jedno zapytanie, wartości dzienne UTC). **Zmiana wobec §5**: nie ma osobnej możliwości `market.sentiment@1`, bo do planu potrzebna jest jedna liczba, a nie plik; osobny job tylko by opóźnił propozycje. Dzień nagrania (`recorded_on`) liczy rdzeń ze środka rolki; bez daty nagrania brany jest dzisiejszy dzień (`as_of`).
+- Przepis „Analiza techniczna” ma oba szablony na początku listy; styl domowy też je zna (wymagają wyraźnej rozmowy o AT albo o indeksie).
+- Kontrola: testy reżysera (rozmowa o AT, progi, coin z kontekstu, ATH dwoma słowami, Fear & Greed), test rdzenia (propozycja → job świec → podpięcie, ponowne użycie z biblioteki, minuta nagrania przez cięcia), prawdziwe wartości z alternative.me, klatki z renderu `sf.motion`.
+
+**Odłożone z E6:** ikony AT (wsparcie i opór jako pieczątki; wykres AT pokrywa ten przypadek), polecenia asystenta „wykres AT …” (potrzebują pobrania świec z poziomu `ReelOps@1`), strefa wsparcia jako pas, liczba z wypowiedzi jako zapas dla Fear & Greed, likwidacje i dominacja (§5: brak darmowych danych historycznych).
 
 **Sesja E5 (2026-12-08): świece z dnia nagrania, `chart_ta`** [Z]
 

@@ -33,9 +33,9 @@ CAMERA_REST_MS = 1500  # still picture between two moves
 SECONDS_PER_MOVE = 7
 
 DURATION = {"price_card": 3200, "big_number": 2100, "coin_badge": 2300, "word_stamp": 1500, "level_line": 3500,
-            "counter": 2600, "pictograms": 3600}  # fmt: skip
+            "counter": 2600, "pictograms": 3600, "chart_ta": 6500, "fear_greed": 3800}  # fmt: skip
 PRIORITY = {"price_card": 3, "big_number": 3, "coin_badge": 2, "word_stamp": 1, "level_line": 4, "counter": 3,
-            "pictograms": 4}  # fmt: skip
+            "pictograms": 4, "chart_ta": 5, "fear_greed": 4}  # fmt: skip
 WIDTH = {"price_card": 0.52, "coin_badge": 0.34, "big_number": 0.58, "word_stamp": 0.46, "level_line": 0.86,
          "counter": 0.72, "pictograms": 0.78}  # fmt: skip
 BREAKING_MS = 3500
@@ -73,6 +73,7 @@ class Spoken:
     end_ms: int
     is_money: bool
     words: str
+    value: float = 0.0  # full value ("85 tysięcy" -> 85000)
 
 
 def _unit(word: str) -> str | None:
@@ -127,7 +128,7 @@ def spoken_numbers(words: list[dict[str, Any]]) -> list[Spoken]:
             price_text = f"{_group(round(full))} {sym}" if full >= 100 else f"{num} {sym}"
         out.append(
             Spoken(value_text, price_text, int(words[i]["start_ms"]), int(words[j - 1]["end_ms"]), is_money,
-                   " ".join(w["text"] for w in words[i:j]))
+                   " ".join(w["text"] for w in words[i:j]), full if unit not in ("%", "x") else 0.0)
         )  # fmt: skip
         i = j
     return out
@@ -299,7 +300,16 @@ def ranking_plan(
 
 # -- recipes and variety (ADR 0007 §7, §9) --------------------------------------------------
 
-HOUSE_TEMPLATES = ("price_card", "big_number", "coin_badge", "word_stamp", "ranking", "pictograms")
+HOUSE_TEMPLATES = (
+    "price_card",
+    "big_number",
+    "coin_badge",
+    "word_stamp",
+    "ranking",
+    "pictograms",
+    "chart_ta",
+    "fear_greed",
+)
 
 # Palettes of entrances, exits and idle moves; the heaviest one is the house style (temperature 0).
 VARIANTS: dict[str, dict[str, dict[str, float]]] = {
@@ -315,6 +325,8 @@ VARIANTS: dict[str, dict[str, dict[str, float]]] = {
     "counter": {"anim_in": {"pop": 3, "zoom_blur": 1, "drop": 1}, "anim_out": {"fade": 3, "pop": 1},
                 "idle": {"none": 1}},
     "pictograms": {"anim_in": {"fade": 3, "slide_up": 1}, "anim_out": {"fade": 1}, "idle": {"none": 1}},
+    "chart_ta": {"anim_in": {"slide_up": 3, "pop": 1}, "anim_out": {"fade": 3, "slide_down": 1}, "idle": {"none": 1}},
+    "fear_greed": {"anim_in": {"pop": 3, "slide_up": 1}, "anim_out": {"fade": 3, "pop": 1}, "idle": {"none": 1}},
 }  # fmt: skip
 CARD_SIDES = {"left": 3, "right": 1}
 
@@ -407,6 +419,144 @@ def level_of(word: str) -> tuple[str, str] | None:
     return None
 
 
+# Technical-analysis talk (stems without diacritics; short ones match whole words only) -> kind.
+# "Strong" kinds alone make a candle chart; "chart" and "volume" need a second hint.
+TA_WORDS: list[tuple[tuple[str, ...], str]] = [
+    (("macd", "makd", "emacd", "macde"), "macd"),
+    (("rsi", "eresaj", "eresi", "erese", "rsa"), "rsi"),
+    (("ath", "atha", "athu", "athem", "ejtiejcz", "ejtiejcza"), "ath"),
+    (("dywergen", "diverg"), "divergence"),
+    (("fibo", "fibonac", "fibonacci"), "fibo"),
+    (("srednia", "sredniej", "srednie", "srednich", "srednia200", "ema", "sma"), "average"),
+    (("wykres", "wykresie", "wykresu", "swiec", "swieca", "swieczk", "candle", "chart"), "chart"),
+    (("wolumen", "volume", "wolumenu"), "volume"),
+]  # fmt: skip
+TA_STRONG = {"macd", "rsi", "ath", "divergence", "fibo", "average"}
+# "na dziennym", "czterogodzinny", "H1" -> candle interval.
+INTERVAL_WORDS: list[tuple[tuple[str, ...], str]] = [
+    (("dzienn", "daily", "d1", "tygodni", "weekly", "1d", "1w"), "1d"),
+    (("czterogodzin", "4h", "h4", "4godzin"), "4h"),
+    (("godzinow", "hourly", "h1", "1h", "godzinny", "godzinnym"), "1h"),
+    (("pietnastomin", "15m", "m15", "pietnastk", "15minut"), "15m"),
+    (("pieciomin", "5m", "m5"), "5m"),
+]  # fmt: skip
+TA_GAP_MS = 10000  # hints further apart start a new chart
+TA_MIN_MS, TA_MAX_MS = 5500, 9000
+TA_ASPECT = {"none": 560 / 860, "panel": 750 / 860}  # chart_ta card height / width
+FG_ASPECT = 540 / 760  # fear_greed
+
+
+def _stem_match(w: str, stems: tuple[str, ...]) -> bool:
+    return any(w == s or (len(s) >= 5 and w.startswith(s)) for s in stems)
+
+
+def ta_of(word: str) -> str | None:
+    w = norm(word)
+    for stems, kind in TA_WORDS:
+        if _stem_match(w, stems):
+            return kind
+    return None
+
+
+def interval_of(word: str) -> str | None:
+    w = norm(word)
+    for stems, iv in INTERVAL_WORDS:
+        if _stem_match(w, stems):
+            return iv
+    return None
+
+
+@dataclass
+class TaTalk:
+    start_ms: int
+    end_ms: int
+    kinds: set[str]
+    words: list[str]
+    interval: str
+    levels: list[tuple[int, str, str, Spoken]]  # at, kind, label, number
+
+
+def ta_talks(words: list[dict[str, Any]], numbers: list[Spoken]) -> list[TaTalk]:
+    """Stretches of technical-analysis talk worth a candle chart: an indicator, ATH, divergence,
+    Fibonacci or averages; or two levels with prices; or a chart word plus a second hint."""
+    hits: list[tuple[int, str, str]] = []
+    nxt = [w["text"] for w in words[1:]] + [""]
+    for w, after in zip(words, nxt, strict=True):
+        kind = ta_of(w["text"])
+        n, a = norm(w["text"]), norm(after)
+        if (n == "wszech" and a.startswith("czas")) or (n == "time" and a == "high"):
+            kind = "ath"  # "szczyt wszech czasów", "all time high"
+        if kind is None and (lv := level_of(w["text"])):
+            kind = f"level:{lv[0]}"
+        if kind is not None:
+            hits.append((int(w["start_ms"]), kind, w["text"]))
+    groups: list[list[tuple[int, str, str]]] = []
+    for h in hits:
+        if groups and h[0] - groups[-1][-1][0] <= TA_GAP_MS:
+            groups[-1].append(h)
+        else:
+            groups.append([h])
+    talks: list[TaTalk] = []
+    used: set[int] = set()
+    for g in groups:
+        levels = []
+        for at, kind, _ in g:
+            if not kind.startswith("level:"):
+                continue
+            near = [n for n in numbers if -1500 <= n.at_ms - at <= 4000 and n.at_ms not in used and n.value >= 0.0001
+                    and n.is_money]  # fmt: skip
+            if near:
+                lv_kind = kind.split(":", 1)[1]
+                label = next(lbl for _, k, lbl in LEVELS if k == lv_kind)
+                used.add(near[0].at_ms)
+                levels.append((at, lv_kind, label, near[0]))
+        kinds = {k for _, k, _ in g if not k.startswith("level:")}
+        weak = len([k for _, k, _ in g if k in ("chart", "volume")])
+        if not (kinds & TA_STRONG or len(levels) >= 2 or (weak and weak + len(levels) >= 2)):
+            continue
+        start, end = g[0][0], g[-1][0]
+        iv = next((i for w in words if start - TA_GAP_MS <= w["start_ms"] <= end + TA_GAP_MS
+                   and (i := interval_of(w["text"]))), "1h")  # fmt: skip
+        talks.append(TaTalk(start, end, kinds, [t for _, _, t in g], iv, levels))
+    return talks
+
+
+def sentiment_talk(words: list[dict[str, Any]]) -> tuple[int, str] | None:
+    """The first mention of the Fear & Greed index: "fear and greed", "strach i chciwość",
+    "indeks strachu"; (time, what was said)."""
+    for i, w in enumerate(words):
+        n = norm(w["text"])
+        ahead = [norm(x["text"]) for x in words[i + 1 : i + 5]]
+        if (
+            n in ("feargreed", "fearandgreed", "fng")
+            or (
+                (n.startswith("fear") or n.startswith("strach"))
+                and any(a.startswith(("greed", "chciwo")) for a in ahead)
+            )
+            or (n in ("indeks", "index", "wskaznik") and ahead and ahead[0].startswith(("strach", "fear")))
+        ):
+            said = " ".join(x["text"] for x in words[i : i + 4])
+            return int(w["start_ms"]), said
+    return None
+
+
+def free_place(layout: dict[str, Any], aspect: float, max_w: float = 0.86) -> tuple[float, float, float]:
+    """x, y, w of a large card: the larger free band above or below the captions, inside the
+    safe area (0.02-0.78 of the height), as wide as fits."""
+    caption_y = float(layout.get("caption_y", 0.40))
+    caption_half = float(layout.get("caption_half", 0.05))
+    above = (0.02, caption_y - caption_half - 0.01)
+    below = (caption_y + caption_half + 0.01, 0.78)
+    a, b = max(above, below, key=lambda r: r[1] - r[0])
+    w = min(max_w, (b - a) * 1920 / (1080 * aspect))
+    return 0.5, round((a + b) / 2, 4), round(max(0.4, w), 3)
+
+
+def ta_place(layout: dict[str, Any], indicator: str) -> tuple[float, float, float]:
+    """x, y, w of the candle chart (see ``free_place``)."""
+    return free_place(layout, TA_ASPECT["panel" if indicator != "none" else "none"])
+
+
 @dataclass
 class Plan:
     template: str
@@ -415,6 +565,8 @@ class Plan:
     note: str
     coin: Coin | None = None
     word: str = ""
+    dur: int = 0  # 0: the template's usual duration
+    market: dict[str, Any] | None = None  # candles to fetch (chart_ta)
 
 
 def plan(
@@ -428,8 +580,10 @@ def plan(
     chooser: Chooser | None = None,
     recent: list[dict[str, Any]] | None = None,
     range_ms: tuple[int, int] | None = None,
+    fear_greed: tuple[int, str] | None = None,
 ) -> list[dict[str, Any]]:
     """Proposals ``{template, params, start_ms, end_ms, x, y, w, ...}`` ordered by time.
+    ``fear_greed``: the index of the recording day and that day ("6.12.2026"), when spoken about.
     ``style``: the recipe; ``chooser``: seeded variants; ``range_ms``: only this part of the reel."""
     st = style or Style()
     ch = chooser or Chooser()
@@ -448,6 +602,32 @@ def plan(
         mentions = [m for m in mentions if m[1].id not in listed]
     numbers = spoken_numbers(words)
     used: set[int] = set()
+    if "chart_ta" in allowed:
+        # Technical-analysis talk: real candles of that minute with the spoken levels (ADR 0007 §5).
+        for talk in ta_talks(words, numbers):
+            before = [c for at, c, _ in mentions if at <= talk.start_ms]
+            during = [c for at, c, _ in mentions if talk.start_ms < at <= talk.end_ms + 3000]
+            coin = before[-1] if before else during[0] if during else None
+            if coin is None:
+                continue  # no coin to chart
+            indicator = "macd" if "macd" in talk.kinds else "rsi" if talk.kinds & {"rsi", "divergence"} else "none"
+            levels = "\n".join(f"{round(n.value):d} {label}" if n.value >= 100 else f"{n.value:g} {label}"
+                               for _, _, label, n in talk.levels)  # fmt: skip
+            used.update(n.at_ms for *_, n in talk.levels)
+            dur = min(TA_MAX_MS, max(TA_MIN_MS, talk.end_ms - talk.start_ms + 3000))
+            said = " … ".join(dict.fromkeys(talk.words))
+            candidates.append(
+                Plan("chart_ta", talk.start_ms, {"title": "", "levels": levels, "indicator": indicator,
+                                                 "visible": 48 if talk.interval != "1d" else 60, "ath": True},
+                     f"„{said}” – świece {coin.name} ({talk.interval})", coin, talk.words[0], dur,
+                     {"symbol": coin.symbol, "coin_id": coin.id, "name": coin.name, "interval": talk.interval})
+            )  # fmt: skip
+    if fear_greed is not None and "fear_greed" in allowed and (talk := sentiment_talk(words)):
+        at, said = talk
+        candidates.append(
+            Plan("fear_greed", at, {"value": fear_greed[0], "label": "FEAR & GREED", "date": fear_greed[1],
+                                    "source": True}, f"„{said}” – indeks z {fear_greed[1]}", None, said, 3800)
+        )  # fmt: skip
     if st.levels and "level_line" in allowed:
         # "opór na 85 tysiącach": a level line with the number instead of a big number.
         for w in words:
@@ -522,7 +702,7 @@ def plan(
     for p in sorted(candidates, key=lambda p: (-PRIORITY.get(p.template, 3), p.at_ms)):
         if length_ms is not None and p.at_ms > length_ms - TAIL_MS:
             continue
-        if any(abs(p.at_ms - q.at_ms) < st.min_gap_ms for q in chosen):
+        if any(abs(p.at_ms - q.at_ms) < st.min_gap_ms or _covers(p, q) or _covers(q, p) for q in chosen):
             continue
         if p.template == "word_stamp":
             if n_stamps >= st.max_stamps:
@@ -538,15 +718,21 @@ def plan(
     side = ch.pick("card_side", CARD_SIDES, recent=_recent(recent, "card_side"))
     for k, p in enumerate(sorted(chosen, key=lambda p: p.at_ms)):
         start = max(0, p.at_ms - 120)
-        end = start + DURATION.get(p.template, 3500)
+        end = start + (p.dur or DURATION.get(p.template, 3500))
         if length_ms is not None:
             end = min(end, length_ms - 150)
         if end - start < 600:
             continue
         tpl = p.template
-        x, y = {"price_card": sl.card, "coin_badge": sl.card, "big_number": sl.number, "word_stamp": sl.stamp,
-                "level_line": (0.5, sl.number[1]), "counter": (0.5, sl.number[1]),
-                "pictograms": (0.5, sl.number[1])}[tpl]  # fmt: skip
+        width = WIDTH.get(tpl, 0.6)
+        if tpl == "chart_ta":
+            x, y, width = ta_place(layout, str(p.params.get("indicator", "none")))
+        elif tpl == "fear_greed":
+            x, y, width = free_place(layout, FG_ASPECT, 0.62)
+        else:
+            x, y = {"price_card": sl.card, "coin_badge": sl.card, "big_number": sl.number, "word_stamp": sl.stamp,
+                    "level_line": (0.5, sl.number[1]), "counter": (0.5, sl.number[1]),
+                    "pictograms": (0.5, sl.number[1])}[tpl]  # fmt: skip
         rotation = float({"price_card": -2, "word_stamp": -5}.get(tpl, 0))
         if tpl in ("price_card", "coin_badge"):
             if side == "right":
@@ -563,7 +749,7 @@ def plan(
             "end_ms": end,
             "x": round(x, 4),
             "y": round(y, 4),
-            "w": WIDTH[tpl],
+            "w": width,
             "rotation": round(rotation + ch.jitter(f"{tpl}:rot:{k}", 3), 1) if tpl in ROTATES else 0,
             "anim_in": anim_in,
             "anim_out": ch.pick(f"{tpl}:out:{k}", palette["anim_out"]),
@@ -572,13 +758,21 @@ def plan(
             "word": p.word,
             "at_ms": p.at_ms,
         }  # fmt: skip
-        if p.coin is not None:
+        if p.coin is not None and p.market is None:
             item["coin"] = {"id": p.coin.id, "symbol": p.coin.symbol, "name": p.coin.name, "image": p.coin.image}
+        if p.market is not None:
+            # The core fetches the candles ending at the recording time of ``at_ms`` (sf.market).
+            item["market"] = {**p.market, "at_ms": p.at_ms}
         out.append(item)
     if rank is not None:
         out.insert(0, rank)
     out.extend(_extras(out, numbers, length_ms, st, range_ms, words))
     return out
+
+
+def _covers(a: Plan, b: Plan) -> bool:
+    """A candle chart holds the screen: nothing else starts while it is shown."""
+    return a.template == "chart_ta" and a.at_ms - 600 <= b.at_ms < a.at_ms + (a.dur or 6000)
 
 
 def _extras(

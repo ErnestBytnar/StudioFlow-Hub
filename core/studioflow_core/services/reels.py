@@ -8,7 +8,7 @@ import logging
 import re
 import shutil
 import uuid
-from datetime import date, datetime
+from datetime import UTC, date, datetime, timedelta
 from fractions import Fraction
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -25,6 +25,7 @@ from studioflow_core.schemas import (
     CaptionStyle,
     ChangeIn,
     ChangeOut,
+    MarketIn,
     ReelCreate,
     ReelOps,
     ReelOut,
@@ -154,6 +155,11 @@ def widen_over_edge(span: tuple[int, int], captions: list[tuple[int, int]]) -> t
 def media_fps(m: dict[str, Any]) -> Fraction:
     fps = m["probe"]["fps"]
     return Fraction(int(fps["num"]), int(fps["den"]))
+
+
+def ohlc_key(symbol: str, interval: str, end: str) -> str:
+    """The same candles (coin, interval, minute) are fetched once: historical data never changes."""
+    return f"ohlc:{symbol.upper()}:{interval}:{end[:16]}"
 
 
 def media_pieces(m: dict[str, Any]) -> list[timemap.Piece]:
@@ -631,6 +637,8 @@ class ReelService:
                     "caption_half": _caption_half(reel.spec.style),
                 },
                 "as_of": date.today().isoformat(),
+                # The recording day (Fear & Greed of that day); empty when unknown.
+                "recorded_on": self._recorded_day(reel),
             },
         )
 
@@ -664,6 +672,7 @@ class ReelService:
             return not approved and (rng is None or any(a <= start < b for a, b in rng))
 
         keep = [g.model_dump() for g in reel.graphics if g.id == "hook" or not replaced(g.start_ms, g.approved)]
+        fetch: list[tuple[str, MarketIn]] = []  # candles to download for chart_ta proposals
         logo_ids: dict[str, str] = {}
         for coin_id, logo in (plan.get("logos") or {}).items():
             asset = self.assets.find_by_key(logo["key"])
@@ -685,6 +694,24 @@ class ReelService:
                 continue
             coin = p.get("coin") or {}
             params = dict(p.get("params") or {})
+            gid = str(uuid.uuid4())
+            note = p.get("note", "")
+            asset_id = logo_ids.get(coin.get("id", ""))
+            if m := p.get("market"):
+                if autopilot:
+                    continue  # the reel is rendered right away: no waiting for candles
+                until, exact = self._recorded_time(reel, int(m["at_ms"]))
+                req = MarketIn(symbol=m["symbol"], name=m.get("name", ""), coin_id=m.get("coin_id", ""), end=until,
+                               interval=m.get("interval", "1h"), count=80, client=self._client_of(reel))  # fmt: skip
+                note += f" · notowania do {until[:16].replace('T', ' ')} UTC"
+                if not exact:
+                    note += " (brak daty nagrania: sprawdź datę)"
+                found = self.assets.find_by_key(ohlc_key(req.symbol, req.interval, req.end))
+                if found is not None:
+                    asset_id = found.id
+                else:
+                    asset_id = None
+                    fetch.append((gid, req))
             if p.get("logo_coins"):
                 # Lists (ranking): label -> logo asset, read by the template.
                 params["logos"] = json.dumps(
@@ -692,10 +719,10 @@ class ReelService:
                 )
             keep.append(
                 {
-                    "id": str(uuid.uuid4()),
+                    "id": gid,
                     "template": p["template"],
                     "params": params,
-                    "asset_id": logo_ids.get(coin.get("id", "")),
+                    "asset_id": asset_id,
                     "start_ms": start,
                     "end_ms": end,
                     "x": p["x"],
@@ -706,7 +733,7 @@ class ReelService:
                     "anim_out": p["anim_out"],
                     "idle": p.get("idle", "auto"),
                     "approved": autopilot,
-                    "note": p.get("note", ""),
+                    "note": note,
                 }
             )
         # Camera: new proposals replace old ones, approved moves stay.
@@ -731,8 +758,54 @@ class ReelService:
                 r.variety = {"reroll": job.params.get("reroll", 0), "recipe": job.params.get("recipe_id", ""),
                              "fingerprint": plan.get("fingerprint") or {}}  # fmt: skip
             self._publish(r)
+        for gid, req in fetch:
+            self.assets.market(req, attach={"reel_id": reel.id, "graphic_id": gid})
         if autopilot:
             self._deliver(reel.id)
+
+    def _recorded_time(self, reel: ReelOut, at_ms: int) -> tuple[str, bool]:
+        """Real time (ISO UTC, to the minute) of a reel moment: the recording start plus the source
+        position. Without a recording date: now, marked as not exact."""
+        m = reel.media or {}
+        now = datetime.now(UTC)
+        try:
+            start = datetime.fromisoformat(str(m["recorded_at"]).replace("Z", "+00:00"))
+            if start.tzinfo is None:
+                start = start.replace(tzinfo=UTC)
+            src = timemap.to_source(at_ms, media_pieces(m))
+            t, exact = min(now, start + timedelta(milliseconds=src)), True
+        except (KeyError, TypeError, ValueError):
+            t, exact = now, False
+        return t.astimezone(UTC).replace(second=0, microsecond=0).isoformat(), exact
+
+    def _recorded_day(self, reel: ReelOut) -> str:
+        t, exact = self._recorded_time(reel, reel_length(reel.media) // 2)
+        return t[:10] if exact else ""
+
+    def _client_of(self, reel: ReelOut) -> str:
+        if not reel.format_id:
+            return ""
+        with self.db.session() as s:
+            fmt = s.get(Format, reel.format_id)
+            return fmt.client if fmt is not None else ""
+
+    def attach_market(self, attach: dict[str, Any], asset_id: str | None) -> None:
+        """Candles for a chart_ta proposal arrived (or failed: the proposal goes away)."""
+        with self.db.session() as s:
+            r = s.get(Reel, attach.get("reel_id"))
+            if r is None:
+                return
+            out = []
+            for g in r.graphics or []:
+                if g.get("id") == attach.get("graphic_id"):
+                    if asset_id is None:
+                        if g.get("approved"):
+                            out.append(g)
+                        continue
+                    g = {**g, "asset_id": asset_id}
+                out.append(g)
+            r.graphics = out
+            self._publish(r)
 
     # -- change sets (ReelOps@1, ADR 0007 §1) ------------------------------------------------
     def catalog(self) -> dict[str, Any]:

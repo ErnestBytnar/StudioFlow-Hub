@@ -11,6 +11,7 @@ import director
 import images
 import keywords
 import net
+import sentiment
 from studioflow_sdk import Context, Plugin, PluginError, capability
 from variety import Chooser
 
@@ -80,11 +81,13 @@ class GraphicsPlugin(Plugin):
         recent: list[dict[str, Any]] | None = None,
         ranges: list[list[int]] | None = None,
         max_still_ms: int = 3000,
+        recorded_on: str = "",
     ) -> dict[str, Any]:
         """Graphics plan for the reel (templates, times, places) plus coin logos for the library.
         ``recipe``: an effects recipe (effects/*.yaml); ``seed`` and ``temperature``: variants
         (0 = the house style); ``recent``: fingerprints of the client's recent reels;
-        ``ranges``: plan only these parts of the reel (filling still stretches)."""
+        ``ranges``: plan only these parts of the reel (filling still stretches);
+        ``recorded_on``: the recording day (UTC ISO date) for day-bound data (Fear & Greed)."""
         words = json.loads(Path(transcript_path).read_text(encoding="utf-8")).get("words", [])
         # Transcript times are relative to the transcribed range; move them to the reel's range.
         words = [{**w, "start_ms": w["start_ms"] - shift_ms, "end_ms": w["end_ms"] - shift_ms} for w in words]
@@ -96,13 +99,22 @@ class GraphicsPlugin(Plugin):
         coins = [keywords.Coin(c["id"], c["symbol"], c["name"], c.get("image") or "") for c in market]
         style = director.style_of(recipe)
         chooser = Chooser(seed, temperature)
+        fng: tuple[int, str] | None = None
+        day = recorded_on or as_of
+        if day and "fear_greed" in style.templates and director.sentiment_talk(words):
+            try:
+                if (value := sentiment.fear_greed(net.get_json, day)) is not None:
+                    y, m, d = day.split("-")
+                    fng = (value, f"{int(d)}.{int(m)}.{y}")
+            except PluginError as exc:
+                ctx.log(f"Brak indeksu Fear & Greed: {exc.message}", level="warning")
         spans = [(int(a), int(b)) for a, b in ranges] if ranges else [None]
         items = [
             it
             for rng in spans
             for it in director.plan(
                 words, coins, layout or {}, length_ms, stamps=stamps, style=style, chooser=chooser, recent=recent,
-                range_ms=rng,
+                range_ms=rng, fear_greed=fng,
             )
         ]  # fmt: skip
         logos: dict[str, dict[str, Any]] = {}
