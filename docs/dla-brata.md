@@ -1,7 +1,7 @@
 # StudioFlow Hub – instrukcja dla brata
 
 > Dokument roboczy, uzupełniany przy każdej zmianie w Hubie. Gotowa wersja zostanie przekazana na końcu.
-> Ostatnia aktualizacja: 2026-12-08 (markery w Resolve: cięcia, hook, grafiki, napisy do sprawdzenia; transkrypcja bez CUDA, gdy biblioteki GPU się nie zainstalują).
+> Ostatnia aktualizacja: 2026-12-08 (kamera: płynne zbliżenia na akcentach i najazd na hook, szablon „Błysk”; markery w Resolve: cięcia, hook, grafiki, napisy do sprawdzenia; transkrypcja bez CUDA, gdy biblioteki GPU się nie zainstalują).
 
 ## 1. Jednorazowe przygotowanie
 
@@ -117,6 +117,7 @@ W polu „Klient” możesz przypisać grafikę do klienta (np. jego logo). Pust
    - **Akcent słowa**: pieczątka typu „UWAGA”, „SPADKI”, „WZROSTY” z ikoną;
    - **Pasek z podpisem**: np. „Obserwuj po więcej”;
    - **Pasek postępu**: cienki pasek u góry przez całą rolkę;
+   - **Błysk**: krótki rozbłysk całego kadru (biały albo w kolorze marki) na cięciu albo mocnym słowie. Zostaw go krótkiego (ok. 0,3 s); „Siła” zmienia jasność;
    - **Ranking (lista 1–10)**, jak u Kleina:
      - u góry tytuł, z boku numery;
      - przy każdej pozycji logo coina wyskakuje przy mówiącym, leci na swoje miejsce, a u góry pojawia się nagłówek („Zcash?”);
@@ -142,6 +143,19 @@ W polu „Klient” możesz przypisać grafikę do klienta (np. jego logo). Pust
 5. **„Styl grafik (marka klienta)”** (na dole sekcji): kolory (akcent, wzrost, spadek, tekst, tło kart), wygląd kart (szkło, pełne, neon, bez tła), czcionki, zaokrąglenie, poświata, cień. Zmiana od razu dotyczy wszystkich grafik rolki. **„Zaktualizuj format”** zapamięta styl dla klienta.
 6. **„Ustaw jako domyślne miejsce grafik”:** dotyczy obrazów z biblioteki. Zaznacz grafikę, ustaw ją, gdzie lubi dany klient, i kliknij ten przycisk. Potem „Zaktualizuj format” zapamięta to w formacie klienta.
 
+**Kamera** (prawy panel edytora, sekcja „Kamera”, nad grafikami). Rolka nie stoi w miejscu: kadr prowadzącego płynnie się przybliża na mocnych momentach.
+
+- **„+ Zbliżenie”** (albo klawisz **Z**, albo `Ctrl+K` → „Zbliżenie kamery w miejscu odtwarzania”) dodaje zbliżenie w bieżącym momencie: ok. 1,6 s, 118%, z płynnym wjazdem i powrotem.
+- Na liście ustawisz **powiększenie** (108–150%) i **na co najeżdża** kamera: prowadzący albo wykres. Kliknięcie ruchu przewija film do jego początku, × go usuwa.
+- **„Zaproponuj”** (tu albo w grafikach, to jedno polecenie) układa też kamerę:
+  - powolny **najazd na start** (107%, przez cały hook, 2,4 s);
+  - **zbliżenia na akcentach**: wypowiedziane liczby („82 tysiące”, „+40%”), „uwaga”, „spadki”, „krach”… oraz momenty grafik;
+  - rytm: ok. jedno zbliżenie na 7 s, między nimi spokojny kadr (min. 1,5 s), nic w ostatnich 1,5 s.
+  Propozycje są **fioletowe** i nie trafią do renderu, dopóki ich nie zatwierdzisz. Autopilot zatwierdza je sam.
+- Podgląd w Hubie pokazuje dokładnie to, co wyjdzie w MP4.
+- **W Resolve** zbliżenie to **osobny klip z większym powiększeniem** (skok, jak „punch-in”) i lawendowy marker „Kamera: zbliżenie”. Płynny najazd w Resolve zrobisz klatkami kluczowymi Zoom w Inspektorze, jeśli chcesz. Przycięcie klipów w miejscach zbliżeń jest celowe; dalej możesz je przesuwać i skracać jak zwykle.
+- Przy cięciu pauz i dubli (sekcja 6) zbliżenia przesuwają się razem z tekstem. Zbliżenie w wyciętym fragmencie znika.
+
 Render grafik korzysta z **Microsoft Edge** (jest w każdym Windows; Hub otwiera go bez okna). Jeśli w logu zobaczysz „Nie znaleziono przeglądarki Microsoft Edge”, zaktualizuj Edge. Po aktualizacji Huba `StudioFlow.bat` sam przebuduje interfejs (ok. 1 min), bo silnik grafik jest jego częścią.
 
 ## 5. Praca z Resolve
@@ -157,6 +171,7 @@ Render grafik korzysta z **Microsoft Edge** (jest w każdym Windows; Hub otwiera
   - różowy **„Hook”**: tytuł na start, w notatce jego tekst;
   - zielony **„Grafika: …”**: każda grafika, na całej jej długości;
   - **cięcia automatu**: czerwony „dubel”, żółty „yyy”, niebieski „pauza”. Stoją dokładnie na cięciu, w notatce jest, ile wycięto i jakie słowa. Jeśli cięcie jest złe, wydłuż sąsiedni klip w Resolve albo przywróć fragment w Hubie;
+  - lawendowy **„Kamera: zbliżenie”**: w tym miejscu jest zbliżenie (w Resolve skok na osobnym klipie, w MP4 płynne);
   - turkusowy **„Sprawdź napisy”**: napisy nikt jeszcze nie sprawdził (prosto z transkrypcji), na całej ich długości. Literówkę popraw w Hubie i wyślij jeszcze raz.
   - Resolve trzyma jeden marker na klatkę, więc dwa w tym samym miejscu stoją klatkę obok siebie.
 - Gdy Resolve jest otwarty, rozpoznawanie mowy działa na procesorze, żeby nie zabierać pamięci karty. Jest wtedy wolniejsze, to normalne. Przy zamkniętym Resolve Hub używa karty graficznej.
@@ -221,6 +236,7 @@ Po pierwszych dniach pracy daj znać:
 - [ ] Czy rozpoznawanie mowy po polsku jest wystarczająco dokładne. Które słowa (nazwy coinów, giełd, nazwiska) wychodzą źle? Trafią do słownika.
 - [ ] Które czcionki, kolory i animacje napisów mają klienci. Najlepiej po jednej przykładowej rolce każdego klienta.
 - [ ] **Markery:** wyślij do Resolve rolkę po automatycznym cięciu. Czy markery cięć stoją na cięciach, a notatki są czytelne? Czy ich nie jest za dużo? Kolory pasują, czy wolisz inne?
+- [ ] **Kamera:** kliknij „Zaproponuj” w 2–3 rolkach i zatwierdź zbliżenia. Czy trafiają w mocne słowa, czy jest ich za dużo albo za mało? Czy 118% to dobry „punch-in” dla Twoich klientów (Klein, MaxData, Marek)? Czy w MP4 ruch jest płynny, bez drgań? W Resolve: czy skok na osobnym klipie Ci pasuje, czy wolisz, żeby Hub od razu wstawiał klatki kluczowe?
 - [ ] Czy **grafiki w Resolve** stoją dokładnie tam, gdzie na podglądzie w Hubie, i pojawiają się w dobrym momencie.
 - [ ] Czy **propozycje grafik** trafiają w sedno. Których coinów lub słów brakuje, a co proponuje niepotrzebnie?
 - [ ] Jakie **grafiki i animacje** najczęściej robisz ręcznie, a ich tu jeszcze nie ma (zrzuty tweetów, porównania dwóch coinów, odliczanie…)?

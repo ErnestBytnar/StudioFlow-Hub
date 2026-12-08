@@ -8,6 +8,7 @@ plugin to depend on ``opentimelineio`` (imported lazily, the SDK itself has no d
 from __future__ import annotations
 
 from fractions import Fraction
+from itertools import pairwise
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 from urllib.parse import unquote, urlparse
@@ -52,15 +53,94 @@ def _even(v: float) -> int:
     return max(2, round(v / 2) * 2)
 
 
-def zoom_crop(crop: dict[str, int], factor: float) -> dict[str, int]:
-    """Punch-in: a smaller crop inside ``crop`` (``factor`` 1.15 = 115 %), centred horizontally
-    and anchored at ``ZOOM_ANCHOR_Y``. Mirrored by ``zoomCrop`` in the UI (lib/geometry.ts)."""
+def zoom_crop(crop: dict[str, int], factor: float, ax: float = 0.5, ay: float = ZOOM_ANCHOR_Y) -> dict[str, int]:
+    """Punch-in: a smaller crop inside ``crop`` (``factor`` 1.15 = 115 %). The point at
+    ``ax``/``ay`` (fractions of the crop) stays put: by default centred horizontally and at
+    ``ZOOM_ANCHOR_Y``. Mirrored by ``zoomCrop`` in the UI (lib/geometry.ts)."""
     if factor <= 1:
         return dict(crop)
     w, h = _even(crop["w"] / factor), _even(crop["h"] / factor)
-    x = round(crop["x"] + (crop["w"] - w) / 2)
-    y = round(crop["y"] + (crop["h"] - h) * ZOOM_ANCHOR_Y)
+    x = round(crop["x"] + (crop["w"] - w) * ax)
+    y = round(crop["y"] + (crop["h"] - h) * ay)
     return {"x": x, "y": y, "w": w, "h": h}
+
+
+# Camera moves (ADR 0007): which layers a target moves and the point that stays put.
+CAMERA_ROLES = {"speaker": ZOOM_ROLES, "chart": ("chart",)}
+CAMERA_ANCHOR = {"speaker": (0.5, ZOOM_ANCHOR_Y), "chart": (0.5, 0.5)}
+
+
+def camera_frames(moves: list[dict[str, Any]], fps: Fraction) -> list[dict[str, Any]]:
+    """Camera moves in reel ms (``{start_ms, end_ms, zoom, ease_in_ms, ease_out_ms, target,
+    focus_x, focus_y}``) -> frame-snapped moves ``{start, frames, in, out, zoom, ax, ay, roles}``."""
+
+    def fr(ms: Any) -> int:
+        return round(Fraction(int(ms or 0), 1000) * fps)
+
+    out = []
+    for m in moves:
+        start, end = fr(m["start_ms"]), fr(m["end_ms"])
+        zoom = float(m.get("zoom") or 1.0)
+        if end <= start or zoom <= 1.0:
+            continue
+        target = str(m.get("target") or "speaker")
+        dx, dy = CAMERA_ANCHOR.get(target, (0.5, 0.5))
+        fx, fy = m.get("focus_x"), m.get("focus_y")
+        n = end - start
+        ein, eout = min(fr(m.get("ease_in_ms")), n), min(fr(m.get("ease_out_ms")), n)
+        if ein + eout > n:  # too short for both: split the time between them
+            ein, eout = n * ein // (ein + eout), n - n * ein // (ein + eout)
+        out.append({
+            "id": str(m.get("id") or ""), "start": start, "frames": n, "in": ein, "out": eout, "zoom": zoom,
+            "ax": float(dx if fx is None else fx), "ay": float(dy if fy is None else fy),
+            "roles": list(CAMERA_ROLES.get(target, ())),
+        })  # fmt: skip
+    return sorted(out, key=lambda m: m["start"])
+
+
+def camera_zoom(move: dict[str, Any], frame: float) -> float:
+    """Zoom factor of a frame-snapped camera move at a reel frame: smoothstep in and out.
+    Mirrored by ``cameraZoom`` in the UI (lib/camera.ts) and by ``camera_expr`` (ffmpeg)."""
+    s, n = move["start"], move["frames"]
+    if frame < s or frame >= s + n:
+        return 1.0
+    a = 1.0 if move["in"] <= 0 else min(1.0, max(0.0, (frame - s) / move["in"]))
+    b = 1.0 if move["out"] <= 0 else min(1.0, max(0.0, (s + n - frame) / move["out"]))
+    u = min(a, b)
+    return 1.0 + (move["zoom"] - 1.0) * u * u * (3 - 2 * u)
+
+
+def camera_expr(move: dict[str, Any], fps: Fraction) -> str:
+    """``camera_zoom`` as an ffmpeg expression of ``t`` (reel seconds), for ``scale`` with
+    ``eval=frame``. Commas only inside parentheses, so it can sit in a quoted filter option."""
+
+    def sec(frames: int) -> str:
+        return f"{float(Fraction(frames) / fps):.6f}"
+
+    a = "1" if move["in"] <= 0 else f"clip((t-{sec(move['start'])})/{sec(move['in'])},0,1)"
+    end = move["start"] + move["frames"]
+    b = "1" if move["out"] <= 0 else f"clip(({sec(end)}-t)/{sec(move['out'])},0,1)"
+    u = f"min({a},{b})"
+    return f"(1+{move['zoom'] - 1:.6f}*{u}*{u}*(3-2*{u}))"
+
+
+def _split_by_camera(
+    record: int, frames: int, moves: list[dict[str, Any]]
+) -> list[tuple[int, int, dict[str, Any] | None]]:
+    """A piece (reel frames ``record``..+``frames``) cut at the camera moves' edges:
+    ``(offset, length, move or None)`` parts in order."""
+    cuts = {0, frames}
+    for m in moves:
+        for edge in (m["start"] - record, m["start"] + m["frames"] - record):
+            if 0 < edge < frames:
+                cuts.add(edge)
+    edges = sorted(cuts)
+    parts = []
+    for a, b in pairwise(edges):
+        mid = record + a
+        move = next((m for m in moves if m["start"] <= mid < m["start"] + m["frames"]), None)
+        parts.append((a, b - a, move))
+    return parts
 
 
 def piece_zoom(index: int, pieces: int, cut_zoom: float) -> float:
@@ -85,11 +165,15 @@ def build_timeline(
     segments: list[tuple[int, int]] | list[list[int]] | None = None,
     cut_zoom: float = 1.0,
     markers: list[dict[str, Any]] | None = None,
+    camera: list[dict[str, Any]] | None = None,
 ) -> otio_t.schema.Timeline:
     """``segments``: source ranges (ms) kept by a rough cut, in order; each becomes its own clip
     on every layer track (separate, editable cuts in Resolve). Default: ``in_ms..out_ms``.
     ``markers``: notes for the editor in reel time, ``{id, ms, duration_ms, name, note, color}``
-    with a Resolve colour name; they go on the timeline (``tracks.markers``)."""
+    with a Resolve colour name; they go on the timeline (``tracks.markers``).
+    ``camera``: camera moves in reel ms (see ``camera_frames``). A layer the move applies to is
+    cut at the move's edges; the part inside it gets the peak zoom as its crop (a jump zoom in
+    Resolve) and ``camera`` metadata with the easing (a smooth zoom in the express render)."""
     import opentimelineio as otio
 
     rate = float(fps)
@@ -112,18 +196,31 @@ def build_timeline(
         "cut_zoom": cut_zoom,
         **extra,
     }
+    moves = camera_frames(camera or [], fps)
     for i, layer in enumerate(layers, start=1):
         track = otio.schema.Track(name=f"V{i} {layer['role']}", kind=otio.schema.TrackKind.Video)
-        for k, rng in enumerate(ranges):
-            clip = otio.schema.Clip(
-                name=layer["role"] if len(ranges) == 1 else f"{layer['role']} {k + 1}",
-                media_reference=otio.schema.ExternalReference(target_url=path_to_url(source)),
-                source_range=rng,
-            )
+        mine = [m for m in moves if layer["role"] in m["roles"]]
+        record = 0
+        for k, (first, count) in enumerate(parts):
             zoom = piece_zoom(k, len(ranges), cut_zoom) if layer["role"] in ZOOM_ROLES else 1.0
-            crop = zoom_crop(layer["crop"], zoom)
-            clip.metadata[SF] = {"role": layer["role"], "crop": crop, "slot": layer["slot"], "zoom": zoom}
-            track.append(clip)
+            base = zoom_crop(layer["crop"], zoom)
+            for offset, length, move in _split_by_camera(record, count, mine):
+                clip = otio.schema.Clip(
+                    name=layer["role"] if len(ranges) == 1 and not mine else f"{layer['role']} {k + 1}",
+                    media_reference=otio.schema.ExternalReference(target_url=path_to_url(source)),
+                    source_range=otio.opentime.TimeRange(
+                        otio.opentime.RationalTime(first + offset, rate), otio.opentime.RationalTime(length, rate)
+                    ),
+                )
+                meta: dict[str, Any] = {"role": layer["role"], "crop": base, "slot": layer["slot"], "zoom": zoom}
+                if move is not None:
+                    meta["crop"] = zoom_crop(base, move["zoom"], move["ax"], move["ay"])
+                    meta["zoom"] = zoom * move["zoom"]
+                    meta["camera"] = {**{key: move[key] for key in ("id", "start", "frames", "in", "out", "zoom",
+                                                                  "ax", "ay")}, "base": base}  # fmt: skip
+                clip.metadata[SF] = meta
+                track.append(clip)
+            record += count
         tl.tracks.append(track)
     # The caption layer (motion engine, id "captions") always gets the top track.
     caps = [g for g in graphics or [] if g.get("id") == "captions"]
@@ -254,6 +351,8 @@ def read_plan(otio_path: str | Path) -> dict[str, Any]:
                 continue
             if "crop" in m:
                 piece["crop"] = m["crop"]  # per piece: the punch-in changes it
+            if "camera" in m:
+                piece["camera"] = m["camera"]  # smooth zoom in the express render
             if layer is None:
                 layer = {"path": str(url_to_path(clip.media_reference.target_url)), **piece, **m, "segments": []}
                 if m.get("role") == "audio":

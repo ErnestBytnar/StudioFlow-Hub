@@ -54,6 +54,10 @@ export function CommandPalette() {
                 { label: t("palette.sendResolve"), fn: () => render("resolve") },
                 { label: t("palette.suggestGraphics"), fn: () => api.suggestGraphics(reelId) },
                 { label: t("palette.roughCut"), fn: () => api.roughCut(reelId) },
+                {
+                  label: t("palette.cameraHere"),
+                  fn: () => window.dispatchEvent(new Event("sf:camera-here")),
+                },
               ]
             : []),
         ].map((item) => (

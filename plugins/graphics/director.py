@@ -22,6 +22,14 @@ SECONDS_PER_GRAPHIC = 5
 COIN_REPEAT_MS = 12000
 MAX_STAMPS = 2
 
+# Camera (ADR 0007): punch-ins on the accents, a slow push while the hook is on screen.
+PUNCH_ZOOM = 1.18
+PUSH_ZOOM = 1.07
+HOOK_MS = 2400
+CAMERA_GAP_MS = 4000  # between the starts of two moves
+CAMERA_REST_MS = 1500  # still picture between two moves
+SECONDS_PER_MOVE = 7
+
 DURATION = {"price_card": 3200, "big_number": 2100, "coin_badge": 2300, "word_stamp": 1500}
 PRIORITY = {"price_card": 3, "big_number": 3, "coin_badge": 2, "word_stamp": 1}
 
@@ -355,3 +363,45 @@ def plan(
     if rank is not None:
         out.insert(0, rank)
     return out
+
+
+def camera_plan(
+    words: list[dict[str, Any]], items: list[dict[str, Any]], length_ms: int | None
+) -> list[dict[str, Any]]:
+    """Camera moves on the speaker (reel time): a slow push during the hook, then punch-ins
+    that land on the strongest words: spoken numbers, warnings and moves, the moments the
+    graphics plan picked. About one move per ``SECONDS_PER_MOVE`` s, a still picture between them."""
+    length = length_ms if length_ms is not None else max((int(w["end_ms"]) for w in words), default=0)
+    if length < 4000:
+        return []
+    accents: list[tuple[int, int, int, str]] = []  # (priority, at, word end, why)
+    for n in spoken_numbers(words):
+        accents.append((3, n.at_ms, n.end_ms, f"„{n.words}”"))
+    for w in words:
+        if stamp_for(w["text"]):
+            accents.append((2, int(w["start_ms"]), int(w["end_ms"]), f"„{w['text']}”"))
+    for it in items:
+        if "at_ms" in it:
+            accents.append((1, int(it["at_ms"]), int(it["at_ms"]) + 600, it.get("note") or it["template"]))
+    moves: list[dict[str, Any]] = []
+    if length >= 6000:
+        moves.append({"start_ms": 0, "end_ms": HOOK_MS, "zoom": PUSH_ZOOM, "ease_in_ms": HOOK_MS - 400,
+                      "ease_out_ms": 400, "target": "speaker", "note": "Najazd na start (hook)"})  # fmt: skip
+    limit = len(moves) + max(1, length // 1000 // SECONDS_PER_MOVE)
+    for _prio, at, end, why in sorted(accents, key=lambda a: (-a[0], a[1])):
+        start = max(0, at - 260)  # fully in when the word starts
+        stop = min(max(end + 700, start + 1400), start + 2600, length - 300)
+        if stop - start < 900 or start > length - 1500:
+            continue
+        clash = any(
+            abs(start - m["start_ms"]) < CAMERA_GAP_MS
+            or (start < m["end_ms"] + CAMERA_REST_MS and m["start_ms"] < stop + CAMERA_REST_MS)
+            for m in moves
+        )
+        if clash:
+            continue
+        moves.append({"start_ms": start, "end_ms": stop, "zoom": PUNCH_ZOOM, "ease_in_ms": 260, "ease_out_ms": 420,
+                      "target": "speaker", "note": f"Zbliżenie na {why}"})  # fmt: skip
+        if len(moves) >= limit:
+            break
+    return sorted(moves, key=lambda m: m["start_ms"])

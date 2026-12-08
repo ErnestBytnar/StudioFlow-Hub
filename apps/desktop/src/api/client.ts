@@ -20,6 +20,7 @@ export type AssetImport = Pick<AssetImportFull, "url" | "name"> & Partial<AssetI
 type ChartFull = components["schemas"]["ChartIn"];
 export type ChartIn = Pick<ChartFull, "coin_id" | "name" | "symbol"> & Partial<ChartFull>;
 export type GraphicItem = components["schemas"]["GraphicItem-Output"];
+export type CameraMove = components["schemas"]["CameraMove-Output"];
 export type GraphicDefaults = components["schemas"]["GraphicDefaults-Output"];
 export type AssetRole = "main" | "thumb" | "base" | "reveal" | "data";
 export type Brand = components["schemas"]["Brand-Output"];

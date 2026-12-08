@@ -148,6 +148,16 @@ def test_rough_cut_of_raw_footage(client, tmp_path):
     words = [w for c in reel["captions"] for w in c["words"]]
     assert len(words) == 8 and words[-1]["end_ms"] <= 2400
 
+    # Camera: an approved punch-in goes to the render, a proposal does not.
+    camera = [
+        {"id": "c1", "start_ms": 500, "end_ms": 1500, "zoom": 1.2},
+        {"id": "c2", "start_ms": 1800, "end_ms": 2300, "zoom": 1.3, "approved": False},
+    ]
+    bad = [{"id": "x", "start_ms": 900, "end_ms": 900}]
+    assert client.patch(f"/api/reels/{rid}", json={"camera": bad}).status_code in (400, 422)
+    reel = client.patch(f"/api/reels/{rid}", json={"camera": camera}).json()
+    got = [(c["id"], c["ease_in_ms"], c["target"]) for c in reel["camera"]]
+    assert got == [("c1", 350, "speaker"), ("c2", 350, "speaker")]
     job = client.post(f"/api/reels/{rid}/render", json={"target": "express"}).json()
     end = time.monotonic() + 600
     while (j := client.get(f"/api/jobs/{job['id']}").json())["status"] not in ("done", "failed"):
@@ -155,6 +165,7 @@ def test_rough_cut_of_raw_footage(client, tmp_path):
         time.sleep(0.5)
     assert j["status"] == "done", j["error"]
     assert j["result"]["steps"]["compose"]["duration_ms"] == 2400  # 60 frames at 25 fps
+    assert [c["id"] for c in j["params"]["camera"]] == ["c1"]
 
     # Restore a cut-out fragment: a second piece; edited captions survive the merge relayout.
     caps = reel["captions"]
@@ -169,6 +180,8 @@ def test_rough_cut_of_raw_footage(client, tmp_path):
         time.sleep(0.5)
     reel = client.get(f"/api/reels/{rid}").json()
     assert reel["captions"][0]["words"][0]["text"] == "BTC"
+    # the first piece is kept as it was: the camera moves stay where they were
+    assert [(c["start_ms"], c["end_ms"]) for c in reel["camera"]] == [(500, 1500), (1800, 2300)]
     assert len([w for c in reel["captions"] for w in c["words"]]) == 8
 
     reel = client.delete(f"/api/reels/{rid}/roughcut").json()

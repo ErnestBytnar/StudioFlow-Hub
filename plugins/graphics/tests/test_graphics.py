@@ -94,3 +94,20 @@ def test_spoken_ranking_becomes_one_list_with_logos():
 def test_no_ranking_without_three_places():
     w = words(("Solana", 1000), ("numer", 1500), ("jeden", 1800), ("Bitcoin", 4000))
     assert all(i["template"] != "ranking" for i in director.plan(w, coins(), {"layout": "full"}, 20000))
+
+
+def test_camera_punches_in_on_accents_with_rest_between():
+    w = words(("Bitcoina", 500), ("po", 800), ("82k", 1100), ("eth", 1500), ("solany", 6000), ("uwaga", 9500),
+              ("render", 13000), ("link", 15000), ("spadki", 19000), ("bitcoin", 22000), ("+40%", 26000),
+              ("krach", 29500))  # fmt: skip
+    layout = {"layout": "face_chart", "split": 0.42, "order": "face_top", "caption_y": 0.40}
+    items = director.plan(w, coins(), layout, 30000)
+    moves = director.camera_plan(w, items, 30000)
+    assert [(m["start_ms"], m["end_ms"], m["zoom"]) for m in moves] == [
+        (0, 2400, director.PUSH_ZOOM),  # slow push while the hook is on screen ("82k" is too close to it)
+        (9240, 10640, director.PUNCH_ZOOM),  # lands on "uwaga"
+        (18740, 20140, director.PUNCH_ZOOM),  # "spadki"; the badge at 22 s is too close
+        (25740, 27140, director.PUNCH_ZOOM),  # "+40%"; "krach" is in the last 1.5 s
+    ]
+    assert moves[1]["note"] == "Zbliżenie na „uwaga”" and all(m["target"] == "speaker" for m in moves)
+    assert director.camera_plan(w[:2], [], 3000) == []  # too short for camera moves

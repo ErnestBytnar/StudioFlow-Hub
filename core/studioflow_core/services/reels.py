@@ -49,6 +49,7 @@ def reel_to_out(r: Reel) -> ReelOut:
         media=r.media,
         captions=r.captions,
         graphics=r.graphics or [],
+        camera=r.camera or [],
         outputs=r.outputs or {},
         created_at=r.created_at.isoformat() if r.created_at else None,
         updated_at=r.updated_at.isoformat() if r.updated_at else None,
@@ -164,7 +165,10 @@ def _short(text: str) -> str:
 
 
 def resolve_markers(
-    media: dict[str, Any], captions: list[dict[str, Any]], graphics: list[dict[str, Any]]
+    media: dict[str, Any],
+    captions: list[dict[str, Any]],
+    graphics: list[dict[str, Any]],
+    camera: list[dict[str, Any]] | None = None,
 ) -> list[dict[str, Any]]:
     """Notes for the editor on the Resolve timeline (reel time, ms): where the automatic cut
     took something out and why, the hook and the other graphics, and stretches of captions
@@ -192,6 +196,13 @@ def resolve_markers(
             "id": f"graphic-{g['id']}", "ms": int(g["start_ms"]), "duration_ms": int(g["end_ms"]) - int(g["start_ms"]),
             "name": "Hook" if hook else f"Grafika: {g.get('template')}", "note": _short(text),
             "color": "Pink" if hook else "Green",
+        })  # fmt: skip
+    for c in camera or []:
+        target = "wykres" if c.get("target") == "chart" else "prowadzący"
+        out.append({
+            "id": f"camera-{c['id']}", "ms": int(c["start_ms"]), "duration_ms": int(c["end_ms"]) - int(c["start_ms"]),
+            "name": "Kamera: zbliżenie", "color": "Lavender",
+            "note": f"{target}, {round(float(c.get('zoom') or 1) * 100)}%: tu skok, w MP4 płynny najazd",
         })  # fmt: skip
     run: list[dict[str, Any]] = []
     for c in [*captions, None]:  # consecutive unchecked captions -> one ranged marker
@@ -358,6 +369,10 @@ class ReelService:
                 if bad:
                     raise ValueError("Grafika musi kończyć się po początku")
                 r.graphics = [g.model_dump() for g in patch.graphics]
+            if patch.camera is not None:
+                if any(c.end_ms <= c.start_ms for c in patch.camera):
+                    raise ValueError("Ruch kamery musi kończyć się po początku")
+                r.camera = [c.model_dump() for c in patch.camera]
             media = dict(r.media or {})
             if patch.in_ms is not None or patch.out_ms is not None:
                 in_ms = patch.in_ms if patch.in_ms is not None else media.get("in_ms", 0)
@@ -384,6 +399,8 @@ class ReelService:
                         r.captions = timemap.remap_captions(list(r.captions), old, new)
                     if r.graphics and patch.graphics is None:
                         r.graphics = timemap.remap_graphics(list(r.graphics), old, new)
+                    if r.camera and patch.camera is None:
+                        r.camera = timemap.remap_graphics(list(r.camera), old, new)
                     r.media = media
                     s.flush()
                     return self._publish(r), widened
@@ -393,6 +410,8 @@ class ReelService:
                     r.captions = shift_captions(list(r.captions), delta, length)
                 if r.graphics and patch.graphics is None:
                     r.graphics = shift_graphics(list(r.graphics), delta, length)
+                if r.camera and patch.camera is None:
+                    r.camera = shift_graphics(list(r.camera), delta, length)
                 media["in_ms"], media["out_ms"] = in_ms, out_ms
                 r.media = media
             s.flush()
@@ -424,6 +443,7 @@ class ReelService:
             "spec": reel.spec.model_dump(mode="json"),
             "captions": captions,
             "graphics": self._render_graphics(reel),
+            "camera": self._render_camera(reel),
             # Separate step (own cache): editing a graphic does not re-render the captions.
             "caption_layer": self._caption_layer(reel, captions),
             # Render page of the motion engine (part of the UI build); its file stamp is part of
@@ -432,7 +452,16 @@ class ReelService:
         }
         version = hashlib.sha256(
             json.dumps(
-                [params["spec"], captions, params["graphics"], m["in_ms"], m["out_ms"], m.get("cuts")], sort_keys=True
+                [
+                    params["spec"],
+                    captions,
+                    params["graphics"],
+                    params["camera"],
+                    m["in_ms"],
+                    m["out_ms"],
+                    m.get("cuts"),
+                ],
+                sort_keys=True,
             ).encode()
         ).hexdigest()[:6]
         if target == "express":
@@ -448,7 +477,7 @@ class ReelService:
             Path(self.settings.get().workspace) / client / "Resolve" / _safe(params["timeline_name"], 80)
         )
         params["copy_source"] = not m.get("original", False)
-        params["markers"] = resolve_markers(m, captions, params["graphics"])
+        params["markers"] = resolve_markers(m, captions, params["graphics"], params["camera"])
         return self.engine.submit(
             "reel-resolve", title=f"Do Resolve: {reel.title}", params=params, owner=f"reel:{reel.id}"
         )
@@ -494,6 +523,17 @@ class ReelService:
                 out[str(aid)] = {"main": files["main"]}
         return out
 
+    @staticmethod
+    def _render_camera(reel: ReelOut) -> list[dict[str, Any]]:
+        """Approved camera moves inside the reel (proposals are left out, like graphics)."""
+        length = reel_length(reel.media)
+        out = []
+        for c in reel.camera:
+            end = min(c.end_ms, length) if length > 0 else c.end_ms
+            if c.approved and end > c.start_ms:
+                out.append({**c.model_dump(mode="json"), "end_ms": end})
+        return sorted(out, key=lambda c: (c["start_ms"], c["id"]))
+
     def _render_graphics(self, reel: ReelOut) -> list[dict[str, Any]]:
         """Approved graphics with their library files (proposals not yet approved are left out)."""
         length = reel_length(reel.media)
@@ -532,6 +572,7 @@ class ReelService:
                 "reel_id": reel.id,
                 **self._transcript_params(reel),
                 "topics": reel.spec.graphics.topics,
+                "camera": reel.spec.graphics.camera,
                 "layout": {
                     "layout": reel.spec.layout,
                     "split": reel.spec.split,
@@ -599,11 +640,24 @@ class ReelService:
                     "note": p.get("note", ""),
                 }
             )
+        # Camera: new proposals replace old ones, approved moves stay.
+        moves = [c.model_dump() for c in reel.camera if c.approved]
+        for c in plan.get("camera") or []:
+            start, end = int(c["start_ms"]), int(c["end_ms"])
+            if any(m["start_ms"] < end and start < m["end_ms"] for m in moves):
+                continue
+            moves.append({
+                "id": str(uuid.uuid4()), "start_ms": start, "end_ms": end, "zoom": float(c.get("zoom") or 1.18),
+                "ease_in_ms": int(c.get("ease_in_ms", 350)), "ease_out_ms": int(c.get("ease_out_ms", 450)),
+                "target": c.get("target", "speaker"), "focus_x": c.get("focus_x"), "focus_y": c.get("focus_y"),
+                "approved": autopilot, "note": c.get("note", ""),
+            })  # fmt: skip
         with self.db.session() as s:
             r = s.get(Reel, reel.id)
             if r is None:
                 return
             r.graphics = sorted(keep, key=lambda g: g["start_ms"])
+            r.camera = sorted(moves, key=lambda c: c["start_ms"])
             self._publish(r)
         if autopilot:
             self._deliver(reel.id)
@@ -716,6 +770,8 @@ class ReelService:
                 r.captions = timemap.remap_captions(list(r.captions), old, new)
             if r.graphics:
                 r.graphics = timemap.remap_graphics(list(r.graphics), old, new)
+            if r.camera:
+                r.camera = timemap.remap_graphics(list(r.camera), old, new)
             r.media = media
             self._publish(r)
 
@@ -745,6 +801,8 @@ class ReelService:
                 r.captions = timemap.remap_captions(list(r.captions), old, new)
             if r.graphics:
                 r.graphics = timemap.remap_graphics(list(r.graphics), old, new)
+            if r.camera:
+                r.camera = timemap.remap_graphics(list(r.camera), old, new)
             r.media = media
             s.flush()
             out = self._publish(r)
@@ -768,6 +826,8 @@ class ReelService:
             new = media_pieces(media)
             if r.graphics:
                 r.graphics = timemap.remap_graphics(list(r.graphics), old, new)
+            if r.camera:
+                r.camera = timemap.remap_graphics(list(r.camera), old, new)
             if r.captions:
                 r.captions = timemap.remap_captions(list(r.captions), old, new)
             r.media = media

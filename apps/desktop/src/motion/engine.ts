@@ -3,7 +3,7 @@
 import { type State, stateAt } from "./presets";
 import { chart, coinBadge, image, priceCard } from "./templates/cards";
 import { ranking, tierList } from "./templates/lists";
-import { callout, levelLine, progressBar } from "./templates/marks";
+import { callout, flash, levelLine, progressBar } from "./templates/marks";
 import { bigNumber, hookTitle, lowerThird, wordStamp } from "./templates/text";
 import type { AssetSource, Brand, Ctx2D, Frame, MotionItem, Params, Size, Template } from "./types";
 import { DEFAULT_BRAND } from "./types";
@@ -20,6 +20,7 @@ export const TEMPLATES: Record<string, Template> = Object.fromEntries(
     wordStamp,
     lowerThird,
     progressBar,
+    flash,
     ranking,
     tierList,
     image,

@@ -1,6 +1,6 @@
 # ADR 0007: Asystent montażu, wyzwalacze z treści i efekty „wow”
 
-- Status: **proponowana** (2026-12-08). Kod bez zmian, kolejność wdrożenia w [`docs/plan-ulepszen.md`](../plan-ulepszen.md) §7.
+- Status: **przyjęta, w realizacji** (2026-12-08). Kolejność wdrożenia w [`docs/plan-ulepszen.md`](../plan-ulepszen.md) §7. Zrobione: sesja E1 bez `ReelOps@1` (kamera, błysk; szczegóły w §13).
 - Data: 2026-12-08
 - Powiązane: [ADR 0002](0002-grafiki-v1.md) (biblioteka), [ADR 0003](0003-clip-radar-autopilot-llm.md) (LLM, koszty), [ADR 0004](0004-grafiki-v2-motion.md) (silnik motion), [ADR 0005](0005-napisy-kinetyczne.md) (napisy), [ADR 0006](0006-surowka-do-rolki.md) (cięcia, timemap)
 - Zastępuje zapowiadany osobny ADR o przebitkach (plan, Q5): źródła, licencje i wycinanie tła opisuje tu §9 i §11.
@@ -341,3 +341,18 @@ Dlatego:
 4. Wycinanie postaci na CPU: klatki na sekundę i jakość włosów na materiale Marka (1080p z 4K).
 5. Asystent: zestaw 40 poleceń brata (zbiór testowy), odsetek obsłużonych bez AI i poprawność z Gemini i z Claude.
 6. Ślepy test u brata: 3 rolki bez efektów i 3 z przepisem. Czy klienci chcą dźwięków efektów (pytanie z planu, Q7)?
+
+## 13. Stan wdrożenia
+
+**Sesja E1 (2026-12-08): kamera i błysk** [Z]
+
+- Warstwa `camera` w rolce (`CameraMove`: `start_ms`, `end_ms`, `zoom` 1,0–2,5, `ease_in_ms`, `ease_out_ms`, `target` speaker/chart, opcjonalny punkt `focus_x/y`, `approved`, `note`), kolumna `reels.camera` (migracja 0005). Czas rolki. Przy cięciach i zmianie zakresu przelicza go `timemap.remap_graphics` jak grafiki.
+- Wspólna krzywa: `camera_frames`/`camera_zoom` w `studioflow_sdk.reel_otio` i `lib/camera.ts` (wspólne wektory testowe). Ruch przyciągnięty do klatek, smoothstep na wejściu i wyjściu, krótki ruch dzieli czas między wejście i wyjście.
+- OTIO: warstwa, której dotyczy ruch, jest cięta na granicach ruchu. Klip w środku ma kadr z powiększeniem szczytowym (skok w Resolve, przez zwykły `transform_for`) i metadane `camera` z krzywą. Most nie wymagał zmian. Marker „Kamera: zbliżenie” (Lavender).
+- Render ekspresowy: klip z ruchem dostaje własny łańcuch `trim` → `crop` bazowy → `scale` z `eval=frame` (wyrażenie `camera_expr`) → `crop` slotu w punkcie zaczepienia, nałożony na czas klipu. Test porównuje klatki MP4 ze statycznym kadrem z tej samej krzywej (różnica < 6 poziomów szarości, bez ruchu > 12).
+- Reżyser (`graphics.suggest@2`, wtyczka 2.2.0) zwraca też `camera`: najazd 107% przez hook (2,4 s), zbliżenia 118% na liczbach, słowach-pieczątkach i momentach grafik; ok. 1 ruch na 7 s, min. 4 s między startami i 1,5 s spokoju, nic w ostatnich 1,5 s. Przełącznik `GraphicDefaults.camera` (domyślnie włączony).
+- Szablon motion `flash` (pełny kadr, szybki szczyt i wygaszenie, kolor i siła).
+- UI: sekcja „Kamera” (dodaj w miejscu odtwarzania, klawisz `Z`, paleta `Ctrl+K`, powiększenie, cel, zatwierdzanie), podgląd pokazuje płynny ruch jak MP4.
+
+**Odłożone:** `ReelOps@1` przechodzi do sesji E3 (asystent), bo dopiero tam ma pierwszego użytkownika. Wariant Resolve „płynnie (nakładka)” i klatki kluczowe zoomu: po teście brata na realnym Resolve (dla-brata §8). Warstwy `fx` i `sfx`: w sesjach, które je wprowadzają.
+

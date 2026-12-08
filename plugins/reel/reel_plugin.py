@@ -28,9 +28,26 @@ def _pieces(entry: dict[str, Any]) -> list[dict[str, Any]]:
     ]
 
 
+def _merged(pieces: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Pieces joined where they continue each other in the source and in the reel (a layer cut
+    at camera moves reads the same frames as the audio)."""
+    out: list[dict[str, Any]] = []
+    for p in pieces:
+        last = out[-1] if out else None
+        if (
+            last is not None
+            and last["start_frame"] + last["frames"] == p["start_frame"]
+            and last["record_frame"] + last["frames"] == p["record_frame"]
+        ):
+            out[-1] = {**last, "frames": last["frames"] + p["frames"]}
+        else:
+            out.append({k: p[k] for k in ("start_frame", "frames", "record_frame")})
+    return out
+
+
 def _window(entry: dict[str, Any], fps: Fraction) -> list[str]:
     """``-ss``/``-t`` reading the source once over all of the entry's pieces."""
-    pieces = _pieces(entry)
+    pieces = _merged(_pieces(entry))
     first = pieces[0]["start_frame"]
     span = max(p["start_frame"] + p["frames"] for p in pieces) - first
     return ["-ss", _sec(first, fps), "-t", _sec(span, fps)]
@@ -80,7 +97,7 @@ def build_render_args(
     graph: list[str] = []
 
     def input_index(entry: dict[str, Any]) -> int:
-        pieces = _pieces(entry)
+        pieces = _merged(_pieces(entry))
         key = (entry["path"], tuple((p["start_frame"], p["frames"]) for p in pieces))
         if key not in inputs:
             inputs.append(key)
@@ -90,7 +107,7 @@ def build_render_args(
     def video_in(entry: dict[str, Any]) -> str:
         """Filter chain start for the entry's video, cut to its pieces."""
         idx = input_index(entry)
-        pieces = _pieces(entry)
+        pieces = _merged(_pieces(entry))
         if len(pieces) == 1:
             return f"[{idx}:v]"
         first = pieces[0]["start_frame"]
@@ -104,31 +121,50 @@ def build_render_args(
     graph.append(f"color=c=black:s={w}x{h}:r={rate}:d={_sec(total, fps)}[bg]")
     last = "bg"
     half = Fraction(1, 2) / fps  # time tests at frame centres, never on a boundary
+    grade = f",lut3d=file={lut}:interp=tetrahedral" if lut else ""
+
+    def spans(pieces: list[dict[str, Any]]) -> str:
+        return "+".join(
+            f"between(t,{float(Fraction(p['record_frame']) / fps + half):.6f},"
+            f"{float(Fraction(p['record_frame'] + p['frames']) / fps - half):.6f})"
+            for p in pieces
+        )
+
     for i, v in enumerate(plan["video"]):
         s = v["slot"]
         src = video_in(v)  # "[i:v]" or "[i:v]select=…,setpts=…," (a rough cut)
-        # Pieces grouped by crop (the punch-in changes it): the first crop covers the whole
-        # layer, each other one is laid over it only while its pieces play.
+        # Still pieces grouped by crop (the punch-in changes it): the first crop covers the whole
+        # layer, each other one is laid over it only while its pieces play. A piece inside a
+        # camera move gets its own chain: only its frames, scaled up frame by frame (smooth zoom).
         crops: dict[tuple[int, int, int, int], list[dict[str, Any]]] = {}
+        chains: list[tuple[str, str]] = []  # (filters, enable expression or "")
+        moving = []
         for piece in _pieces(v):
+            if piece.get("camera"):
+                moving.append(piece)
+                continue
             c = piece.get("crop") or v["crop"]
             crops.setdefault((c["x"], c["y"], c["w"], c["h"]), []).append(piece)
-        if len(crops) > 1:
-            graph.append(f"{src}split={len(crops)}" + "".join(f"[s{i}_{j}]" for j in range(len(crops))))
         for j, ((cx, cy, cw, ch), pieces) in enumerate(crops.items()):
-            inp = f"[s{i}_{j}]" if len(crops) > 1 else src
-            grade = f",lut3d=file={lut}:interp=tetrahedral" if lut else ""
-            graph.append(
-                f"{inp}crop={cw}:{ch}:{cx}:{cy},scale={s['w']}:{s['h']}:flags=lanczos,setsar=1{grade}[l{i}_{j}]"
+            chain = f"crop={cw}:{ch}:{cx}:{cy},scale={s['w']}:{s['h']}:flags=lanczos,setsar=1{grade}"
+            chains.append((chain, spans(pieces) if j > 0 else ""))
+        for p in moving:
+            cam, b = p["camera"], p["camera"]["base"]
+            z = timeline.camera_expr(cam, fps)
+            sw, sh = s["w"], s["h"]
+            chain = (
+                f"trim=start={_sec(p['record_frame'], fps)}:end={_sec(p['record_frame'] + p['frames'], fps)},"
+                f"crop={b['w']}:{b['h']}:{b['x']}:{b['y']},"
+                f"scale=w='2*ceil({sw}*{z}/2)':h='2*ceil({sh}*{z}/2)':eval=frame:flags=lanczos,"
+                f"crop={sw}:{sh}:x='(iw-{sw})*{cam['ax']:.4f}':y='(ih-{sh})*{cam['ay']:.4f}',setsar=1{grade}"
             )
-            when = ""
-            if j > 0:
-                spans = "+".join(
-                    f"between(t,{float(Fraction(p['record_frame']) / fps + half):.6f},"
-                    f"{float(Fraction(p['record_frame'] + p['frames']) / fps - half):.6f})"
-                    for p in pieces
-                )
-                when = f":enable='{spans}'"
+            chains.append((chain, spans([p])))
+        if len(chains) > 1:
+            graph.append(f"{src}split={len(chains)}" + "".join(f"[s{i}_{j}]" for j in range(len(chains))))
+        for j, (chain, enable) in enumerate(chains):
+            inp = f"[s{i}_{j}]" if len(chains) > 1 else src
+            graph.append(f"{inp}{chain}[l{i}_{j}]")
+            when = f":enable='{enable}'" if enable else ""
             graph.append(f"[{last}][l{i}_{j}]overlay=x={s['x']}:y={s['y']}:eof_action=pass{when}[o{i}_{j}]")
             last = f"o{i}_{j}"
     for k, g in enumerate(plan.get("graphics", [])):
@@ -195,10 +231,12 @@ class ReelPlugin(Plugin):
         caption_clips: list[dict[str, Any]] | None = None,
         segments: list[list[int]] | None = None,
         markers: list[dict[str, Any]] | None = None,
+        camera: list[dict[str, Any]] | None = None,
     ) -> dict[str, Any]:
-        """``markers``: notes for the editor in reel time (cuts, hook, unchecked captions), put
-        on the timeline for Resolve. ``graphics``: clips from motion.render@1 (full frame, alpha,
-        with start_frame); the clip with id "captions" is the caption layer and goes on the top track.
+        """``camera``: camera moves in reel time (smooth zooms, ADR 0007). ``markers``: notes for
+        the editor in reel time (cuts, hook, unchecked captions), put on the timeline for Resolve.
+        ``graphics``: clips from motion.render@1 (full frame, alpha, with start_frame); the clip
+        with id "captions" is the caption layer and goes on the top track.
         ``segments``: source ranges (ms) kept by a rough cut, played back to back (default:
         ``in_ms..out_ms``)."""
         out_ms = out_ms if out_ms is not None else int(media["duration_ms"])
@@ -233,6 +271,7 @@ class ReelPlugin(Plugin):
             segments=segments,
             cut_zoom=float(spec.get("cut_zoom") or 1.0),
             markers=markers,
+            camera=camera,
         )
         otio_path = ctx.output_path("reel.otio")
         import opentimelineio as otio

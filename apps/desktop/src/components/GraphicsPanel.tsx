@@ -19,6 +19,7 @@ const PLACE: Record<string, [number, number]> = {
   word_stamp: [0.46, 0.58],
   lower_third: [0.4, 0.74],
   progress_bar: [0.5, 0.004],
+  flash: [0.5, 0.5],
 };
 
 /** A new graphic of ``template`` at the playhead, with the template's defaults. */

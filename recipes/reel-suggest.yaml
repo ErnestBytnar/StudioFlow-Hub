@@ -11,4 +11,5 @@ steps:
       layout: $params.layout
       stamps: $params.topics
       as_of: $params.as_of
+      camera: $params.camera
     weight: 1

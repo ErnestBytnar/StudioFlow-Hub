@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import type { CaptionChunk, GraphicItem, ReelSpec } from "../api/client";
+import { type CameraFrames, cameraAt } from "../lib/camera";
 import { gradeSlog3 } from "../lib/color";
 import { fitCrop, slots, ZOOM_ROLES, zoomCrop } from "../lib/geometry";
 import { drawCaptions } from "../motion/captions";
@@ -42,13 +43,27 @@ interface Props {
   srcH: number;
   /** Punch-in of the speaker layers at a reel time (rough cut); 1 = none. */
   zoomAt?: (ms: number) => number;
+  /** Camera moves (frame-snapped at ``fps``): smooth zooms on top of the punch-in. */
+  camera?: CameraFrames[];
+  fps?: number;
 }
 
 /** Live 9:16 preview drawn from the source element: same layout math as the render. */
-export function PreviewCanvas({ media, spec, captions, graphics = [], timeMs, srcW, srcH, zoomAt }: Props) {
+export function PreviewCanvas({
+  media,
+  spec,
+  captions,
+  graphics = [],
+  timeMs,
+  srcW,
+  srcH,
+  zoomAt,
+  camera = [],
+  fps = 25,
+}: Props) {
   const ref = useRef<HTMLCanvasElement>(null);
-  const live = useRef({ spec, captions, graphics, zoomAt });
-  live.current = { spec, captions, graphics, zoomAt };
+  const live = useRef({ spec, captions, graphics, zoomAt, camera, fps });
+  live.current = { spec, captions, graphics, zoomAt, camera, fps };
 
   useEffect(() => {
     let raf = 0;
@@ -62,7 +77,7 @@ export function PreviewCanvas({ media, spec, captions, graphics = [], timeMs, sr
       const k = canvas.width / 1080;
       ctx.fillStyle = "#000";
       ctx.fillRect(0, 0, canvas.width, canvas.height);
-      const { spec: sp, captions: caps, graphics: gs, zoomAt: zoomOf } = live.current;
+      const { spec: sp, captions: caps, graphics: gs, zoomAt: zoomOf, camera: cam, fps: rate } = live.current;
       const ms = timeMs();
       const zoom = zoomOf ? zoomOf(ms) : 1;
       const natW = el instanceof HTMLVideoElement ? el.videoWidth : (el?.naturalWidth ?? 0);
@@ -71,7 +86,9 @@ export function PreviewCanvas({ media, spec, captions, graphics = [], timeMs, sr
         for (const slot of slots(sp)) {
           const region = sp.layout === "full" ? undefined : sp.regions?.[slot.role];
           const fit = fitCrop(region, srcW, srcH, slot.w / slot.h);
-          const c = ZOOM_ROLES.includes(slot.role) ? zoomCrop(fit, zoom) : fit;
+          const base = ZOOM_ROLES.includes(slot.role) ? zoomCrop(fit, zoom) : fit;
+          const move = cameraAt(cam, slot.role, ms, rate);
+          const c = move ? zoomCrop(base, move.zoom, move.ax, move.ay) : base;
           ctx.drawImage(
             el,
             c.x * natW,

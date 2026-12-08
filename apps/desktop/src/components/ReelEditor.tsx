@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   type Asset,
   api,
+  type CameraMove,
   type CaptionChunk,
   type CaptionStyle,
   fileUrl,
@@ -12,6 +13,7 @@ import {
   type ReelSpec,
 } from "../api/client";
 import { t } from "../i18n";
+import { cameraFrames } from "../lib/camera";
 import { chunkText, editChunkText } from "../lib/captions";
 import { defaultRegion, slots } from "../lib/geometry";
 import { formatMs, parseClockMs } from "../lib/time";
@@ -19,6 +21,7 @@ import { type CutMedia, piecesOf, pieceZoom, reelLength, skipTo, toReel, toSourc
 import { CAPTION_PRESETS, EMPHASIS_MODES } from "../motion/captions";
 import { CLIENT_LOOKS, type ClientLook } from "../motion/looks";
 import { useUi } from "../store";
+import { CameraPanel, newCameraMove } from "./CameraPanel";
 import { GraphicsOverlay } from "./GraphicsOverlay";
 import { GraphicsPanel, graphicFromAsset } from "./GraphicsPanel";
 import { Library } from "./Library";
@@ -37,7 +40,7 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
   );
 }
 
-type Patch = { spec?: ReelSpec; captions?: CaptionChunk[]; graphics?: GraphicItem[] };
+type Patch = { spec?: ReelSpec; captions?: CaptionChunk[]; graphics?: GraphicItem[]; camera?: CameraMove[] };
 
 function useDebouncedSave(reel: Reel) {
   const qc = useQueryClient();
@@ -140,6 +143,25 @@ function Editor({ reel }: { reel: Reel }) {
     },
     [save],
   );
+  const [camera, setCamera] = useState<CameraMove[]>(reel.camera ?? []);
+  const serverCam = JSON.stringify(reel.camera);
+  const lastServerCam = useRef(serverCam);
+  useEffect(() => {
+    // Adopt camera moves changed on the server (proposals, cuts), not our own echoes.
+    if (serverCam !== lastServerCam.current) {
+      lastServerCam.current = serverCam;
+      if (serverCam !== JSON.stringify(camera)) setCamera(reel.camera ?? []);
+    }
+  }, [serverCam, reel.camera, camera]);
+  const updateCamera = useCallback(
+    (next: CameraMove[]) => {
+      setCamera(next);
+      save({ camera: next });
+    },
+    [save],
+  );
+  const fps = media.probe.fps ? media.probe.fps.num / media.probe.fps.den : 25;
+  const cameraPreview = useMemo(() => cameraFrames(camera, fps), [camera, fps]);
   const [selectedGfx, setSelectedGfx] = useState<string | null>(null);
   const [libraryOpen, setLibraryOpen] = useState(false);
   const { data: allAssets = [] } = useQuery({ queryKey: ["assets", "all"], queryFn: () => api.assets() });
@@ -239,17 +261,31 @@ function Editor({ reel }: { reel: Reel }) {
     }
   }, [videoOk]);
 
+  const addCameraHere = useCallback(
+    () =>
+      updateCamera([...camera, newCameraMove(timeMs(), lengthMs)].sort((a, b) => a.start_ms - b.start_ms)),
+    [camera, timeMs, lengthMs, updateCamera],
+  );
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement).tagName;
-      if (e.code === "Space" && !["INPUT", "TEXTAREA", "SELECT", "BUTTON"].includes(tag)) {
+      const typing =
+        ["INPUT", "TEXTAREA", "SELECT"].includes(tag) || (e.target as HTMLElement).isContentEditable;
+      if (e.code === "Space" && !typing && tag !== "BUTTON") {
         e.preventDefault();
         togglePlay();
+      } else if (e.code === "KeyZ" && !typing && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        e.preventDefault();
+        addCameraHere();
       }
     };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [togglePlay]);
+    window.addEventListener("sf:camera-here", addCameraHere);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("sf:camera-here", addCameraHere);
+    };
+  }, [togglePlay, addCameraHere]);
 
   const seek = (ms: number) => {
     const v = videoRef.current;
@@ -387,6 +423,8 @@ function Editor({ reel }: { reel: Reel }) {
                 srcW={srcW}
                 srcH={srcH}
                 zoomAt={(ms) => pieceZoom(ms, pieces, spec.cut_zoom ?? 1)}
+                camera={cameraPreview}
+                fps={fps}
               />
             </GraphicsOverlay>
           </div>
@@ -458,6 +496,15 @@ function Editor({ reel }: { reel: Reel }) {
         </section>
 
         <PictureSound spec={spec} onChange={updateSpec} />
+
+        <CameraPanel
+          reelId={reel.id}
+          camera={camera}
+          clockMs={clock}
+          lengthMs={lengthMs}
+          onChange={updateCamera}
+          onSeek={seek}
+        />
 
         <GraphicsPanel
           reelId={reel.id}

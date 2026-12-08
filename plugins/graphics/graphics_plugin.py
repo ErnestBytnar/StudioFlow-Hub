@@ -72,6 +72,7 @@ class GraphicsPlugin(Plugin):
         layout: dict[str, Any] | None = None,
         stamps: bool = True,
         as_of: str = "",
+        camera: bool = True,
     ) -> dict[str, Any]:
         """Graphics plan for the reel (templates, times, places) plus coin logos for the library."""
         words = json.loads(Path(transcript_path).read_text(encoding="utf-8")).get("words", [])
@@ -112,4 +113,5 @@ class GraphicsPlugin(Plugin):
                 "height": im.height,
                 "license": "logo projektu (znak towarowy)",
             }
-        return {"items": items, "logos": logos}
+        moves = director.camera_plan(words, items, length_ms) if camera else []
+        return {"items": items, "logos": logos, "camera": moves}

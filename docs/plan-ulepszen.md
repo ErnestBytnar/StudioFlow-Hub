@@ -399,7 +399,7 @@ Uwagi do rankingu:
 
 Każda sesja kończy się widocznym efektem na rolce.
 
-1. **Sesja E1: fundament i kamera** (F0, F1). `ReelOps@1`, warstwy kamera/efekty/dźwięki w rolce i OTIO, płynne zbliżenia na akcentach w MP4, w Resolve skok lub nakładka, błysk. Najpierw spike drgań płynnego zoomu w FFmpeg.
+1. ~~**Sesja E1: fundament i kamera** (F0, F1).~~ **Zrobione 2026-12-08** (ADR 0007 §13): warstwa kamery w rolce i OTIO, płynne zbliżenia na akcentach w MP4 (spike drgań: klatki zgodne ze statycznym kadrem), w Resolve skok na osobnym klipie z markerem, propozycje z reżysera, szablon „Błysk”, sekcja „Kamera” w edytorze. `ReelOps@1` przeniesione do E3, nakładka „płynnie” w Resolve po teście brata, warstwy efektów i dźwięków w swoich sesjach.
 2. **Sesja E2: przepisy, różnorodność, puste miejsca** (F2, F5, F10). Sześć przepisów na istniejących szablonach i kamerze, „Przelosuj” (`R`), suwak „Spójny ↔ Odważny”, pamięć wariantów klienta, miernik dynamiki.
 3. **Sesja E3: asystent montażu** (F3, potem F13). Parser „Bez AI” w UI, katalog z buildu, job `reel-assist`, Ctrl+K, historia i „Zapisz jako przepis”. Zaraz potem reżyser AI („Dopracuj z AI”) na tych samych rurach. Zbiór 40 poleceń testowych od brata.
 4. **Sesja E4: dźwięki akcentów** (F4). `sf.sfx`, reguły par, miks w MP4, klipy na A2 w Resolve. Przed sesją pytanie do brata, czy klienci chcą dźwięków.

@@ -242,3 +242,28 @@ export const progressBar: Template = {
     ctx.restore();
   },
 };
+
+/** Full-frame flash on a cut or an accent (ADR 0007): a quick peak, then a fast fade. */
+export const flash: Template = {
+  id: "flash",
+  designW: 1080,
+  pad: 0,
+  params: [
+    { key: "color", kind: "select", default: "white", options: ["white", "accent", "up", "down"] },
+    { key: "strength", kind: "number", default: 0.85, min: 0.1, max: 1, step: 0.05 },
+  ],
+  defaults: { w: 1, duration_ms: 320, anim_in: "none", anim_out: "none", idle: "none" },
+  size() {
+    return { w: 1080, h: 1920 };
+  },
+  draw(ctx, f, s) {
+    const attack = Math.min(60, f.dur * 0.2);
+    const u = f.t < attack ? f.t / attack : 1 - (f.t - attack) / Math.max(1, f.dur - attack);
+    const a = num(f, "strength", 0.85) * Math.max(0, Math.min(1, u)) ** 2;
+    if (a <= 0) return;
+    ctx.save();
+    ctx.fillStyle = rgba(colorOf(f.p.color, f.brand), a);
+    ctx.fillRect(0, 0, s.w, s.h);
+    ctx.restore();
+  },
+};

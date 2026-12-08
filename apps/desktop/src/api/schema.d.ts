@@ -1059,6 +1059,110 @@ export interface components {
              */
             shadow: number;
         };
+        /**
+         * CameraMove
+         * @description A camera move on the reel (ADR 0007): a smooth zoom on the speaker or the chart layer.
+         *     Reel time; the zoom eases in, holds and eases out. In Resolve it is a jump zoom on its own
+         *     clip, in the express render a smooth one.
+         */
+        "CameraMove-Input": {
+            /** Id */
+            id: string;
+            /** Start Ms */
+            start_ms: number;
+            /** End Ms */
+            end_ms: number;
+            /**
+             * Zoom
+             * @default 1.18
+             */
+            zoom: number;
+            /**
+             * Ease In Ms
+             * @default 350
+             */
+            ease_in_ms: number;
+            /**
+             * Ease Out Ms
+             * @default 450
+             */
+            ease_out_ms: number;
+            /**
+             * Target
+             * @default speaker
+             * @enum {string}
+             */
+            target: "speaker" | "chart";
+            /**
+             * Focus X
+             * @description Punkt, który stoi w miejscu (ułamek kadru)
+             */
+            focus_x?: number | null;
+            /** Focus Y */
+            focus_y?: number | null;
+            /**
+             * Approved
+             * @default true
+             */
+            approved: boolean;
+            /**
+             * Note
+             * @default
+             */
+            note: string;
+        };
+        /**
+         * CameraMove
+         * @description A camera move on the reel (ADR 0007): a smooth zoom on the speaker or the chart layer.
+         *     Reel time; the zoom eases in, holds and eases out. In Resolve it is a jump zoom on its own
+         *     clip, in the express render a smooth one.
+         */
+        "CameraMove-Output": {
+            /** Id */
+            id: string;
+            /** Start Ms */
+            start_ms: number;
+            /** End Ms */
+            end_ms: number;
+            /**
+             * Zoom
+             * @default 1.18
+             */
+            zoom: number;
+            /**
+             * Ease In Ms
+             * @default 350
+             */
+            ease_in_ms: number;
+            /**
+             * Ease Out Ms
+             * @default 450
+             */
+            ease_out_ms: number;
+            /**
+             * Target
+             * @default speaker
+             * @enum {string}
+             */
+            target: "speaker" | "chart";
+            /**
+             * Focus X
+             * @description Punkt, który stoi w miejscu (ułamek kadru)
+             */
+            focus_x: number | null;
+            /** Focus Y */
+            focus_y: number | null;
+            /**
+             * Approved
+             * @default true
+             */
+            approved: boolean;
+            /**
+             * Note
+             * @default
+             */
+            note: string;
+        };
         /** CaptionChunk */
         "CaptionChunk-Input": {
             /** Id */
@@ -1428,6 +1532,12 @@ export interface components {
              * @default true
              */
             topics: boolean;
+            /**
+             * Camera
+             * @description Proponuj zbliżenia kamery na akcentach i najazd na hook
+             * @default true
+             */
+            camera: boolean;
         };
         /**
          * GraphicDefaults
@@ -1472,6 +1582,12 @@ export interface components {
              * @default true
              */
             topics: boolean;
+            /**
+             * Camera
+             * @description Proponuj zbliżenia kamery na akcentach i najazd na hook
+             * @default true
+             */
+            camera: boolean;
         };
         /**
          * GraphicItem
@@ -1949,6 +2065,8 @@ export interface components {
             captions: components["schemas"]["CaptionChunk-Output"][] | null;
             /** Graphics */
             graphics: components["schemas"]["GraphicItem-Output"][];
+            /** Camera */
+            camera: components["schemas"]["CameraMove-Output"][];
             /** Outputs */
             outputs: {
                 [key: string]: unknown;
@@ -1967,6 +2085,8 @@ export interface components {
             captions?: components["schemas"]["CaptionChunk-Input"][] | null;
             /** Graphics */
             graphics?: components["schemas"]["GraphicItem-Input"][] | null;
+            /** Camera */
+            camera?: components["schemas"]["CameraMove-Input"][] | null;
             /** In Ms */
             in_ms?: number | null;
             /** Out Ms */

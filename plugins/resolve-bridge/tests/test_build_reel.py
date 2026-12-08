@@ -4,6 +4,7 @@ from fractions import Fraction
 from pathlib import Path
 
 import bridge_plugin
+import pytest
 from studioflow_sdk import reel_otio
 from studioflow_sdk.testing import RecordingContext, invoke
 
@@ -239,3 +240,30 @@ def test_notes_become_markers_one_per_frame(tmp_path: Path, monkeypatch):
         (26, "Cyan", "Sprawdź napisy", 15, "sf:r3:check-c2"),
     ]
     assert placed[2][3] == "Wycięto 1.0 s: no to"
+
+
+def test_camera_move_is_a_jump_zoom_on_its_own_clip(tmp_path: Path, monkeypatch):
+    import opentimelineio as otio
+
+    src = tmp_path / "Marek ujęcie.mp4"
+    src.write_bytes(b"x")
+    layer = {"role": "main", "crop": {"x": 0, "y": 0, "w": 1080, "h": 1920},
+             "slot": {"x": 0, "y": 0, "w": 1080, "h": 1920}}  # fmt: skip
+    move = {"id": "cam1", "start_ms": 1000, "end_ms": 2000, "zoom": 1.25, "ease_in_ms": 300, "ease_out_ms": 300}
+    tl = reel_otio.build_timeline(
+        title="Kamera", source=str(src), fps=Fraction(25), in_ms=0, out_ms=3000, layers=[layer], has_audio=True,
+        out_w=1080, out_h=1920, extra={}, camera=[move],
+    )  # fmt: skip
+    otio_path = tmp_path / "reel.otio"
+    otio.adapters.write_to_file(tl, str(otio_path))
+    fake = FakeResolve()
+    monkeypatch.setattr(bridge_plugin, "connect", lambda: fake)
+    out = invoke(
+        bridge_plugin.ResolveBridge(), "resolve.build_reel@1", RecordingContext(tmp_path / "ctx"),
+        otio_path=str(otio_path), timeline_name="Kamera · SF 1", sf_id="r4", src_width=1080, src_height=1920,
+    )  # fmt: skip
+    assert out["created"] and not out["warnings"]
+    placed = [(i["startFrame"], i["endFrame"], i["recordFrame"]) for i in fake.project.mp.appended]
+    assert placed == [(0, 24, 90000), (25, 49, 90025), (50, 74, 90050)]  # the move is its own clip
+    zooms = [item.props.get("ZoomX") for item in fake.project.mp.placed]
+    assert zooms[1] == pytest.approx(zooms[0] * 1.25, rel=0.01) and zooms[2] == pytest.approx(zooms[0])

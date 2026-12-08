@@ -75,6 +75,7 @@ class GraphicDefaults(BaseModel):
     anim_in: AnimIn = "pop"
     anim_out: AnimOut = "fade"
     topics: bool = Field(default=True, description="Proponuj też ikony tematyczne (rakieta, wzrost, uwaga…)")
+    camera: bool = Field(default=True, description="Proponuj zbliżenia kamery na akcentach i najazd na hook")
 
 
 class GraphicItem(BaseModel):
@@ -94,6 +95,24 @@ class GraphicItem(BaseModel):
     anim_in: AnimIn = "pop"
     anim_out: AnimOut = "fade"
     idle: Idle = "auto"
+    approved: bool = True  # False = proposed automatically (shown in the AI colour)
+    note: str = ""
+
+
+class CameraMove(BaseModel):
+    """A camera move on the reel (ADR 0007): a smooth zoom on the speaker or the chart layer.
+    Reel time; the zoom eases in, holds and eases out. In Resolve it is a jump zoom on its own
+    clip, in the express render a smooth one."""
+
+    id: str
+    start_ms: int = Field(ge=0)
+    end_ms: int = Field(gt=0)
+    zoom: float = Field(default=1.18, ge=1.0, le=2.5)
+    ease_in_ms: int = Field(default=350, ge=0, le=5000)
+    ease_out_ms: int = Field(default=450, ge=0, le=5000)
+    target: Literal["speaker", "chart"] = "speaker"
+    focus_x: float | None = Field(default=None, ge=0, le=1, description="Punkt, który stoi w miejscu (ułamek kadru)")
+    focus_y: float | None = Field(default=None, ge=0, le=1)
     approved: bool = True  # False = proposed automatically (shown in the AI colour)
     note: str = ""
 
@@ -189,6 +208,7 @@ class ReelPatch(BaseModel):
     spec: ReelSpec | None = None
     captions: list[CaptionChunk] | None = None
     graphics: list[GraphicItem] | None = None
+    camera: list[CameraMove] | None = None
     in_ms: int | None = None
     out_ms: int | None = None
 
@@ -203,6 +223,7 @@ class ReelOut(BaseModel):
     media: dict[str, Any] | None
     captions: list[CaptionChunk] | None
     graphics: list[GraphicItem]
+    camera: list[CameraMove] = Field(default_factory=list)
     outputs: dict[str, Any]
     created_at: str | None
     updated_at: str | None

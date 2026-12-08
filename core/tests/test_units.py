@@ -83,3 +83,8 @@ def test_resolve_markers_show_cuts_hook_and_unchecked_captions():
     ]
     assert out[1]["note"] == "toncoin w górę" and out[2]["note"] == "Wycięto 1.0 s: no to Bitcoin"
     assert resolve_markers({**media, "cuts": None}, [], []) == []  # no rough cut, nothing to show
+    cam = resolve_markers({**media, "cuts": None}, [], [], [{"id": "c", "start_ms": 900, "end_ms": 2100, "zoom": 1.18}])
+    assert [(m["name"], m["ms"], m["duration_ms"], m["color"]) for m in cam] == [
+        ("Kamera: zbliżenie", 900, 1200, "Lavender")
+    ]
+    assert cam[0]["note"] == "prowadzący, 118%: tu skok, w MP4 płynny najazd"
