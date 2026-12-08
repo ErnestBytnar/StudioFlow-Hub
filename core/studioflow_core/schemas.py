@@ -190,6 +190,7 @@ class Word(BaseModel):
     start_ms: int
     end_ms: int
     emph: bool | None = None  # key word chosen in the editor; None = chosen automatically
+    decor: str | None = Field(default=None, max_length=16)  # underline, marker, circle or an emoji
 
 
 class CaptionChunk(BaseModel):
@@ -567,7 +568,9 @@ class OpCaption(BaseModel):
     op: Literal["caption"]
     at: Anchor = Field(default_factory=Anchor)
     words: int = Field(default=1, ge=1, le=12)
-    emph: bool = True
+    emph: bool | None = True  # None = leave as is
+    # underline / marker / circle / an emoji (after the last word); "" removes; None = leave as is
+    decor: str | None = Field(default=None, max_length=16)
 
 
 class OpRecipe(BaseModel):

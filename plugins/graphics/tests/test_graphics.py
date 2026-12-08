@@ -196,3 +196,31 @@ def test_fill_breaks_a_still_stretch():
     edges = sorted({10000, 18000, *(t for m in moves for t in (m["start_ms"], m["end_ms"]))})
     assert max(b - a for a, b in pairwise(edges)) <= 3000
     assert moves[0]["note"] == "Ożywienie: „fundamentalnie”" or moves[1]["note"] == "Ożywienie: „fundamentalnie”"
+
+
+def test_spoken_proportions_become_pictograms():
+    w = words(("aż", 0), ("trzech", 400), ("z", 700), ("dziesięciu", 900), ("traderów", 1300), ("traci", 1700),
+              ("a", 6000), ("co", 6300), ("piąty", 6600), ("zarabia", 7000), ("1", 12000), ("na", 12300),
+              ("100", 12600))  # fmt: skip
+    assert [(a, b) for _, a, b, _ in director.ratios(w)] == [(3, 10), (1, 5)]  # 1 na 100: too many icons
+    items = director.plan(w, coins(), LAYOUT, 20000)
+    pics = [g for g in items if g["template"] == "pictograms"]
+    assert [(g["params"]["filled"], g["params"]["total"], g["params"]["text"]) for g in pics] == [
+        (3, 10, "*3 na 10*"), (1, 5, "*1 na 5*")]  # fmt: skip
+    assert pics[0]["start_ms"] == 400 - 120 and pics[0]["rotation"] == 0
+
+
+def test_breaking_news_recipe_opens_with_the_bar_and_counts_numbers():
+    w = words(("Bitcoin", 0), ("właśnie", 300), ("przebił", 600), ("sto", 900), ("tysięcy.", 1200), ("Kurs", 3000),
+              ("bitcoina", 3300), ("to", 3600), ("100 400", 3900), ("dolarów", 4400),
+              ("a", 9000), ("zysk", 9300), ("75 842", 9600), ("dolarów", 9900))  # fmt: skip
+    st = director.style_of(recipe("breaking-news"))
+    items = director.plan(w, coins(), LAYOUT, 20000, style=st)
+    bar = next(g for g in items if g["template"] == "breaking")
+    assert bar["params"]["text"] == "Bitcoin właśnie przebił sto tysięcy."
+    assert (bar["start_ms"], bar["end_ms"], bar["y"]) == (0, 3500, 0.2)
+    assert bar["params"]["ticker"] == "BTC 100 400 $"
+    count = next(g for g in items if g["template"] == "counter")
+    assert count["params"]["value"] == "75 842 $"  # counters roll the full digits, not "75,8k"
+    house = director.plan(w, coins(), LAYOUT, 20000)
+    assert not any(g["template"] in ("breaking", "counter") for g in house)

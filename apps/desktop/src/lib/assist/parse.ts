@@ -191,6 +191,9 @@ const ORDINALS: [RegExp, number][] = [
 
 /** Template words (folded stems) -> template id. */
 const TEMPLATE_WORDS: [RegExp, string][] = [
+  [/\bbreaking|\bpiln|\bz ostatniej chwili/, "breaking"],
+  [/\blicznik|\bbebenek|\bodliczani/, "counter"],
+  [/\bpiktogram|\bludzik|\bsiatk\w* ikon/, "pictograms"],
   [/\blini\w*\s+(wsparci|oporu|celu|poziomu)|\blini\w* poziom|\b(wsparcie|opor|target)\b/, "level_line"],
   [/\bkart\w*\s+cen|\bcen[aeyę]\b|\bcene\b/, "price_card"],
   [/\b(duz\w*\s+)?liczb|\bnumer\b/, "big_number"],
@@ -265,6 +268,54 @@ function colorIn(folded: string): string | null {
   return null;
 }
 
+// -- caption decorations ---------------------------------------------------------------------------
+
+const DECOR_NAMES: Record<string, string> = {
+  underline: "Podkreślenie",
+  marker: "Zakreślacz",
+  circle: "Kółko",
+};
+const EMOJI = /\p{Extended_Pictographic}(?:️|‍\p{Extended_Pictographic})*/u;
+
+/** The original words at the end of ``text`` matching a folded tail (folding keeps word count). */
+function lastWords(text: string, foldedTail: string): string {
+  const q = quoted(text);
+  if (q) return q;
+  const n = foldedTail.trim().split(/\s+/).length;
+  return text
+    .trim()
+    .split(/\s+/)
+    .slice(-n)
+    .join(" ")
+    .replace(/^(słowo|slowo|słowa|slowa)\s+/i, "");
+}
+
+function decorIn(text: string, f: string): { decor: string; phrase: string } | null {
+  const emoji = EMOJI.exec(text);
+  if (emoji) {
+    const m = /\b(?:po|przy|za|obok|na)\s+(?:slowie\s+|slowem\s+)?(.+)$/.exec(f.replace(EMOJI, " ").trim());
+    if (m) return { decor: emoji[0], phrase: lastWords(text.replace(EMOJI, " "), m[1]) };
+    return null;
+  }
+  let m =
+    /^(?:usun|zdejmij|wywal)\s+(?:dekoracj\w*|kolko|kolka|podkreslenie|zakreslenie|emoji)\s+(?:z|przy|po|na|ze)?\s*(?:slowa\s+|slowie\s+)?(.+)$/.exec(
+      f,
+    );
+  if (m) return { decor: "", phrase: lastWords(text, m[1]) };
+  m = /^(?:obrysuj|otocz|zakresl kolkiem|kolko\s+(?:na|wokol|przy))\s+(?:slowo\s+)?(.+)$/.exec(f);
+  if (m) return { decor: "circle", phrase: lastWords(text, m[1]) };
+  m = /^zakresl\s+(?:slowo\s+)?(.+?)\s+kolkiem$/.exec(f);
+  if (m) return { decor: "circle", phrase: lastWords(text.replace(/\s+kółkiem\s*$/i, ""), m[1]) };
+  m =
+    /^(?:podkresl\s+(?:linia|kreska|na dole)|narysuj podkreslenie pod|podkreslenie\s+(?:pod|na))\s+(?:slowo\s+)?(.+)$/.exec(
+      f,
+    );
+  if (m) return { decor: "underline", phrase: lastWords(text, m[1]) };
+  m = /^(?:zakresl|zakreslacz\s+na|marker\s+na)\s+(?:slowo\s+)?(.+)$/.exec(f);
+  if (m) return { decor: "marker", phrase: lastWords(text, m[1]) };
+  return null;
+}
+
 // -- the parser ------------------------------------------------------------------------------------
 
 function label(ctx: ParseCtx, id: string) {
@@ -300,6 +351,23 @@ export function parseCommand(input: string, ctx: ParseCtx): Parsed {
           (x) => fold(x.name).startsWith(want) || want.startsWith(fold(x.name)) || x.id === want,
         );
     if (r) return done(ctx, text, [{ op: "recipe", recipe: r.id }], `Przepis: ${r.name}`);
+  }
+
+  // Word decorations in captions: "zakreśl ATH", "zakreśl ATH kółkiem", "podkreśl linią spadki",
+  // "dodaj 🔥 po ATH", "usuń kółko z ATH".
+  const decor = decorIn(text, f);
+  if (decor) {
+    const at: Anchor = { phrase: decor.phrase };
+    if (anchorMs(at, ctx) === null) return { ok: false, reason: `Nie ma w rolce słów „${decor.phrase}”` };
+    const n = decor.phrase.split(/\s+/).length;
+    const name = DECOR_NAMES[decor.decor] ?? decor.decor;
+    return done(
+      ctx,
+      text,
+      [{ op: "caption", at, words: n, emph: null, decor: decor.decor }],
+      `${decor.decor ? name : "Bez dekoracji"}: ${decor.phrase}`,
+      at,
+    );
   }
 
   // Remove: "usuń drugą plakietkę", "usuń ostatnią grafikę".
@@ -489,6 +557,44 @@ export function parseCommand(input: string, ctx: ParseCtx): Parsed {
       params.title =
         textAfter(w.rest, /pas\w* z podpisem|podpis\w*|wezwani\w*|cta/, text) || "Obserwuj po więcej";
       params.subtitle = "";
+    } else if (tpl === "counter") {
+      if (!num) return { ok: false, reason: "Jaka liczba? Np. „licznik 82 000 $”" };
+      params.value = num.money && num.long ? num.long : num.short;
+      if (coin) params.label = coin.name;
+      const color = colorIn(f);
+      if (color) params.color = color;
+    } else if (tpl === "pictograms") {
+      const ratio = /(\d+)\s*(?:na|z|\/)\s*(\d+)/.exec(w.rest);
+      if (!ratio) return { ok: false, reason: "Ile na ile? Np. „piktogramy 1 na 10 osób”" };
+      const [filled, total] = [Number(ratio[1]), Number(ratio[2])];
+      if (total < 2 || total > 50 || filled > total)
+        return { ok: false, reason: "Piktogramy: od 2 do 50 ikon" };
+      const after = w.rest
+        .slice(ratio.index + ratio[0].length)
+        .replace(/^\s*(ikon\w*|piktogram\w*)/i, "")
+        .trim();
+      const icon = /monet|coin|krypto/.test(f)
+        ? "coin"
+        : /dom|mieszka/.test(f)
+          ? "home"
+          : /portfel|portfeli/.test(f)
+            ? "wallet"
+            : "person";
+      Object.assign(params, {
+        text: `*${filled} na ${total}*${after ? ` ${after}` : ""}`,
+        filled,
+        total,
+        icon,
+      });
+      params.cols = total <= 10 ? 5 : total <= 30 ? 6 : 10;
+    } else if (tpl === "breaking") {
+      const head = textAfter(
+        w.rest,
+        /breaking\s*news|breaking|pasek\s+piln\w*|piln\w*|z ostatniej chwili/,
+        text,
+      );
+      if (!head) return { ok: false, reason: "Jaki nagłówek? Np. „breaking news »Bitcoin powyżej 100k«”" };
+      params.text = head;
     } else if (tpl === "flash") {
       return done(
         ctx,

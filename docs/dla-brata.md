@@ -1,7 +1,7 @@
 # StudioFlow Hub – instrukcja dla brata
 
 > Dokument roboczy, uzupełniany przy każdej zmianie w Hubie. Gotowa wersja zostanie przekazana na końcu.
-> Ostatnia aktualizacja: 2026-12-08 (asystent montażu: polecenia słowami, zestawy zmian z cofaniem, „Dopracuj z AI”; przepisy efektów, „Przelosuj”, suwak „Spójny ↔ Odważny”, puste miejsca; kamera: płynne zbliżenia na akcentach i najazd na hook, szablon „Błysk”; markery w Resolve: cięcia, hook, grafiki, napisy do sprawdzenia; transkrypcja bez CUDA, gdy biblioteki GPU się nie zainstalują).
+> Ostatnia aktualizacja: 2026-12-08 (nowe szablony: licznik, piktogramy, pasek PILNE; dekoracje słów w napisach: kółko, podkreślenie, zakreślacz, emoji; asystent montażu: polecenia słowami, zestawy zmian z cofaniem, „Dopracuj z AI”; przepisy efektów, „Przelosuj”, suwak „Spójny ↔ Odważny”, puste miejsca; kamera: płynne zbliżenia na akcentach i najazd na hook, szablon „Błysk”; markery w Resolve: cięcia, hook, grafiki, napisy do sprawdzenia; transkrypcja bez CUDA, gdy biblioteki GPU się nie zainstalują).
 
 ## 1. Jednorazowe przygotowanie
 
@@ -51,6 +51,7 @@
      - *Redakcyjny*: szeryfowy;
      - *Czysty*: drobny tekst i kluczowe słowo wersalikami.
    - **Słowa kluczowe** Hub wybiera sam: liczby, mocne i długie słowa, koniec frazy. Żeby wybrać samemu, w tekście napisu otocz słowo gwiazdkami: `byli *nastawieni*`. Gwiazdki nie pojawią się na filmie.
+   - **Dekoracje słów**: po słowie w nawiasie kwadratowym dopisz znak: `ATH[o]` kółko „odręczne” wokół słowa, `spadki[_]` podkreślenie kreską, `uwaga[=]` zakreślacz, `dziś[🔥]` emoji, które wyskoczy po słowie (dowolne emoji, z klawiatury Windows: `Win` + `.`). Można łączyć z gwiazdkami: `*ATH*[o]`. Dekoracja rysuje się chwilę po tym, jak słowo pada. To samo poleceniem w asystencie: „zakreśl ATH kółkiem”, „podkreśl linią spadki”, „zakreśl uwaga”, „dodaj 🔥 po ATH”, „usuń kółko z ATH”.
    - Podgląd napisów w Hubie to ten sam kod co render, więc wygląda identycznie.
 6. **Pierwsza rolka nowego klienta:** ustaw kadry i styl, wpisz nazwę klienta i formatu i kliknij **„Zapisz format klienta”**. Każdą następną rolkę tego klienta robisz wtedy prawie bez ustawiania.
 7. **Wynik:**
@@ -122,6 +123,9 @@ W polu „Klient” możesz przypisać grafikę do klienta (np. jego logo). Pust
      - u góry tytuł, z boku numery;
      - przy każdej pozycji logo coina wyskakuje przy mówiącym, leci na swoje miejsce, a u góry pojawia się nagłówek („Zcash?”);
      - pozycje wpisujesz w polu „Pozycje”, jedna w linii: `9 Aster @1.2` (miejsce, nazwa, sekunda od początku grafiki);
+   - **Licznik (bębenek cyfr)**: cyfry kręcą się w kafelkach jak w automacie i lądują po kolei od lewej na liczbie („82 000 $”). Mocniejszy niż „Duża liczba” przy cenach i kwotach. „Kafelki pod cyframi” można wyłączyć;
+   - **Piktogramy (1 na 10)**, jak u MaxData: siatka ludzików (albo monet, domów, portfeli), z których część podświetla się po kolei. Ustawiasz liczbę ikon, ile podświetlić, ile w rzędzie i podpis (`*3 na 10* osób traci`). „Zaproponuj” wstawia je sam, gdy klient mówi „trzech z dziesięciu”, „1 na 10”, „co piąty”;
+   - **Breaking news (pasek PILNE)**: czerwony blok „PILNE” z migającą kropką, nagłówek i przewijane tematy pod spodem (oddziel je `•`), wejście z „glitchem”. Przepis „Breaking news” wstawia go sam na pierwsze 3,5 s z pierwszym zdaniem jako nagłówkiem;
    - **Tier lista (S–F)**, jak u Marka: rzędy S, A, B, C, D, F zapełniają się w trakcie rolki. Linia `S Samochód @3` wrzuca „Samochód” do rzędu S w 3. sekundzie. Coin z biblioteki dostaje logo, a reszta to napis w kolorze akcentu;
    - **„Z biblioteki”**: logo coina (staje się plakietką), wykres coina (animowany wykres na żywo) albo dowolny obraz.
 2. Na podglądzie 9:16 **kliknij grafikę i przeciągnij ją**. Niebieski róg zmienia rozmiar.
@@ -169,6 +173,8 @@ W polu „Klient” możesz przypisać grafikę do klienta (np. jego logo). Pust
   - `zoom na wykres przez 3 s`, `przybliż o 30% gdy mówi o ATH`, `powolny najazd na początku`, `błysk na 0:12`
   - `usuń drugą plakietkę`, `usuń ostatnią grafikę`, `wydłuż tytuł o 2 s`, `przesuń plakietkę na 0:15`, `przesuń pierwszą plakietkę wyżej`
   - `podkreśl ATH`, `wyróżnij „no więc”`, `zrób z tego Hype`
+  - `licznik 82 tysiące dolarów`, `piktogramy 3 na 10 osób traci`, `breaking news „Bitcoin powyżej 100k” na początku`
+  - `zakreśl ATH kółkiem`, `podkreśl linią spadki`, `dodaj 🔥 po ATH`
   „tutaj” albo brak czasu = miejsce odtwarzania.
 - Resztę („niech logo coina przeleci do rogu”, „zrób to bardziej dynamiczne w drugiej połowie”) Hub wysyła do **AI** (dostawca z Ustawienia → AI). Linia pod polem pokazuje wtedy dostawcę i **koszt przed Enterem** (Gemini: 0 zł).
 - Pod polem pojawia się **pasek zmian**: „✓ Zatwierdź” (klawisz **A**), „✗ Odrzuć” (**X**). Odrzucenie przywraca dokładnie to, co było. **Ctrl+Z** cofa ostatnią zmianę, także zatwierdzoną. Jeśli części polecenia nie dało się wykonać, pasek pokazuje „pominięte: N” (szczegóły po najechaniu myszą).
@@ -276,6 +282,8 @@ Po pierwszych dniach pracy daj znać:
 - [ ] **Markery:** wyślij do Resolve rolkę po automatycznym cięciu. Czy markery cięć stoją na cięciach, a notatki są czytelne? Czy ich nie jest za dużo? Kolory pasują, czy wolisz inne?
 - [ ] **Przepisy:** wypróbuj każdy przepis na tej samej rolce Kleina, MaxData i Marka. Który pasuje do którego klienta? Co w przepisie jest „nie tak” (za gęsto, za mocne zbliżenia, złe wejścia)? Ustaw przepis w formacie klienta i daj znać, który wybrałeś.
 - [ ] **Przelosuj i suwak:** czy po kilku „R” warianty są ciekawsze, a nie przypadkowe? Przy jakim położeniu suwaka rolki klienta wyglądają jeszcze „jak jego”?
+- [ ] **Dźwięki — pytanie przed kolejnym krokiem:** czy Twoi klienci (Klein, MaxData, Marek) chcą w rolkach **dźwięków efektów** (pop przy wejściu grafiki, „whoosh” przy zbliżeniu, tykanie przy liczniku, uderzenie przy błysku)? Jeśli tak, to u którego klienta i jak głośno (ledwo słyszalne czy wyraźne)? Od odpowiedzi zależy, czy to robię.
+- [ ] **Nowe szablony:** wypróbuj licznik, piktogramy i pasek PILNE (przepis „Breaking news”) w 2–3 rolkach. Czy licznik nie trwa za długo (ok. 1,5 s)? Czy piktogramy wyglądają jak u MaxData (jeśli nie, zrzut ekranu ich rolki)? Czy dekoracje słów w napisach (kółko, podkreślenie, zakreślacz, emoji) są czytelne na telefonie?
 - [ ] **Asystent — 40 poleceń:** zapisz (w notatniku) ok. 40 poleceń, które naprawdę wydajesz przy montażu rolek klientów, tak jak byś je powiedział („daj tu zoom”, „wywal tę drugą plakietkę”…). Wypróbuj je w polu „Powiedz, co zmienić…” i odeślij listę z dopiskiem przy każdym: „Bez AI” / „AI dobrze” / „AI źle” / „nie zrozumiał”. Z tego rozbuduję parser, żeby najczęstsze polecenia nie kosztowały nic.
 - [ ] **Dopracuj z AI:** na 2–3 gotowych rolkach kliknij „✨ Dopracuj z AI” (z Gemini i, jeśli masz klucz, z Claude). Czy propozycje coś wnoszą, czy tylko zaśmiecają? Ile z nich zatwierdziłeś?
 - [ ] **Puste miejsca:** czy pomarańczowe fragmenty to rzeczywiście nudne momenty? Jaki próg pasuje każdemu klientowi? Czy „Wypełnij” robi z nich coś sensownego?

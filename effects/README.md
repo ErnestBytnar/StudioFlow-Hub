@@ -13,8 +13,10 @@ graphics:
   per_graphic_s: 5      # mniej więcej jedna grafika na tyle sekund
   min_gap_ms: 3000      # odstęp między grafikami
   max_stamps: 2         # akcenty słów na rolkę
-  templates: [price_card, big_number, coin_badge, word_stamp, ranking, level_line]
+  templates: [price_card, big_number, coin_badge, word_stamp, ranking, level_line, counter, pictograms]
   levels: false         # „opór / wsparcie / cel” + liczba → linia poziomu
+  numbers: {big_number: 1}   # liczba bez ceny coina: duża liczba albo licznik (counter), wagi
+                             # pictograms = „1 na 10”, „co trzeci” z wypowiedzi (styl domowy też)
 variants:               # palety wejść/wyjść/ruchu w trakcie z wagami (najcięższa = styl domowy)
   big_number: {anim_in: {zoom_blur: 4, pop: 2}}
 camera:
@@ -27,5 +29,6 @@ camera:
   target: speaker       # albo chart (w układzie twarz + wykres)
   accents: [numbers, stamps, graphics]
 flash: {at: [numbers], max: 2, color: white}   # at: numbers | stamps | graphics (YAML: nie „on”)
-fixed: {progress_bar: false, cta: ""}           # cta = pasek na końcu z tym tekstem
+fixed: {progress_bar: false, cta: "", breaking: false}  # cta = pasek na końcu z tym tekstem;
+                                                        # breaking = pasek PILNE na start (1. zdanie)
 ```

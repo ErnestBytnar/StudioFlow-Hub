@@ -19,6 +19,9 @@ export const PLACE: Record<string, [number, number]> = {
   lower_third: [0.4, 0.74],
   progress_bar: [0.5, 0.004],
   flash: [0.5, 0.5],
+  counter: [0.5, 0.58],
+  pictograms: [0.5, 0.56],
+  breaking: [0.5, 0.2],
 };
 
 export interface CatalogParam {

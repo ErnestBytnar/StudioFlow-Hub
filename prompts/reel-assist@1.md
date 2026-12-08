@@ -18,7 +18,7 @@ Operacje (pole `op`):
 - `remove_graphic`: cel jak wyżej;
 - `camera`: `kind` punch (zbliżenie na słowo) albo push (powolny najazd), kotwica, `duration_ms`, `zoom` 1.05–1.5, `camera_target` speaker albo chart;
 - `fx`: `kind` flash (błysk), kotwica, `color` white/accent/up/down;
-- `caption`: wyróżnienie słów napisów: kotwica na pierwsze słowo, `words` (ile słów), `emph` true/false;
+- `caption`: wyróżnienie słów napisów: kotwica na pierwsze słowo, `words` (ile słów), `emph` true/false; opcjonalnie `decor`: `underline` (podkreślenie), `marker` (zakreślacz), `circle` (kółko), jedno emoji (pojawi się po ostatnim słowie) albo pusty tekst (usuń dekorację). Samą dekorację bez zmiany wyróżnienia daj bez pola `emph`;
 - `recipe`: zastosuj cały przepis efektów (`recipe` = id z listy przepisów).
 
 Kotwica: `word` (numer słowa) albo `phrase` (+ `occurrence`), albo `ms` (czas rolki), albo `edge` start/end.

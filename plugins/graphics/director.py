@@ -32,8 +32,14 @@ CAMERA_GAP_MS = 4000  # between the starts of two moves
 CAMERA_REST_MS = 1500  # still picture between two moves
 SECONDS_PER_MOVE = 7
 
-DURATION = {"price_card": 3200, "big_number": 2100, "coin_badge": 2300, "word_stamp": 1500, "level_line": 3500}
-PRIORITY = {"price_card": 3, "big_number": 3, "coin_badge": 2, "word_stamp": 1, "level_line": 4}
+DURATION = {"price_card": 3200, "big_number": 2100, "coin_badge": 2300, "word_stamp": 1500, "level_line": 3500,
+            "counter": 2600, "pictograms": 3600}  # fmt: skip
+PRIORITY = {"price_card": 3, "big_number": 3, "coin_badge": 2, "word_stamp": 1, "level_line": 4, "counter": 3,
+            "pictograms": 4}  # fmt: skip
+WIDTH = {"price_card": 0.52, "coin_badge": 0.34, "big_number": 0.58, "word_stamp": 0.46, "level_line": 0.86,
+         "counter": 0.72, "pictograms": 0.78}  # fmt: skip
+BREAKING_MS = 3500
+ROTATES = ("price_card", "coin_badge", "big_number", "word_stamp")
 
 # Spoken stems (diacritics removed) -> stamp colour and icon. Other topics get no graphic:
 # a stamp is only worth it for a warning or a clear move.
@@ -125,6 +131,49 @@ def spoken_numbers(words: list[dict[str, Any]]) -> list[Spoken]:
         )  # fmt: skip
         i = j
     return out
+
+
+COUNT_WORDS = {"jeden": 1, "jedna": 1, "jedno": 1, "jednego": 1, "jednej": 1, "dwa": 2, "dwie": 2, "dwoch": 2,
+               "trzy": 3, "trzech": 3, "cztery": 4, "czterech": 4, "piec": 5, "pieciu": 5, "szesc": 6, "szesciu": 6,
+               "siedem": 7, "siedmiu": 7, "osiem": 8, "osmiu": 8, "dziewiec": 9, "dziewieciu": 9, "dziesiec": 10,
+               "dziesieciu": 10, "dwadziescia": 20, "dwudziestu": 20, "sto": 100, "stu": 100}  # fmt: skip
+EVERY = {"drugi": 2, "druga": 2, "trzeci": 3, "trzecia": 3, "czwarty": 4, "czwarta": 4, "piaty": 5, "piata": 5,
+         "szosty": 6, "dziesiaty": 10, "dziesiata": 10}  # fmt: skip
+
+
+def _count(word: str) -> int | None:
+    w = norm(word.strip(" ,.;:!?\"'()"))
+    if w.isdigit():
+        return int(w)
+    return COUNT_WORDS.get(w)
+
+
+def ratios(words: list[dict[str, Any]]) -> list[tuple[int, int, int, str]]:
+    """Spoken proportions for pictograms: "1 na 10", "trzech z dziesięciu", "co trzeci".
+    Returns ``(at_ms, part, whole, words)`` with 2 <= whole <= 50 and part < whole."""
+    out = []
+    for i, w in enumerate(words):
+        a = _count(w["text"])
+        if a is not None and i + 2 < len(words) and norm(words[i + 1]["text"]) in ("na", "z", "ze"):
+            b = _count(words[i + 2]["text"])
+            if b is not None and 2 <= b <= 50 and 1 <= a < b:
+                out.append((int(w["start_ms"]), a, b, " ".join(x["text"] for x in words[i : i + 3])))
+        elif norm(w["text"]) == "co" and i + 1 < len(words):
+            n = EVERY.get(norm(words[i + 1]["text"]).strip(" ,.;:!?"))
+            if n:
+                out.append((int(w["start_ms"]), 1, n, " ".join(x["text"] for x in words[i : i + 2])))
+    return out
+
+
+def headline(words: list[dict[str, Any]], max_words: int = 7) -> str:
+    """The first sentence (or its first words) as a news headline."""
+    out = []
+    for w in words:
+        out.append(w["text"])
+        if len(out) >= max_words or re.search(r"[.!?]$", w["text"]):
+            break
+    text = " ".join(out).strip(" ,;:")
+    return text[:1].upper() + text[1:]
 
 
 def stamp_for(word: str) -> tuple[str, str] | None:
@@ -250,7 +299,7 @@ def ranking_plan(
 
 # -- recipes and variety (ADR 0007 §7, §9) --------------------------------------------------
 
-HOUSE_TEMPLATES = ("price_card", "big_number", "coin_badge", "word_stamp", "ranking")
+HOUSE_TEMPLATES = ("price_card", "big_number", "coin_badge", "word_stamp", "ranking", "pictograms")
 
 # Palettes of entrances, exits and idle moves; the heaviest one is the house style (temperature 0).
 VARIANTS: dict[str, dict[str, dict[str, float]]] = {
@@ -263,6 +312,9 @@ VARIANTS: dict[str, dict[str, dict[str, float]]] = {
     "word_stamp": {"anim_in": {"stamp": 4, "pop": 2, "zoom_blur": 1},
                    "anim_out": {"fade": 4, "pop": 1}, "idle": {"auto": 3, "pulse": 1}},
     "level_line": {"anim_in": {"none": 1}, "anim_out": {"fade": 3, "wipe": 1}, "idle": {"none": 1}},
+    "counter": {"anim_in": {"pop": 3, "zoom_blur": 1, "drop": 1}, "anim_out": {"fade": 3, "pop": 1},
+                "idle": {"none": 1}},
+    "pictograms": {"anim_in": {"fade": 3, "slide_up": 1}, "anim_out": {"fade": 1}, "idle": {"none": 1}},
 }  # fmt: skip
 CARD_SIDES = {"left": 3, "right": 1}
 
@@ -298,6 +350,9 @@ class Style:
     flash_color: str = "white"
     progress_bar: bool = False
     cta: str = ""
+    # Which template shows a spoken number without a coin price (weights; the heaviest at temperature 0).
+    numbers: dict[str, float] = field(default_factory=lambda: {"big_number": 1.0})
+    breaking: bool = False  # the "PILNE" bar at the start, the first sentence as the headline
 
 
 def style_of(recipe: dict[str, Any] | None) -> Style:
@@ -328,6 +383,8 @@ def style_of(recipe: dict[str, Any] | None) -> Style:
         flash_color=str(fl.get("color", base.flash_color)),
         progress_bar=bool(fx.get("progress_bar", base.progress_bar)),
         cta=str(fx.get("cta", base.cta)),
+        numbers={str(k): float(v) for k, v in (g.get("numbers") or base.numbers).items()},
+        breaking=bool(fx.get("breaking", base.breaking)),
     )
 
 
@@ -420,11 +477,24 @@ def plan(
                                              "change": "", "change_label": ""},
                      f"„{n.words}” – {coin.name}", coin, n.words)
             )  # fmt: skip
-        elif "big_number" in allowed:
+        else:
             label = coin.name if coin else ""
+            pal = {t: wt for t, wt in st.numbers.items() if t in allowed}
+            if not pal:
+                continue
+            tpl = ch.pick(f"number:{n.at_ms}", pal)
+            if tpl == "counter":
+                params: dict[str, Any] = {"value": n.price_text or n.value_text, "label": label, "tiles": True}
+            else:
+                params = {"value": n.value_text, "label": label}
+            candidates.append(Plan(tpl, n.at_ms, params, f"„{n.words}”", None, n.words))
+    if "pictograms" in allowed:
+        for at, part, whole, said in ratios(words):
             candidates.append(
-                Plan("big_number", n.at_ms, {"value": n.value_text, "label": label}, f"„{n.words}”", None, n.words)
-            )
+                Plan("pictograms", at, {"text": f"*{part} na {whole}*", "total": whole, "filled": part,
+                                        "cols": 5 if whole <= 10 else 6 if whole <= 30 else 10, "icon": "person"},
+                     f"„{said}”", None, said)
+            )  # fmt: skip
     last_coin: dict[str, int] = {}
     for at, c, word in mentions:
         if at - last_coin.get(c.id, -COIN_REPEAT_MS * 10) < COIN_REPEAT_MS or "coin_badge" not in allowed:
@@ -475,7 +545,8 @@ def plan(
             continue
         tpl = p.template
         x, y = {"price_card": sl.card, "coin_badge": sl.card, "big_number": sl.number, "word_stamp": sl.stamp,
-                "level_line": (0.5, sl.number[1])}[tpl]  # fmt: skip
+                "level_line": (0.5, sl.number[1]), "counter": (0.5, sl.number[1]),
+                "pictograms": (0.5, sl.number[1])}[tpl]  # fmt: skip
         rotation = float({"price_card": -2, "word_stamp": -5}.get(tpl, 0))
         if tpl in ("price_card", "coin_badge"):
             if side == "right":
@@ -492,9 +563,8 @@ def plan(
             "end_ms": end,
             "x": round(x, 4),
             "y": round(y, 4),
-            "w": {"price_card": 0.52, "coin_badge": 0.34, "big_number": 0.58, "word_stamp": 0.46,
-                  "level_line": 0.86}[tpl],
-            "rotation": round(rotation + ch.jitter(f"{tpl}:rot:{k}", 3), 1) if tpl != "level_line" else 0,
+            "w": WIDTH[tpl],
+            "rotation": round(rotation + ch.jitter(f"{tpl}:rot:{k}", 3), 1) if tpl in ROTATES else 0,
             "anim_in": anim_in,
             "anim_out": ch.pick(f"{tpl}:out:{k}", palette["anim_out"]),
             "idle": ch.pick(f"{tpl}:idle:{k}", palette.get("idle") or {"auto": 1}),
@@ -507,7 +577,7 @@ def plan(
         out.append(item)
     if rank is not None:
         out.insert(0, rank)
-    out.extend(_extras(out, numbers, length_ms, st, range_ms))
+    out.extend(_extras(out, numbers, length_ms, st, range_ms, words))
     return out
 
 
@@ -517,8 +587,9 @@ def _extras(
     length_ms: int | None,
     st: Style,
     range_ms: tuple[int, int] | None,
+    words: list[dict[str, Any]] | None = None,
 ) -> list[dict[str, Any]]:
-    """Flashes on the accents and the recipe's fixed elements (progress bar, closing call)."""
+    """Flashes on the accents and the recipe's fixed elements (breaking bar, progress bar, closing call)."""
     out: list[dict[str, Any]] = []
     whole: dict[str, Any] = {"x": 0.5, "y": 0.5, "w": 1.0, "rotation": 0, "anim_in": "none", "anim_out": "none",
                              "idle": "none", "word": ""}  # fmt: skip
@@ -541,6 +612,16 @@ def _extras(
         out.append({**whole, "template": "flash", "params": {"color": st.flash_color, "strength": 0.8},
                     "start_ms": start, "end_ms": start + 320, "note": f"Błysk na {why}"})  # fmt: skip
     if range_ms is None and length_ms:
+        if st.breaking and words and length_ms >= 6000:
+            prices = [
+                f"{it['params']['symbol']} {it['params']['price']}" for it in items if it["template"] == "price_card"
+            ]
+            coins = [it["params"]["symbol"] for it in items if it["template"] == "coin_badge"]
+            ticker = " • ".join(dict.fromkeys(prices or coins))
+            out.append({**whole, "template": "breaking", "y": 0.2, "anim_out": "fade", "start_ms": 0,
+                        "end_ms": min(BREAKING_MS, length_ms - 150),
+                        "params": {"label": "PILNE", "text": headline(words), "ticker": ticker, "color": "down",
+                                   "live": True}, "note": "Pasek PILNE na start (przepis)"})  # fmt: skip
         if st.progress_bar:
             out.append({**whole, "template": "progress_bar", "params": {"thickness": 10, "color": "accent"},
                         "start_ms": 0, "end_ms": length_ms - 150, "y": 0.004, "anim_in": "fade",

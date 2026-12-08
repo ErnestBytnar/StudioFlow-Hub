@@ -88,3 +88,19 @@ def test_bad_anchors_and_templates_are_reported_not_applied():
 def test_schema_rejects_unknown_ops():
     with pytest.raises(ValidationError):
         ReelOps.model_validate({"ops": [{"op": "explode"}]})
+
+
+def test_caption_decorations_keep_emphasis_unless_asked():
+    from studioflow_core.services.assist import from_flat
+
+    lay = layers()
+    flat = {"ops": [{"op": "caption", "phrase": "ATH", "decor": "circle"},
+                    {"op": "caption", "phrase": "no więc", "words": 2, "decor": "🔥", "emph": True}]}  # fmt: skip
+    res = changes.apply(lay, from_flat(flat), CATALOG, "ch1")
+    words = {w["text"]: w for c in res.layers.captions for w in c["words"]}
+    assert (words["ATH"].get("decor"), words["ATH"].get("emph")) == ("circle", None)
+    assert (words["no"].get("decor"), words["więc"]["decor"], words["więc"]["emph"]) == (None, "🔥", True)
+    cleared = changes.apply(res.layers, ops({"op": "caption", "at": {"phrase": "ATH"}, "emph": None, "decor": ""}),
+                            CATALOG, "ch2")  # fmt: skip
+    assert next(w for c in cleared.layers.captions for w in c["words"] if w["text"] == "ATH")["decor"] is None
+    assert changes.reject(cleared.layers, {"id": "ch2", "before": cleared.before}).captions == res.layers.captions

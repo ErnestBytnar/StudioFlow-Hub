@@ -1,14 +1,15 @@
 id: breaking-news
 name: Breaking news
 icon: "🚨"
-description: Pilna wiadomość - błysk na liczbach i ostrzeżeniach, mocne zbliżenia, pasek postępu.
+description: Pilna wiadomość - pasek PILNE na start, licznik i błysk na liczbach, mocne zbliżenia, pasek postępu.
 order: 2
 temperature_min: 0.4
 graphics:
   per_graphic_s: 3.5
   min_gap_ms: 2200
   max_stamps: 3
-  templates: [big_number, price_card, word_stamp, coin_badge]
+  templates: [big_number, counter, price_card, word_stamp, coin_badge, pictograms]
+  numbers: {counter: 3, big_number: 2}
 variants:
   word_stamp: {anim_in: {stamp: 4, zoom_blur: 2}}
   big_number: {anim_in: {stamp: 3, zoom_blur: 3, drop: 1}}
@@ -20,4 +21,4 @@ camera:
   ease_out_ms: 360
   accents: [numbers, stamps, graphics]
 flash: {at: [numbers, stamps], max: 3, color: white}
-fixed: {progress_bar: true}
+fixed: {progress_bar: true, breaking: true}

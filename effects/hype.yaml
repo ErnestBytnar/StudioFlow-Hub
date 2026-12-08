@@ -8,6 +8,8 @@ graphics:
   per_graphic_s: 3
   min_gap_ms: 2000
   max_stamps: 3
+  templates: [price_card, big_number, counter, coin_badge, word_stamp, ranking, pictograms]
+  numbers: {big_number: 3, counter: 2}
 variants:
   coin_badge: {anim_in: {pop: 3, drop: 3, zoom_blur: 2}, idle: {auto: 2, sway: 2, float: 1}}
   big_number: {anim_in: {pop: 3, zoom_blur: 3, drop: 2, stamp: 1}, idle: {pulse: 3, auto: 1}}

@@ -102,3 +102,32 @@ describe("lists", () => {
     ]);
   });
 });
+
+describe("new templates (E7)", () => {
+  it("drum digits spin and land exactly on the value, left to right", async () => {
+    const { drumCells } = await import("./templates/stats");
+    const shown = (t: number) =>
+      drumCells("82 000 $", t)
+        .map((c) => (c.pos === null ? c.ch : String(Math.floor(c.pos) % 10)))
+        .join("");
+    expect(shown(0)).toBe("00 000 $");
+    expect(shown(5000)).toBe("82 000 $");
+    expect(drumCells("UWAGA", 300).every((c) => c.pos === null)).toBe(true);
+    // The first digit lands before the last one; the right columns spin more.
+    const at = (t: number) => drumCells("82 000 $", t).map((c) => c.pos);
+    expect(at(1000)[0]).toBe(18);
+    expect(at(1000)[5] ?? 0).toBeLessThan(at(5000)[5] ?? 0);
+    expect(at(5000)[5]).toBe(40);
+  });
+
+  it("glitch and pictogram timing are deterministic", async () => {
+    const { glitchAt, GLITCH_MS } = await import("./templates/news");
+    const { pictoTimes } = await import("./templates/stats");
+    expect(glitchAt(123)).toEqual(glitchAt(123));
+    expect(glitchAt(GLITCH_MS).on).toBe(false);
+    const p = pictoTimes(10, 3);
+    expect(p.appear).toHaveLength(10);
+    expect(p.fill).toHaveLength(3);
+    expect(p.fill[0]).toBeGreaterThan(p.appear[9]);
+  });
+});

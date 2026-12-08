@@ -118,3 +118,37 @@ describe("assistant without AI", () => {
     expect(numberIn("75 842")).toMatchObject({ short: "75 842" });
   });
 });
+
+describe("new templates and caption decorations (E7)", () => {
+  it("adds a counter, pictograms and a breaking bar", () => {
+    expect(op("licznik 82 tysiące dolarów")).toMatchObject({
+      template: "counter",
+      params: { value: "82 000 $" },
+    });
+    expect(op("piktogramy 3 na 10 osób traci pieniądze")).toMatchObject({
+      template: "pictograms",
+      params: { text: "*3 na 10* osób traci pieniądze", filled: 3, total: 10, icon: "person", cols: 5 },
+    });
+    expect(op("breaking news „Bitcoin powyżej 100k” na początku")).toMatchObject({
+      template: "breaking",
+      params: { text: "Bitcoin powyżej 100k" },
+      at: { edge: "start" },
+    });
+  });
+
+  it("decorates caption words without touching emphasis", () => {
+    expect(op("zakreśl ATH")).toEqual({
+      op: "caption",
+      at: { phrase: "ATH" },
+      words: 1,
+      emph: null,
+      decor: "marker",
+    });
+    expect(op("zakreśl ATH kółkiem")).toMatchObject({ at: { phrase: "ATH" }, decor: "circle" });
+    expect(op("obrysuj „no więc”")).toMatchObject({ at: { phrase: "no więc" }, words: 2, decor: "circle" });
+    expect(op("podkreśl linią spadki")).toMatchObject({ at: { phrase: "spadki" }, decor: "underline" });
+    expect(op("dodaj 🔥 po ATH")).toMatchObject({ at: { phrase: "ATH" }, decor: "🔥" });
+    expect(op("usuń kółko z ATH")).toMatchObject({ at: { phrase: "ATH" }, decor: "" });
+    expect(op("podkreśl ATH")).toMatchObject({ emph: true }); // still the key-word emphasis
+  });
+});

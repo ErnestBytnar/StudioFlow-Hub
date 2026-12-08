@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { CaptionChunk } from "../api/client";
 import { autoEmphasis, layoutChunk } from "../motion/captions";
-import { chunkText, editChunkText } from "./captions";
+import { chunkText, editChunkText, splitDecor } from "./captions";
 import { fitCrop, slots } from "./geometry";
 import { parseClockMs } from "./time";
 
@@ -11,8 +11,8 @@ const chunk: CaptionChunk = {
   end_ms: 900,
   approved: false,
   words: [
-    { text: "Bitcoin", start_ms: 0, end_ms: 400, emph: null },
-    { text: "rośnie.", start_ms: 450, end_ms: 900, emph: null },
+    { text: "Bitcoin", start_ms: 0, end_ms: 400, emph: null, decor: null },
+    { text: "rośnie.", start_ms: 450, end_ms: 900, emph: null, decor: null },
   ],
 };
 
@@ -56,6 +56,34 @@ describe("captions", () => {
     const lineOf = (i: number) => L.words.find((p) => p.i === i)?.y;
     expect(lineOf(1)).toBe(lineOf(2)); // "w" moves to the key word's line
     expect(lineOf(0)).not.toBe(lineOf(2));
+  });
+});
+
+describe("caption decorations", () => {
+  it("reads word[_] word[=] word[o] word[🔥] and writes them back", () => {
+    expect(splitDecor("ATH[o]")).toEqual({ text: "ATH", decor: "circle" });
+    expect(splitDecor("spadki[_]")).toEqual({ text: "spadki", decor: "underline" });
+    expect(splitDecor("*bitcoin*[=]")).toEqual({ text: "*bitcoin*", decor: "marker" });
+    expect(splitDecor("rakieta[🚀]")).toEqual({ text: "rakieta", decor: "🚀" });
+    expect(splitDecor("tablica[x]")).toEqual({ text: "tablica[x]", decor: null });
+    const chunk: CaptionChunk = {
+      id: "c",
+      start_ms: 0,
+      end_ms: 900,
+      approved: true,
+      words: [
+        { text: "Nowe", start_ms: 0, end_ms: 300, emph: null, decor: null },
+        { text: "ATH", start_ms: 300, end_ms: 600, emph: null, decor: null },
+        { text: "dziś", start_ms: 600, end_ms: 900, emph: null, decor: null },
+      ],
+    };
+    const edited = editChunkText(chunk, "Nowe *ATH*[o] dziś[🔥]");
+    expect(edited.words.map((w) => [w.text, w.emph, w.decor, w.start_ms])).toEqual([
+      ["Nowe", false, null, 0],
+      ["ATH", true, "circle", 300],
+      ["dziś", false, "🔥", 600],
+    ]);
+    expect(chunkText(edited)).toBe("Nowe *ATH*[o] dziś[🔥]");
   });
 });
 

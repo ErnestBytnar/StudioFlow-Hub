@@ -33,6 +33,7 @@ _OP = {
         "kind": {"type": "string"}, "zoom": {"type": "number"},
         "camera_target": {"type": "string", "enum": ["speaker", "chart"]},
         "color": {"type": "string"}, "words": {"type": "integer"}, "emph": {"type": "boolean"},
+        "decor": {"type": "string"},
         "recipe": {"type": "string"}, "note": {"type": "string"},
     },
 }  # fmt: skip
@@ -79,6 +80,8 @@ def from_flat(data: dict[str, Any]) -> ReelOps:
             o["at"] = anchor
         if kind in ("edit_graphic", "remove_graphic"):
             o["target"] = target
+        if kind == "caption" and "decor" in o and "emph" not in o:
+            o["emph"] = None  # only the decoration changes
         if kind != "add_graphic":
             o.pop("note", None)
         ops.append(o)

@@ -8,6 +8,8 @@
  *
  * The key words come from the word's ``emph`` flag (set by the editor with *stars*) or, when the
  * chunk has none, from a deterministic guess (numbers, long content words, the end of a phrase).
+ * A word may carry a decoration (``Word.decor``, ADR 0007 §8): a drawn underline, a highlighter
+ * marker, a hand-drawn circle or an emoji that pops in after it.
  */
 
 import { clamp, easeOutCubic, rand, spring } from "./ease";
@@ -23,7 +25,10 @@ export interface CapWord {
   start_ms: number;
   end_ms: number;
   emph?: boolean | null;
+  decor?: string | null;
 }
+
+export const DECORS = ["underline", "marker", "circle"] as const;
 
 export interface CapChunk {
   id: string;
@@ -392,10 +397,95 @@ function drawKinetic(ctx: Ctx2D, chunk: CapChunk, ms: number, st: CapStyle, k: n
     ctx.shadowBlur = p.size * 0.28 * k;
     ctx.shadowOffsetX = 0;
     ctx.shadowOffsetY = p.size * 0.05 * k;
+    const decor = w.decor ?? "";
+    if (decor === "marker") drawDecor(ctx, decor, -p.w / 2, 0, p.w, p.size, t, st.highlight, k);
     ctx.fillStyle = p.face.accent ? st.highlight : st.color;
     ctx.fillText(p.text, -p.w / 2, 0);
+    if (decor && decor !== "marker") drawDecor(ctx, decor, -p.w / 2, 0, p.w, p.size, t, st.highlight, k);
     ctx.restore();
   }
+}
+
+/** A word's decoration, drawn in over ~0.4 s after the word appears (``t`` ms). ``x``/``y`` =
+ * left end of the word's baseline, ``w`` its width. Deterministic: preview = render. */
+export function drawDecor(
+  ctx: Ctx2D,
+  decor: string,
+  x: number,
+  y: number,
+  w: number,
+  size: number,
+  t: number,
+  color: string,
+  k: number,
+): void {
+  const u = easeOutCubic(clamp((t - 120) / 380));
+  if (u <= 0) return;
+  ctx.save();
+  ctx.shadowColor = "rgba(0,0,0,0.45)";
+  ctx.shadowBlur = size * 0.12 * k;
+  ctx.shadowOffsetY = 0;
+  if (decor === "marker") {
+    ctx.shadowColor = "transparent";
+    ctx.fillStyle = color;
+    ctx.globalAlpha *= 0.42;
+    const pad = size * 0.12;
+    ctx.beginPath();
+    ctx.moveTo(x - pad, y - size * 0.68);
+    ctx.lineTo(x - pad + (w + pad * 2) * u, y - size * 0.74);
+    ctx.lineTo(x - pad + (w + pad * 2) * u, y + size * 0.12);
+    ctx.lineTo(x - pad, y + size * 0.16);
+    ctx.closePath();
+    ctx.fill();
+  } else if (decor === "underline") {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = size * 0.085;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    const n = 24;
+    for (let i = 0; i <= n * u; i++) {
+      const v = i / n;
+      const px = x - size * 0.05 + (w + size * 0.1) * v;
+      const py = y + size * 0.16 + Math.sin(v * Math.PI * 2.2) * size * 0.035 + v * size * 0.03;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.stroke();
+  } else if (decor === "circle") {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = size * 0.07;
+    ctx.lineCap = "round";
+    const cx = x + w / 2;
+    const cy = y - size * 0.3;
+    const rx = w / 2 + size * 0.32;
+    const ry = size * 0.66;
+    const a0 = -2.5;
+    const sweep = Math.PI * 2 * 1.1 * u;
+    ctx.beginPath();
+    const n = 48;
+    for (let i = 0; i <= n; i++) {
+      const a = a0 + (sweep * i) / n;
+      const wob = 1 + 0.05 * Math.sin(a * 3 + 1) + 0.04 * (i / n); // a hand never closes exactly
+      const px = cx + Math.cos(a) * rx * wob;
+      const py = cy + Math.sin(a) * ry * wob;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.stroke();
+  } else {
+    // An emoji after the word: pops in with a spring and a small tilt.
+    const s = spring(clamp((t - 120) / 420), 0.45, 11);
+    ctx.shadowColor = "transparent";
+    ctx.translate(x + w + size * 0.42, y - size * 0.62);
+    ctx.rotate(0.18 * (1 - s) + 0.12);
+    ctx.scale(s, s);
+    ctx.font = `${Math.round(size * 0.78)}px "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = "#FFFFFF";
+    ctx.fillText(decor, 0, 0);
+  }
+  ctx.restore();
 }
 
 // Classic (v1): every word of the chunk at once, the spoken word highlighted.
@@ -470,8 +560,16 @@ function drawClassic(ctx: Ctx2D, chunk: CapChunk, ms: number, st: CapStyle, k: n
           ctx.strokeStyle = st.outline_color;
           ctx.strokeText(words[i], x, y);
         }
+        const decor = chunk.words[i].decor ?? "";
+        const base = y + st.size * 0.34; // textBaseline is "middle" here
+        const t = ms - chunk.words[i].start_ms;
+        if (decor === "marker") drawDecor(ctx, decor, x, base, widths[j], st.size, t, st.highlight, k);
         ctx.fillStyle = (i === active && anim !== "reveal") || emph[i] ? st.highlight : st.color;
         ctx.fillText(words[i], x, y);
+        if (decor && decor !== "marker") {
+          drawDecor(ctx, decor, x, base, widths[j], st.size, t, st.highlight, k);
+          ctx.textBaseline = "middle";
+        }
       }
       x += widths[j] + space;
     });
@@ -486,12 +584,18 @@ export function captionBounds(
   st: CapStyle,
 ): { x: number; y: number; w: number; h: number } | null {
   if (!chunks.some((c) => c.words.length)) return null;
+  const decorated = chunks.some((c) => c.words.some((w) => w.decor));
   let y0: number;
   let y1: number;
   let x0 = 0;
   let x1 = OUT_W;
   if (presetOf(st) === "classic") {
-    const half = (Math.max(1, st.lines) * st.size * 1.15 * 1.15) / 2 + st.outline * 2 + st.shadow * 2 + 24;
+    const half =
+      (Math.max(1, st.lines) * st.size * 1.15 * 1.15) / 2 +
+      st.outline * 2 +
+      st.shadow * 2 +
+      24 +
+      (decorated ? st.size * 0.9 : 0);
     y0 = st.position * OUT_H - half;
     y1 = st.position * OUT_H + half;
   } else {
@@ -502,7 +606,7 @@ export function captionBounds(
     for (const c of chunks) {
       if (!c.words.length) continue;
       const L = layoutChunk(c, st);
-      const m = Math.max(...L.words.map((p) => p.size)); // entrance motion, shadow
+      const m = Math.max(...L.words.map((p) => p.size)) * (decorated ? 1.6 : 1); // motion, shadow, decor
       x0 = Math.min(x0, L.box.x0 - m * 0.6);
       x1 = Math.max(x1, L.box.x1 + m * 0.6);
       y0 = Math.min(y0, L.box.y0 - m * 0.7);

@@ -550,6 +550,171 @@
      "max": 0.85
     }
    ]
+  },
+  {
+   "id": "counter",
+   "name": "Licznik (bębenek cyfr)",
+   "hint": "Cyfry kręcą się jak w automacie i lądują na liczbie",
+   "place": [
+    0.5,
+    0.58
+   ],
+   "w": 0.72,
+   "duration_ms": 2600,
+   "anim_in": "pop",
+   "anim_out": "fade",
+   "params": [
+    {
+     "key": "value",
+     "kind": "text",
+     "label": "Liczba",
+     "default": "82 000 $"
+    },
+    {
+     "key": "label",
+     "kind": "text",
+     "label": "Podpis",
+     "default": ""
+    },
+    {
+     "key": "color",
+     "kind": "select",
+     "label": "Kolor",
+     "default": "accent",
+     "options": [
+      "accent",
+      "up",
+      "down",
+      "white"
+     ]
+    },
+    {
+     "key": "tiles",
+     "kind": "bool",
+     "label": "Kafelki pod cyframi",
+     "default": true
+    }
+   ]
+  },
+  {
+   "id": "pictograms",
+   "name": "Piktogramy (1 na 10)",
+   "hint": "Siatka ikon, z których część się podświetla: „1 na 10 osób”",
+   "place": [
+    0.5,
+    0.56
+   ],
+   "w": 0.78,
+   "duration_ms": 3600,
+   "anim_in": "fade",
+   "anim_out": "fade",
+   "params": [
+    {
+     "key": "text",
+     "kind": "text",
+     "label": "Tekst",
+     "default": "*1 na 10* osób"
+    },
+    {
+     "key": "total",
+     "kind": "number",
+     "label": "Liczba ikon",
+     "default": 10,
+     "min": 2,
+     "max": 50
+    },
+    {
+     "key": "filled",
+     "kind": "number",
+     "label": "Podświetlone ikony",
+     "default": 1,
+     "min": 0,
+     "max": 50
+    },
+    {
+     "key": "cols",
+     "kind": "number",
+     "label": "Ikon w rzędzie",
+     "default": 5,
+     "min": 2,
+     "max": 10
+    },
+    {
+     "key": "icon",
+     "kind": "select",
+     "label": "Ikona",
+     "default": "person",
+     "options": [
+      "person",
+      "coin",
+      "home",
+      "wallet"
+     ]
+    },
+    {
+     "key": "color",
+     "kind": "select",
+     "label": "Kolor",
+     "default": "accent",
+     "options": [
+      "accent",
+      "up",
+      "down",
+      "white"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "breaking",
+   "name": "Breaking news (pasek PILNE)",
+   "hint": "Czerwony pasek PILNE z nagłówkiem i przewijanymi tematami",
+   "place": [
+    0.5,
+    0.2
+   ],
+   "w": 1,
+   "duration_ms": 4000,
+   "anim_in": "none",
+   "anim_out": "fade",
+   "params": [
+    {
+     "key": "label",
+     "kind": "text",
+     "label": "Podpis",
+     "default": "PILNE"
+    },
+    {
+     "key": "text",
+     "kind": "text",
+     "label": "Tekst",
+     "default": "Bitcoin powyżej 100 tys. dolarów"
+    },
+    {
+     "key": "ticker",
+     "kind": "text",
+     "label": "Przewijane tematy (oddziel •)",
+     "default": "BTC 100 400 $ • ETH 3 900 $ • SOL 210 $"
+    },
+    {
+     "key": "color",
+     "kind": "select",
+     "label": "Kolor",
+     "default": "down",
+     "options": [
+      "down",
+      "accent",
+      "up",
+      "white"
+     ]
+    },
+    {
+     "key": "live",
+     "kind": "bool",
+     "label": "Migająca kropka „na żywo”",
+     "default": true
+    }
+   ]
   }
  ],
  "anim_in": [

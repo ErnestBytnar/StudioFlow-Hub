@@ -2139,7 +2139,9 @@ export interface components {
              * Emph
              * @default true
              */
-            emph: boolean;
+            emph: boolean | null;
+            /** Decor */
+            decor?: string | null;
         };
         /** OpEditGraphic */
         OpEditGraphic: {
@@ -2872,6 +2874,8 @@ export interface components {
             end_ms: number;
             /** Emph */
             emph?: boolean | null;
+            /** Decor */
+            decor?: string | null;
         };
         /** Word */
         "Word-Output": {
@@ -2883,6 +2887,8 @@ export interface components {
             end_ms: number;
             /** Emph */
             emph: boolean | null;
+            /** Decor */
+            decor: string | null;
         };
     };
     responses: never;

@@ -38,6 +38,9 @@ class OpError(ValueError):
     pass
 
 
+DECORS = ("underline", "marker", "circle")  # caption word decorations drawn by the engine
+
+
 @dataclass
 class Layers:
     graphics: list[dict[str, Any]]
@@ -251,10 +254,16 @@ def apply(
                 for chunk in lay.captions:
                     if any(any(w is m for m in marked) for w in chunk.get("words", [])):
                         touch("captions", chunk["id"], next(c for c in layers.captions if c["id"] == chunk["id"]))
-                for w in marked:
-                    w["emph"] = op.emph
-                res.notes.append(("Wyróżniono: " if op.emph else "Bez wyróżnienia: ")
-                                 + " ".join(w["text"] for w in marked))  # fmt: skip
+                text = " ".join(w["text"] for w in marked)
+                if op.emph is not None:
+                    for w in marked:
+                        w["emph"] = op.emph
+                    res.notes.append(("Wyróżniono: " if op.emph else "Bez wyróżnienia: ") + text)
+                if op.decor is not None:
+                    emoji = op.decor not in ("", *DECORS)
+                    for w in marked[-1:] if emoji else marked:
+                        w["decor"] = op.decor or None
+                    res.notes.append(f"Dekoracja {op.decor or 'usunięta'}: {text}")
             elif isinstance(op, OpRecipe):
                 if recipes is not None and op.recipe and op.recipe not in recipes:
                     raise OpError(f"Nie ma przepisu „{op.recipe}”")

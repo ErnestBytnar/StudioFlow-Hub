@@ -184,7 +184,8 @@ export const pl = {
       off: "Bez wyróżnień",
     },
     keyColor: "Kolor słów kluczowych",
-    starHint: "W tekście napisu otocz słowo *gwiazdkami*, żeby je wyróżnić. Bez gwiazdek Hub wybiera sam.",
+    starHint:
+      "W tekście napisu otocz słowo *gwiazdkami*, żeby je wyróżnić. Bez gwiazdek Hub wybiera sam. Dekoracja po słowie: ATH[o] kółko, ATH[_] podkreślenie, ATH[=] zakreślacz, ATH[🔥] emoji.",
   },
   editor: {
     effects: {
@@ -359,6 +360,9 @@ export const pl = {
       flash: "Błysk",
       ranking: "Ranking (lista 1–10)",
       tier_list: "Tier lista (S–F)",
+      counter: "Licznik (bębenek cyfr)",
+      pictograms: "Piktogramy (1 na 10)",
+      breaking: "Breaking news (pasek PILNE)",
       image: "Obraz z biblioteki",
     },
     short: {
@@ -375,6 +379,9 @@ export const pl = {
       flash: "✦",
       ranking: "1.",
       tier_list: "S",
+      counter: "09",
+      pictograms: "👤",
+      breaking: "‼",
       image: "🖼",
     },
     hints: {
@@ -391,6 +398,9 @@ export const pl = {
       flash: "Krótki rozbłysk całego kadru na cięciu albo mocnym słowie",
       ranking: "Numerowana lista; logo wyskakuje i leci na swoje miejsce",
       tier_list: "Rzędy S–F, które zapełniają się w trakcie rolki",
+      counter: "Cyfry kręcą się jak w automacie i lądują na liczbie",
+      pictograms: "Siatka ikon, z których część się podświetla: „1 na 10 osób”",
+      breaking: "Czerwony pasek PILNE z nagłówkiem i przewijanymi tematami",
       image: "",
     },
     fromLibrary: "Z biblioteki (logo, wykres, obraz)…",
@@ -438,6 +448,12 @@ export const pl = {
       pop_y: "Wysokość wyskoku logo",
       tiers: "Rzędy (np. S A B C D F)",
       board_y: "Położenie tabeli",
+      tiles: "Kafelki pod cyframi",
+      total: "Liczba ikon",
+      filled: "Podświetlone ikony",
+      cols: "Ikon w rzędzie",
+      ticker: "Przewijane tematy (oddziel •)",
+      live: "Migająca kropka „na żywo”",
     },
     opts: {
       accent: "Akcent marki",
@@ -460,6 +476,10 @@ export const pl = {
       target: "Cel",
       card: "Karta",
       circle: "Koło",
+      person: "Osoba",
+      coin: "Moneta",
+      home: "Dom",
+      wallet: "Portfel",
     },
     anims: {
       none: "Brak",

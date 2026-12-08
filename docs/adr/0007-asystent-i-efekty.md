@@ -1,6 +1,6 @@
 # ADR 0007: Asystent montażu, wyzwalacze z treści i efekty „wow”
 
-- Status: **przyjęta, w realizacji** (2026-12-08). Kolejność wdrożenia w [`docs/plan-ulepszen.md`](../plan-ulepszen.md) §7. Zrobione: sesje E1 (kamera, błysk), E2 (przepisy, różnorodność, puste miejsca) i E3 (`ReelOps@1`, zestawy zmian, asystent z parserem „Bez AI” i zapytaniem do AI, „Dopracuj z AI”); szczegóły w §13.
+- Status: **przyjęta, w realizacji** (2026-12-08). Kolejność wdrożenia w [`docs/plan-ulepszen.md`](../plan-ulepszen.md) §7. Zrobione: sesje E1 (kamera, błysk), E2 (przepisy, różnorodność, puste miejsca), E3 (`ReelOps@1`, zestawy zmian, asystent z parserem „Bez AI” i zapytaniem do AI, „Dopracuj z AI”) i E7 (licznik, piktogramy, pasek PILNE, dekoracje słów); E4 (dźwięki) czeka na odpowiedź brata; szczegóły w §13.
 - Data: 2026-12-08
 - Powiązane: [ADR 0002](0002-grafiki-v1.md) (biblioteka), [ADR 0003](0003-clip-radar-autopilot-llm.md) (LLM, koszty), [ADR 0004](0004-grafiki-v2-motion.md) (silnik motion), [ADR 0005](0005-napisy-kinetyczne.md) (napisy), [ADR 0006](0006-surowka-do-rolki.md) (cięcia, timemap)
 - Zastępuje zapowiadany osobny ADR o przebitkach (plan, Q5): źródła, licencje i wycinanie tła opisuje tu §9 i §11.
@@ -382,3 +382,16 @@ Dlatego:
 
 **Odłożone z E3:** operacje `cut` (A7 z planu §5), `sfx` i `style` (w sesjach, które je wprowadzają), dane rynkowe w poleceniach („pokaż MACD”, `market.ohlc@1`), osobny prompt reżysera `reel-director@1` (na razie tryb w `reel-assist@1`) i zbiór 40 poleceń testowych od brata (dla-brata §8).
 
+**Sesja E7 (2026-12-08): nowe szablony i dekoracje słów** [Z]
+
+E4 (dźwięki) poczeka na odpowiedź brata, czy klienci chcą dźwięków (plan §7.3), więc E7 poszło wcześniej. Nie zależy od niczego zewnętrznego.
+
+- **`counter`** (bębenek cyfr, `motion/templates/stats.ts`): każda cyfra kręci się na własnym bębnie (prawe kolumny o więcej obrotów), lądują od lewej z małym „przeskokiem” tuż przed końcem. Znaki niebędące cyframi (spacje, `$`, `%`) stoją. Logika położenia bębnów (`drumCells`) jest czystą funkcją czasu, z testem: start „00 000 $”, koniec dokładnie „82 000 $”.
+- **`pictograms`**: siatka 2–50 ikon (osoba, moneta, dom, portfel; rysowane wektorowo, bez plików), ikony wyskakują po kolei, potem podświetlają się wybrane. Podpis z `*gwiazdkami*`.
+- **`breaking`** (`templates/news.ts`): blok „PILNE” z migającą kropką, nagłówek wjeżdżający spod bloku, przewijany pasek tematów, wejście z glitchem (przesunięte pasma i kolorowe duchy; przesunięcia deterministyczne co 40 ms, więc podgląd = render).
+- **Dekoracje słów** (`Word.decor`, opcjonalne pole, zmiana niełamiąca): `underline` (falujące pociągnięcie), `marker` (zakreślacz pod słowem), `circle` (odręczne kółko, celowo niedomknięte), dowolne emoji po słowie (sprężynka). Rysuje je `drawDecor` w `motion/captions.ts` w obu stylach napisów, ok. 0,1–0,5 s po wejściu słowa. W edytorze składnia `słowo[o]`, `[_]`, `[=]`, `[🔥]` (`lib/captions.ts`). Granice renderu napisów rosną tylko, gdy jakaś dekoracja jest.
+- **Reżyser** (`graphics.suggest@2`, wtyczka 2.4.0): proporcje z wypowiedzi („trzech z dziesięciu”, „1 na 10”, „co piąty”; 2–50 ikon) dają piktogramy także w stylu domowym. Przepis może wybrać szablon dla liczb bez ceny coina (`graphics.numbers`, wagi, np. `{counter: 3, big_number: 2}`) i pasek PILNE na start (`fixed.breaking`: pierwsze zdanie jako nagłówek, ceny coinów z rolki w pasku tematów). Breaking news i Hype z tego korzystają. Licznik dostaje pełną kwotę („75 842 $”), bo kręcą się cyfry, nie skrót.
+- **Asystent**: katalog z buildu zna nowe szablony od razu; parser „Bez AI” rozumie „licznik …”, „piktogramy 3 na 10 …”, „breaking news »…«” oraz dekoracje („zakreśl ATH kółkiem”, „podkreśl linią …”, „zakreśl …”, „dodaj 🔥 po …”, „usuń kółko z …”). Operacja `caption` dostała `decor`, a `emph` może być `null` (dekoracja bez zmiany wyróżnienia).
+- Kontrola wzrokowa: klatki z renderu wtyczki `sf.motion` (Edge bez okna) dla wszystkich trzech szablonów i czterech dekoracji.
+
+**Odłożone z E7:** mapa z flagą (dane Natural Earth i flagi: osobna sesja z licencjami w repo), Lottie (zależność `lottie-web` i licencje animowanych emoji), lot do celu (`MotionItem.keys`, potrzebuje edytora klatek kluczowych), glitch i wstrząs obrazu kamery (to efekty na wideo, nie na grafice: razem z przejściami w E9), tykanie licznika (z dźwiękami w E4).
