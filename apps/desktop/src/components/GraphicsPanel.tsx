@@ -50,6 +50,9 @@ export function graphicFromAsset(
   lengthMs: number,
 ): GraphicItem {
   if (asset.kind === "chart") {
+    if (asset.layers.includes("data") && asset.source?.ohlc) {
+      return newGraphic("chart_ta", d, atMs, lengthMs, { asset_id: asset.id, params: { title: "" } });
+    }
     if (asset.layers.includes("data")) {
       const title = asset.name.split(" – ")[0];
       return newGraphic("chart", d, atMs, lengthMs, { asset_id: asset.id, params: { title, period: "" } });
@@ -134,7 +137,7 @@ export function GraphicsPanel(p: Props) {
       </div>
       {picker && (
         <div className="mb-2 grid grid-cols-2 gap-1 rounded border border-line bg-bg-2 p-2">
-          {TEMPLATE_IDS.filter((id) => id !== "image" && id !== "chart").map((id) => (
+          {TEMPLATE_IDS.filter((id) => !["image", "chart", "chart_ta"].includes(id)).map((id) => (
             <button
               key={id}
               type="button"
@@ -448,7 +451,7 @@ function Inspector({
             value={g.template}
             onChange={(e) => switchTemplate(e.target.value)}
           >
-            {TEMPLATE_IDS.filter((id) => id !== "image" && id !== "chart").map((id) => (
+            {TEMPLATE_IDS.filter((id) => !["image", "chart", "chart_ta"].includes(id)).map((id) => (
               <option key={id} value={id}>
                 {t(`motion.templates.${id}`)}
               </option>

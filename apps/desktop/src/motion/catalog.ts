@@ -22,6 +22,7 @@ export const PLACE: Record<string, [number, number]> = {
   counter: [0.5, 0.58],
   pictograms: [0.5, 0.56],
   breaking: [0.5, 0.2],
+  chart_ta: [0.5, 0.64],
 };
 
 export interface CatalogParam {
@@ -56,7 +57,7 @@ export interface Catalog {
 
 export function buildCatalog(): Catalog {
   const templates = Object.values(TEMPLATES)
-    .filter((tpl) => tpl.id !== "image" && tpl.id !== "chart") // need a library file
+    .filter((tpl) => !["image", "chart", "chart_ta"].includes(tpl.id)) // need a library file
     .map((tpl) => ({
       id: tpl.id,
       name: t(`motion.templates.${tpl.id}`),

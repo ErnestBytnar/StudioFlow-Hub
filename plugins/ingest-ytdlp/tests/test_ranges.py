@@ -17,3 +17,15 @@ def test_downloaded_section_is_relative_to_its_start():
     # moment 1:02:30-1:03:15 downloaded as 1:02:20-1:03:25: the reel starts 10 s into the file
     r = ranges(Fraction(3750), Fraction(3795), origin=Fraction(3740))
     assert (r["trim_in_ms"], r["trim_out_ms"]) == (10000, 55000)
+
+
+def test_recording_time_of_a_stream_section_and_of_an_upload():
+    from fractions import Fraction
+
+    from ingest_plugin import recorded_at
+
+    stream = {"was_live": True, "release_timestamp": 1765044000, "timestamp": 1765060000}  # 2025-12-06 18:00 UTC
+    assert recorded_at(stream, Fraction(3723)) == {"recorded_at": "2025-12-06T19:02:03+00:00", "recorded_kind": "live"}
+    upload = {"timestamp": 1765060000}
+    assert recorded_at(upload, Fraction(60))["recorded_kind"] == "upload"
+    assert recorded_at({}, Fraction(0)) == {}

@@ -38,6 +38,7 @@ from studioflow_core.schemas import (
     FormatIn,
     FormatOut,
     JobOut,
+    MarketIn,
     PluginOut,
     RadarCreate,
     RadarOut,
@@ -413,6 +414,11 @@ def create_app(hub: Hub) -> FastAPI:
     @errors
     def chart_asset(body: ChartIn) -> AssetJobOut:
         return _asset_job(hub.assets.chart(body))
+
+    @app.post("/api/assets/market", dependencies=secured, tags=["assets"])
+    @errors
+    def market_asset(body: MarketIn) -> AssetJobOut:
+        return _asset_job(hub.assets.market(body))
 
     @app.patch("/api/assets/{asset_id}", dependencies=secured, tags=["assets"])
     @errors

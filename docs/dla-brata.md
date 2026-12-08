@@ -102,6 +102,12 @@ Zamiast samemu szukać fragmentów w 2-godzinnym streamie, wklej link w zakładc
   - automatyczny kolor linii to zielony przy wzroście i czerwony przy spadku;
   - Hub pobiera dzisiejsze notowania i robi wykres w kilka sekund;
   - w rolce wykres sam się „rysuje”.
+- **Świece AT (od 2026-12-08):** w „Wykres coina” wybierz coin i tryb **„Świece AT (dzień nagrania)”**.
+  - Otwórz bibliotekę z edytora rolki i ustaw odtwarzanie tam, gdzie prowadzący mówi o wykresie. Data i godzina ustawią się same na **tę minutę nagrania** (przycisk „Moment z filmu” wraca do niej), więc wykres pokazuje rynek z dnia nagrania, a nie dzisiejszy.
+  - Ze streamu YouTube czas jest dokładny. Przy zwykłym filmie YouTube podaje tylko czas publikacji, więc popraw datę, jeśli wiesz, kiedy nagrywano. Przy pliku z aparatu czas bierze się z zegara aparatu.
+  - Świeca: 5 min – 1 dzień (do omawiania dnia zwykle 1 godzina, tygodni: 4 godziny lub 1 dzień).
+  - Dane z Binance; coiny, których tam nie ma, z CoinGecko (wtedy bez wolumenu).
+  - Na rolce to szablon **„Wykres AT”**: świece rysują się po kolei, w inspektorze wpisz poziomy po jednym w linii (np. `64k WSPARCIE`, `85 000 OPÓR`), wybierz MACD albo RSI pod wykresem, włącz lub wyłącz ATH, wolumen i stopkę ze źródłem.
 - **Plik lub link:** przeciągnij pliki z dysku (PNG, JPG, WebP, GIF, SVG) albo wklej link do obrazka. Przezroczyste marginesy Hub przycina sam.
 
 W polu „Klient” możesz przypisać grafikę do klienta (np. jego logo). Puste pole oznacza grafikę dla wszystkich.
@@ -284,6 +290,7 @@ Po pierwszych dniach pracy daj znać:
 - [ ] **Przelosuj i suwak:** czy po kilku „R” warianty są ciekawsze, a nie przypadkowe? Przy jakim położeniu suwaka rolki klienta wyglądają jeszcze „jak jego”?
 - [ ] **Dźwięki — pytanie przed kolejnym krokiem:** czy Twoi klienci (Klein, MaxData, Marek) chcą w rolkach **dźwięków efektów** (pop przy wejściu grafiki, „whoosh” przy zbliżeniu, tykanie przy liczniku, uderzenie przy błysku)? Jeśli tak, to u którego klienta i jak głośno (ledwo słyszalne czy wyraźne)? Od odpowiedzi zależy, czy to robię.
 - [ ] **Nowe szablony:** wypróbuj licznik, piktogramy i pasek PILNE (przepis „Breaking news”) w 2–3 rolkach. Czy licznik nie trwa za długo (ok. 1,5 s)? Czy piktogramy wyglądają jak u MaxData (jeśli nie, zrzut ekranu ich rolki)? Czy dekoracje słów w napisach (kółko, podkreślenie, zakreślacz, emoji) są czytelne na telefonie?
+- [ ] **Świece AT i czas nagrania:** zrób „Świece AT” dla 2–3 rolek (ze streamu i z pliku z aparatu). Czy wykres kończy się na tej minucie, o której mówi prowadzący (porównaj z TradingView)? Przy pliku z aparatu: czy godzina się zgadza, czy przesunięta o 1 h (zegar aparatu)? Napisz, ile wynosi przesunięcie. Czy klienci używają MACD/RSI, czy innych wskaźników (średnie, Fibo)?
 - [ ] **Asystent — 40 poleceń:** zapisz (w notatniku) ok. 40 poleceń, które naprawdę wydajesz przy montażu rolek klientów, tak jak byś je powiedział („daj tu zoom”, „wywal tę drugą plakietkę”…). Wypróbuj je w polu „Powiedz, co zmienić…” i odeślij listę z dopiskiem przy każdym: „Bez AI” / „AI dobrze” / „AI źle” / „nie zrozumiał”. Z tego rozbuduję parser, żeby najczęstsze polecenia nie kosztowały nic.
 - [ ] **Dopracuj z AI:** na 2–3 gotowych rolkach kliknij „✨ Dopracuj z AI” (z Gemini i, jeśli masz klucz, z Claude). Czy propozycje coś wnoszą, czy tylko zaśmiecają? Ile z nich zatwierdziłeś?
 - [ ] **Puste miejsca:** czy pomarańczowe fragmenty to rzeczywiście nudne momenty? Jaki próg pasuje każdemu klientowi? Czy „Wypełnij” robi z nich coś sensownego?

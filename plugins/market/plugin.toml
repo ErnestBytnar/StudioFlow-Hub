@@ -1,0 +1,16 @@
+[plugin]
+id      = "sf.market"
+name    = "Dane rynkowe: świece coinów z dnia nagrania"
+version = "1.0.0"
+sdk     = ">=1.0,<2.0"
+runtime = "python-isolated"
+entry   = "market_plugin:MarketPlugin"
+
+[runtime.python]
+python = "3.12"
+
+# Historical candles (OHLC + volume) from public APIs without a key: Binance market data,
+# CoinGecko as a fallback for coins Binance does not list. No user data is sent.
+[[provides]]
+capability = "market.ohlc@1"
+locality   = "cloud"

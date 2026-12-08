@@ -731,6 +731,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/assets/market": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Market Asset */
+        post: operations["market_asset_api_assets_market_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/assets/{asset_id}": {
         parameters: {
             query?: never;
@@ -2064,6 +2081,46 @@ export interface components {
             started_at: string | null;
             /** Finished At */
             finished_at: string | null;
+        };
+        /**
+         * MarketIn
+         * @description Candles for the technical-analysis chart (chart_ta), ending at the recording's minute.
+         */
+        MarketIn: {
+            /** Symbol */
+            symbol: string;
+            /**
+             * Name
+             * @default
+             */
+            name: string;
+            /**
+             * Coin Id
+             * @description CoinGecko id (fallback for coins not on Binance)
+             * @default
+             */
+            coin_id: string;
+            /**
+             * End
+             * @description ISO time the chart ends at (recording time)
+             */
+            end: string;
+            /**
+             * Interval
+             * @default 1h
+             * @enum {string}
+             */
+            interval: "5m" | "15m" | "1h" | "4h" | "1d";
+            /**
+             * Count
+             * @default 72
+             */
+            count: number;
+            /**
+             * Client
+             * @default
+             */
+            client: string;
         };
         /** OpAddGraphic */
         OpAddGraphic: {
@@ -4633,6 +4690,41 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["ChartIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssetJobOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    market_asset_api_assets_market_post: {
+        parameters: {
+            query?: {
+                token?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MarketIn"];
             };
         };
         responses: {

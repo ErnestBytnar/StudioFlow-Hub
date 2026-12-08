@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { type Asset, type AssetJob, api, assetUrl, type ChartIn } from "../api/client";
+import { type Asset, type AssetJob, api, assetUrl, type ChartIn, type MarketIn } from "../api/client";
 import { t } from "../i18n";
 import { type Coin, iconUrl, searchCoins, searchIcons } from "../lib/webSources";
 
@@ -20,7 +20,18 @@ function useDebounced<T>(value: T, ms = 300): T {
 }
 
 /** Graphics library: browse/search assets and add new ones from the web or from files. */
-export function Library({ onPick, client: fixedClient }: { onPick?: (a: Asset) => void; client?: string }) {
+export function Library({
+  onPick,
+  client: fixedClient,
+  recordedAt,
+  recordedKind,
+}: {
+  onPick?: (a: Asset) => void;
+  client?: string;
+  /** ISO time of the playhead in the recording (the candles end there). */
+  recordedAt?: string;
+  recordedKind?: string;
+}) {
   const [q, setQ] = useState("");
   const [kind, setKind] = useState<(typeof KINDS)[number]>("all");
   const [client, setClient] = useState(fixedClient ?? "");
@@ -35,7 +46,7 @@ export function Library({ onPick, client: fixedClient }: { onPick?: (a: Asset) =
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-3">
-      <AddPanel client={client} onPick={onPick} />
+      <AddPanel client={client} onPick={onPick} recordedAt={recordedAt} recordedKind={recordedKind} />
       <div className="flex flex-wrap items-center gap-2">
         <input
           className="field min-w-0 flex-1"
@@ -143,7 +154,17 @@ function AssetGrid({ assets, onPick }: { assets: Asset[]; onPick?: (a: Asset) =>
 
 type Tab = "icons" | "coin" | "chart" | "file";
 
-function AddPanel({ client, onPick }: { client: string; onPick?: (a: Asset) => void }) {
+function AddPanel({
+  client,
+  onPick,
+  recordedAt,
+  recordedKind,
+}: {
+  client: string;
+  onPick?: (a: Asset) => void;
+  recordedAt?: string;
+  recordedKind?: string;
+}) {
   const [tab, setTab] = useState<Tab | null>(null);
   const [msg, setMsg] = useState("");
   const done = (res: AssetJob) => {
@@ -188,7 +209,15 @@ function AddPanel({ client, onPick }: { client: string; onPick?: (a: Asset) => v
           }
         />
       )}
-      {tab === "chart" && <ChartForm client={client} onDone={done} onError={fail} />}
+      {tab === "chart" && (
+        <ChartForm
+          client={client}
+          onDone={done}
+          onError={fail}
+          recordedAt={recordedAt}
+          recordedKind={recordedKind}
+        />
+      )}
       {tab === "file" && <FileImport client={client} onDone={done} onError={fail} />}
       {tab && <p className="mt-2 text-xs text-lo">{t("library.rights")}</p>}
       {msg && <p className="mt-1 text-xs text-accent">{msg}</p>}
@@ -298,8 +327,26 @@ function CoinSearch({ onCoin, selected }: { onCoin: (c: Coin) => void; selected?
   );
 }
 
-function ChartForm({ client, onDone, onError }: Done) {
+/** "YYYY-MM-DDTHH:mm" in local time, for a datetime-local field. */
+function localInput(iso?: string): string {
+  const d = iso ? new Date(iso) : new Date();
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
+const INTERVALS = ["5m", "15m", "1h", "4h", "1d"] as const;
+
+function ChartForm({
+  client,
+  onDone,
+  onError,
+  recordedAt,
+  recordedKind,
+}: Done & { recordedAt?: string; recordedKind?: string }) {
   const [coin, setCoin] = useState<Coin | null>(null);
+  const [mode, setMode] = useState<"candles" | "line">("candles");
+  const [end, setEnd] = useState(() => localInput(recordedAt));
+  const [interval, setInterval] = useState<NonNullable<MarketIn["interval"]>>("1h");
   const [days, setDays] = useState<ChartIn["days"]>("30");
   const [background, setBackground] = useState<"panel" | "none">("panel");
   const [line, setLine] = useState("");
@@ -307,6 +354,76 @@ function ChartForm({ client, onDone, onError }: Done) {
     <div className="mt-1">
       <CoinSearch onCoin={setCoin} selected={coin?.id} />
       {coin && (
+        <div className="mt-2 flex flex-wrap gap-1">
+          {(["candles", "line"] as const).map((m) => (
+            <button
+              key={m}
+              type="button"
+              className={`btn px-2 py-1 text-xs ${mode === m ? "border-accent" : ""}`}
+              onClick={() => setMode(m)}
+            >
+              {t(`library.chartModes.${m}`)}
+            </button>
+          ))}
+        </div>
+      )}
+      {coin && mode === "candles" && (
+        <div className="mt-2 flex flex-wrap items-end gap-2">
+          <label>
+            <span className="label">{t("library.candlesEnd")}</span>
+            <input
+              type="datetime-local"
+              className="field block"
+              value={end}
+              onChange={(e) => setEnd(e.target.value)}
+            />
+          </label>
+          <label>
+            <span className="label">{t("library.interval")}</span>
+            <select
+              className="field block"
+              value={interval}
+              onChange={(e) => setInterval(e.target.value as typeof interval)}
+            >
+              {INTERVALS.map((i) => (
+                <option key={i} value={i}>
+                  {t(`library.intervals.${i}`)}
+                </option>
+              ))}
+            </select>
+          </label>
+          {recordedAt && (
+            <button type="button" className="btn px-2 text-xs" onClick={() => setEnd(localInput(recordedAt))}>
+              {t("library.atPlayhead")}
+            </button>
+          )}
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={() =>
+              api
+                .marketAsset({
+                  symbol: coin.symbol,
+                  name: coin.name,
+                  coin_id: coin.id,
+                  end: new Date(end).toISOString(),
+                  interval,
+                  count: 80,
+                  client,
+                })
+                .then(onDone, onError)
+            }
+          >
+            {t("library.makeCandles")} – {coin.name}
+          </button>
+          <p className="w-full text-xs text-lo">
+            {recordedAt
+              ? t(recordedKind === "upload" ? "library.candlesUpload" : "library.candlesRecorded")
+              : t("library.candlesNote")}
+          </p>
+        </div>
+      )}
+      {coin && mode === "line" && (
         <div className="mt-2 flex flex-wrap items-end gap-2">
           <label>
             <span className="label">{t("library.period")}</span>

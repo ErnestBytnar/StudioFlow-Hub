@@ -19,6 +19,8 @@ type AssetImportFull = components["schemas"]["AssetImportIn"];
 export type AssetImport = Pick<AssetImportFull, "url" | "name"> & Partial<AssetImportFull>;
 type ChartFull = components["schemas"]["ChartIn"];
 export type ChartIn = Pick<ChartFull, "coin_id" | "name" | "symbol"> & Partial<ChartFull>;
+type MarketFull = components["schemas"]["MarketIn"];
+export type MarketIn = Pick<MarketFull, "symbol" | "end"> & Partial<MarketFull>;
 export type GraphicItem = components["schemas"]["GraphicItem-Output"];
 export type CameraMove = components["schemas"]["CameraMove-Output"];
 export type Effect = components["schemas"]["EffectOut"];
@@ -161,6 +163,7 @@ export const api = {
   uploadAsset: (file: File, client = "") =>
     request<AssetJob>("POST", `/api/assets/upload?${new URLSearchParams({ name: file.name, client })}`, file),
   chartAsset: (c: ChartIn) => request<AssetJob>("POST", "/api/assets/chart", c),
+  marketAsset: (m: MarketIn) => request<AssetJob>("POST", "/api/assets/market", m),
   patchAsset: (id: string, p: { name?: string; client?: string; tags?: string }) =>
     request<Asset>("PATCH", `/api/assets/${id}`, p),
   deleteAsset: (id: string) => request("DELETE", `/api/assets/${id}`),

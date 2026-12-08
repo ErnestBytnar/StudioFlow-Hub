@@ -1,7 +1,7 @@
 [plugin]
 id      = "sf.media"
 name    = "Media: analiza i klatki podglądu"
-version = "1.0.0"
+version = "1.1.0"
 sdk     = ">=1.0,<2.0"
 runtime = "python-isolated"
 entry   = "media_plugin:MediaPlugin"

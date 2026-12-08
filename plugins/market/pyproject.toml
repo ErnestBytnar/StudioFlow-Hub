@@ -1,0 +1,15 @@
+[project]
+name = "sf-plugin-market"
+version = "1.0.0"
+requires-python = "==3.12.*"
+dependencies = ["studioflow-sdk", "pillow>=11", "truststore>=0.10"]
+
+[dependency-groups]
+dev = ["pytest>=8.3"]
+
+[tool.uv.sources]
+studioflow-sdk = { path = "../../sdk/python", editable = true }
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]

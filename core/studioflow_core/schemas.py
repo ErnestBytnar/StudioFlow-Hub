@@ -375,6 +375,18 @@ class ChartIn(BaseModel):
     client: str = ""
 
 
+class MarketIn(BaseModel):
+    """Candles for the technical-analysis chart (chart_ta), ending at the recording's minute."""
+
+    symbol: str = Field(min_length=1, max_length=40)
+    name: str = Field(default="", max_length=200)
+    coin_id: str = Field(default="", max_length=200, description="CoinGecko id (fallback for coins not on Binance)")
+    end: str = Field(min_length=10, max_length=40, description="ISO time the chart ends at (recording time)")
+    interval: Literal["5m", "15m", "1h", "4h", "1d"] = "1h"
+    count: int = Field(default=72, ge=20, le=300)
+    client: str = ""
+
+
 class AssetPatch(BaseModel):
     name: str | None = None
     client: str | None = None

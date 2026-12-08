@@ -1,0 +1,14 @@
+id: asset-market
+title: Świece coina z dnia nagrania
+steps:
+  - id: candles
+    title: Notowania (Binance / CoinGecko)
+    capability: market.ohlc@1
+    inputs:
+      symbol: $params.symbol
+      name: $params.name
+      coin_id: $params.coin_id
+      end: $params.end
+      interval: $params.interval
+      count: $params.count
+    weight: 1

@@ -62,6 +62,9 @@ def summarize_probe(data: dict[str, Any], path: str) -> dict[str, Any]:
         "acodec": audio.get("codec_name") if audio else None,
         "has_audio": audio is not None,
         "audio_rate": int(audio.get("sample_rate", 0)) if audio else 0,
+        # Camera clock at the start of the recording (UTC by the MP4 spec; Sony writes local time
+        # marked as UTC on some firmwares - checked by the brother, dla-brata §8).
+        "creation_time": (data.get("format", {}).get("tags") or {}).get("creation_time"),
     }
 
 

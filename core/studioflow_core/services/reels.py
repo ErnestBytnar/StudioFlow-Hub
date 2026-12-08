@@ -1129,6 +1129,9 @@ class ReelService:
                 "out_ms": out_ms,
                 "transcribed_in_ms": window_in,
                 "probe": probe,
+                # Real time at the start of the source file (market data of the minute spoken about).
+                "recorded_at": ingest.get("recorded_at") or probe.get("creation_time"),
+                "recorded_kind": ingest.get("recorded_kind") or ("camera" if probe.get("creation_time") else None),
                 "frame_path": st["frame"]["path"],
                 "transcript_path": st["transcribe"]["transcript_path"],
                 "asr": {k: st["transcribe"].get(k) for k in ("device", "model", "language")},

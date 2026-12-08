@@ -15,7 +15,7 @@ from studioflow_core.db.models import Asset, Job
 from studioflow_core.db.session import Database
 from studioflow_core.events import EventBus
 from studioflow_core.jobs.engine import JobEngine
-from studioflow_core.schemas import AssetImportIn, AssetOut, AssetPatch, ChartIn
+from studioflow_core.schemas import AssetImportIn, AssetOut, AssetPatch, ChartIn, MarketIn
 from studioflow_core.services.reels import NotFoundError
 
 log = logging.getLogger(__name__)
@@ -47,6 +47,7 @@ class AssetService:
         self.incoming = data_dir / "incoming"
         engine.when_done("asset-import", self._imported)
         engine.when_done("asset-chart", self._charted)
+        engine.when_done("asset-market", self._marketed)
 
     # -- queries ---------------------------------------------------------------------
     def list(self, client: str | None = None, q: str = "", kind: str | None = None) -> list[AssetOut]:
@@ -129,6 +130,16 @@ class AssetService:
             "asset-chart",
             title=f"Wykres: {req.name} ({req.days})",
             params={**req.model_dump(mode="json"), "as_of": date.today().isoformat()},
+            owner="assets",
+        )
+        return {"job": job}
+
+    def market(self, req: MarketIn) -> dict[str, Any]:
+        """Candles of a coin ending at ``req.end`` (the recording time) for the chart_ta template."""
+        job = self.engine.submit(
+            "asset-market",
+            title=f"Świece: {req.symbol.upper()} {req.interval} do {req.end[:16].replace('T', ' ')}",
+            params=req.model_dump(mode="json"),
             owner="assets",
         )
         return {"job": job}
@@ -247,5 +258,32 @@ class AssetService:
                 "as_of": p["as_of"],
                 "meta": res.get("meta", {}),
                 "license": "dane: CoinGecko",
+            },
+        )
+
+    def _marketed(self, job: Job) -> None:
+        if job.status != "done" or not job.result:
+            return
+        p = job.params
+        res = job.result["steps"]["candles"]
+        source = {"binance": "Binance", "coingecko": "CoinGecko"}.get(res["source"], res["source"])
+        when = p["end"][:16].replace("T", " ")
+        self.create_from_files(
+            files=res["files"],
+            name=f"{p.get('name') or p['symbol'].upper()} – świece {p['interval']} do {when}",
+            kind="chart",
+            width=res["width"],
+            height=res["height"],
+            client=p.get("client") or "",
+            tags=" ".join(filter(None, [p["symbol"], p.get("coin_id"), "świece", "AT", "ohlc"])),
+            source={
+                "provider": res["source"],
+                "ohlc": True,
+                "symbol": p["symbol"].upper(),
+                "coin_id": p.get("coin_id"),
+                "interval": p["interval"],
+                "end": p["end"],
+                "ath": res.get("ath"),
+                "license": f"dane: {source}",
             },
         )

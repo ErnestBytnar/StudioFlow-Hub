@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import re
 import shutil
+from datetime import UTC, datetime
 from fractions import Fraction
 from pathlib import Path
 from typing import Any
@@ -55,6 +56,21 @@ def parse_range(start: str | None, end: str | None) -> tuple[Fraction | None, Fr
     if s is not None and e is not None and e <= s:
         raise PluginError("Koniec fragmentu musi być po początku", code="bad_range")
     return s, e
+
+
+def recorded_at(info: dict[str, Any], origin: Fraction) -> dict[str, Any]:
+    """When the downloaded file starts in real time (UTC ISO), for market data of that minute.
+    A stream: its start (``release_timestamp``) plus the section start - exact. An upload: the
+    upload time - the recording was earlier (``recorded_kind: upload``)."""
+    live = bool(info.get("was_live") or info.get("live_status") in ("was_live", "post_live"))
+    base = info.get("release_timestamp") if live else None
+    kind = "live"
+    if not base:
+        base, kind = info.get("timestamp") or info.get("release_timestamp"), "upload"
+    if not base:
+        return {}
+    t = datetime.fromtimestamp(float(base) + float(origin if kind == "live" else 0), tz=UTC)
+    return {"recorded_at": t.isoformat(timespec="seconds"), "recorded_kind": kind}
 
 
 def safe_name(text: str, limit: int = 60) -> str:
@@ -285,6 +301,7 @@ class IngestPlugin(Plugin):
             "url": url,
             "channel": info.get("channel"),
             "was_live": bool(info.get("was_live")),
+            **recorded_at(info, w0 or Fraction(0)),
         }
 
     def _ensure_aac(self, ctx: Context, path: Path) -> Path:

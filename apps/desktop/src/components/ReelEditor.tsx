@@ -105,6 +105,12 @@ function Preparing({ reel }: { reel: Reel }) {
   );
 }
 
+/** Real time (ISO, UTC) of a source moment: the recording start plus the source position. */
+function recordedAt(media: Record<string, unknown> | null | undefined, sourceMs: number): string | undefined {
+  const start = typeof media?.recorded_at === "string" ? Date.parse(media.recorded_at) : Number.NaN;
+  return Number.isFinite(start) ? new Date(start + sourceMs).toISOString() : undefined;
+}
+
 export function ReelEditor({ reel }: { reel: Reel }) {
   if (reel.status !== "ready" || !reel.media || !reel.captions) return <Preparing reel={reel} />;
   return <Editor reel={reel} />;
@@ -358,7 +364,12 @@ function Editor({ reel }: { reel: Reel }) {
                   {t("editor.closeLibrary")}
                 </button>
               </div>
-              <Library onPick={addGraphic} client={client} />
+              <Library
+                onPick={addGraphic}
+                client={client}
+                recordedAt={recordedAt(media, toSource(clock, pieces))}
+                recordedKind={String(media?.recorded_kind ?? "")}
+              />
             </div>
           )}
           {/* Kept mounted (hidden) while the library is open: the video drives the preview. */}

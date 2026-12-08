@@ -1,6 +1,6 @@
 # ADR 0007: Asystent montażu, wyzwalacze z treści i efekty „wow”
 
-- Status: **przyjęta, w realizacji** (2026-12-08). Kolejność wdrożenia w [`docs/plan-ulepszen.md`](../plan-ulepszen.md) §7. Zrobione: sesje E1 (kamera, błysk), E2 (przepisy, różnorodność, puste miejsca), E3 (`ReelOps@1`, zestawy zmian, asystent z parserem „Bez AI” i zapytaniem do AI, „Dopracuj z AI”) i E7 (licznik, piktogramy, pasek PILNE, dekoracje słów); E4 (dźwięki) czeka na odpowiedź brata; szczegóły w §13.
+- Status: **przyjęta, w realizacji** (2026-12-08). Kolejność wdrożenia w [`docs/plan-ulepszen.md`](../plan-ulepszen.md) §7. Zrobione: sesje E1 (kamera, błysk), E2 (przepisy, różnorodność, puste miejsca), E3 (`ReelOps@1`, zestawy zmian, asystent z parserem „Bez AI” i zapytaniem do AI, „Dopracuj z AI”) E7 (licznik, piktogramy, pasek PILNE, dekoracje słów) i E5 (data nagrania, `sf.market`, szablon `chart_ta` z MACD/RSI); E4 (dźwięki) czeka na odpowiedź brata; szczegóły w §13.
 - Data: 2026-12-08
 - Powiązane: [ADR 0002](0002-grafiki-v1.md) (biblioteka), [ADR 0003](0003-clip-radar-autopilot-llm.md) (LLM, koszty), [ADR 0004](0004-grafiki-v2-motion.md) (silnik motion), [ADR 0005](0005-napisy-kinetyczne.md) (napisy), [ADR 0006](0006-surowka-do-rolki.md) (cięcia, timemap)
 - Zastępuje zapowiadany osobny ADR o przebitkach (plan, Q5): źródła, licencje i wycinanie tła opisuje tu §9 i §11.
@@ -381,6 +381,27 @@ Dlatego:
 **Odstępstwa od projektu:** schemat `ReelOps@1` jest w rdzeniu, nie w SDK (SDK nie ma zależności od Pydantic, a operacje stosuje tylko rdzeń). Nie ma wtyczki `sf.assist`: prompt składa rdzeń z szablonu w `prompts/` (jak test AI), a LLM wołany jest przez możliwość `llm.structured@1`, więc niezmiennik „bez logiki AI w rdzeniu” zostaje. `assist.resolve@1` niepotrzebne: kotwice i parametry rozwiązuje deterministyczny kod zestawów zmian. „Zapisz jako przepis” zastąpiły zapisane polecenia (przepis z kilku poleceń wróci, gdy przepisy dostaną operacje, E8).
 
 **Odłożone z E3:** operacje `cut` (A7 z planu §5), `sfx` i `style` (w sesjach, które je wprowadzają), dane rynkowe w poleceniach („pokaż MACD”, `market.ohlc@1`), osobny prompt reżysera `reel-director@1` (na razie tryb w `reel-assist@1`) i zbiór 40 poleceń testowych od brata (dla-brata §8).
+
+**Sesja E5 (2026-12-08): świece z dnia nagrania, `chart_ta`** [Z]
+
+- **Data i godzina nagrania** w rolce (`media.recorded_at`, ISO UTC początku pliku źródłowego, i `media.recorded_kind`):
+  - stream z YouTube: `release_timestamp` + początek pobranego fragmentu (`recorded_kind: live`, dokładne co do sekundy; wtyczka `sf.ingest-ytdlp` 1.3.0);
+  - zwykły film z YouTube: `timestamp`, czyli czas publikacji (`upload`); nagranie mogło być wcześniej, więc UI to mówi i pozwala poprawić datę;
+  - plik z aparatu: `creation_time` z ffprobe (`camera`; `sf.media` 1.1.0). Czy Sony zapisuje tam UTC, czy czas lokalny, sprawdzi brat (dla-brata §8).
+  - UI liczy moment z filmu jako `recorded_at` + pozycja w źródle (przez `lib/timemap.ts`, więc cięcia rolki nie przesuwają czasu).
+- **`sf.market` 1.0.0** z `market.ohlc@1`:
+  - Binance `data-api.binance.vision/api/v3/klines` (publiczne, bez klucza), pary USDT, USDC, FDUSD po kolei; interwały 5m, 15m, 1h, 4h, 1d; ostatnia świeca to ta, w której mieści się podana minuta;
+  - ATH = najwyższe dzienne maksimum do końca wykresu (do 3 stron po 1000 dni);
+  - zapas: CoinGecko `market_chart/range` (coin spoza Binance), ceny grupowane w świece, świeca otwiera się na zamknięciu poprzedniej, puste przedziały ciągną ostatnią cenę; bez wolumenu i ATH;
+  - wynik: `ohlc.json` (`{symbol, quote, interval, source, end_ms, candles: [[t, o, h, l, c, v]], ath}`) i podgląd PNG. Dane historyczne są niezmienne, więc cache po parametrach jest bezpieczny (niezmiennik 5).
+  - `Fear & Greed` (`market.sentiment@1`) przechodzi do E6.
+- **Rdzeń**: `POST /api/assets/market` (`MarketIn`), job `asset-market` → grafika biblioteki rodzaju `chart` z `source.ohlc = true` i warstwą `data`. Rdzeń nie liczy niczego z notowań.
+- **`motion/ta.ts`**: EMA (start średnią z pierwszych n), MACD 12/26/9, RSI 14 Wildera, szczyt i ATH, poziomy z tekstu („64k WSPARCIE”, „85 000 OPÓR”, „0,52 cel”), okrągła podziałka osi. Testy na przykładach StockCharts (EMA 10, RSI 14).
+- **Szablon `chart_ta`** (`motion/templates/ta.ts`): świece pojawiają się po kolei (ostatnia „rośnie” od otwarcia), linia bieżącej ceny, wolumen, okrągła oś cen, poziomy **w cenie** (wsparcie zielone, opór czerwony, reszta w akcencie; poziom daleko poza wykresem: etykieta ze strzałką przy krawędzi), korona ATH na szczycie albo przerywana linia ATH, panel MACD (histogram, linia, sygnał) albo RSI (strefa 30–70, ostatnia wartość), stopka „dane: Binance · do 20.11.2026 19:00”. Bez danych rysuje się jak obraz (zgodność wstecz). Nie ma go w katalogu asystenta, bo wymaga pliku z biblioteki (jak `chart`).
+- **UI**: w bibliotece „Wykres coina” ma dwa tryby: „Świece AT (dzień nagrania)” (data i godzina domyślnie z miejsca odtwarzania w edytorze, przycisk „Moment z filmu”, interwał) i dotychczasową „Linię”. Świece z biblioteki trafiają na rolkę jako `chart_ta`.
+- Kontrola: prawdziwe świece BTC 1h z Binance i mniejszy coin z CoinGecko; klatki z renderu `sf.motion` (MACD i RSI, poziomy, oś).
+
+**Odłożone do E6:** słownik AT w reżyserze (`graphics.suggest@3`: wsparcie/opór/MACD/RSI/ATH z wypowiedzi, cena obok słowa jako poziom, coin z kontekstu), automatyczne pobieranie świec po „Zaproponuj”, `market.sentiment@1` (Fear & Greed), ikony AT, polecenia parsera („wykres AT …”), strefa wsparcia jako pas.
 
 **Sesja E7 (2026-12-08): nowe szablony i dekoracje słów** [Z]
 

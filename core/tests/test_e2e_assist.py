@@ -30,6 +30,7 @@ def client(tmp_path, monkeypatch):
                                                "claude_model": "claude-opus-5-5", "usd_pln": 4.0})  # fmt: skip
     hub.settings.put(st)
     hub.router.preferences["llm.structured@1"] = "test.fake-radar"  # instead of the real Claude plugin
+    hub.router.preferences["market.ohlc@1"] = "test.fake-radar"  # no network in tests
     hub.reels.catalog_path = CATALOG
     with TestClient(create_app(hub), headers={"Authorization": "Bearer t"}) as c:
         yield c
@@ -84,3 +85,16 @@ def test_change_sets_and_the_ai_assistant(client, tmp_path):
     assert usage["month_spent_pln"] > 0
     reel = client.post(f"/api/reels/{rid}/changes/{change['id']}/reject").json()
     assert reel["graphics"] == [] and reel["camera"] == []
+
+
+def test_market_candles_become_a_library_chart(client):
+    body = {"symbol": "btc", "name": "Bitcoin", "coin_id": "bitcoin", "end": "2026-12-06T19:37:00+01:00",
+            "interval": "1h", "count": 48}  # fmt: skip
+    assert client.post("/api/assets/market", json=body).status_code == 200
+    idle(client)
+    asset = next(a for a in client.get("/api/assets").json() if a["source"].get("ohlc"))
+    assert asset["kind"] == "chart" and "data" in asset["layers"]
+    assert asset["source"]["interval"] == "1h" and asset["source"]["symbol"] == "BTC"
+    assert asset["name"] == "Bitcoin – świece 1h do 2026-12-06 19:37"
+    bad = {**body, "interval": "2h"}
+    assert client.post("/api/assets/market", json=bad).status_code == 422
