@@ -1,0 +1,343 @@
+# ADR 0007: Asystent montażu, wyzwalacze z treści i efekty „wow”
+
+- Status: **proponowana** (2026-12-08). Kod bez zmian, kolejność wdrożenia w [`docs/plan-ulepszen.md`](../plan-ulepszen.md) §7.
+- Data: 2026-12-08
+- Powiązane: [ADR 0002](0002-grafiki-v1.md) (biblioteka), [ADR 0003](0003-clip-radar-autopilot-llm.md) (LLM, koszty), [ADR 0004](0004-grafiki-v2-motion.md) (silnik motion), [ADR 0005](0005-napisy-kinetyczne.md) (napisy), [ADR 0006](0006-surowka-do-rolki.md) (cięcia, timemap)
+- Zastępuje zapowiadany osobny ADR o przebitkach (plan, Q5): źródła, licencje i wycinanie tła opisuje tu §9 i §11.
+
+Oznaczenia jak w planie: **[Z]** zmierzone albo odczytane z kodu, **[S]** szacowane.
+
+## Kontekst
+
+Cel użytkownika (2026-12-08): rolki składane automatycznie mają być **ciekawsze, bardziej różnorodne i bogatsze wizualnie**. Zaawansowany efekt ma się dać wyklikać jednym ruchem albo wpisać zwykłym zdaniem. Liczy się jakość i efekt „wow”, a nie oszczędność minut.
+
+### Co robią rolki klientów (klatki co 0,8 s z plików referencyjnych) [Z]
+
+| Klient | Co daje „wow” |
+|---|---|
+| MaxData | Zmiana obrazu mniej więcej co sekundę, prawie bez prowadzącego. Wycinanka postaci na mapie kraju wypełnionej flagą. Obiekt 3D (klepsydra) wjeżdża z boku. Piktogramy ludzi dokładane po kolei w rosnącą siatkę. Karta wideo z zaokrągleniami. Stock pełnoekranowy (kontenerowiec), który **kurczy się do karty z turkusową neonową ramką**. Obiekty 3D (beczki, monety) na mapie z flagą. Napisy: biała fraza i turkusowa szeryfowa kursywa albo turkusowe wersaliki. |
+| Marek | Tier lista, do której **wlatują obiekty** (emoji domu, zdjęcie auta, klucze, logo marki, litera „S”). Okładka książki **za głową prowadzącego** (postać przed grafiką) z tytułem szeryfem i czerwoną kursywą. Zmiana kadru: postać nisko, czarna przestrzeń u góry na napisy kinetyczne. Logo TradingView w kółku przy dłoni. Stock (zestresowana osoba). |
+| Klein | Stały kadr, zero cięć. Ranking 1–10 w kółkach po lewej. Nazwa coina dużą kursywą ze znakiem zapytania. Logo coina **pojawia się duże na środku i leci na swoją pozycję**. Nagłówek szeryfem. Spokój, ale ciągły ruch elementów. |
+
+Wnioski:
+1. Rytm daje **ruch obiektów do celu, głębia (postać przed grafiką), karty i przebitki**, a nie liczba cięć (potwierdza plan §2).
+2. Każdy klient ma inny temperament: MaxData gęsto, Marek kinetycznie, Klein spokojnie. Różnorodność musi mieścić się w regułach klienta.
+
+### Co Hub ma dziś [Z]
+
+- **Silnik motion** (`apps/desktop/src/motion/`): 13 szablonów (`engine.ts`), 11 wejść, 9 wyjść, 4 ruchy w trakcie (`presets.ts`), rozmycie ruchu. Grafika stoi w jednym miejscu: `MotionItem` ma stałe `x/y/w`, bez ścieżki ruchu.
+- **Napisy**: 4 wyglądy, słowa kluczowe i style klientów (`looks.ts`). Słowa nie mają dekoracji (podkreślenie, kółko, emoji).
+- **Plan grafik bez AI** (`plugins/graphics/director.py`): liczby, ceny, coiny i akcenty, ok. 1 grafika na 5 s, stałe animacje dla każdego szablonu. **Dwie rolki z podobną treścią wyglądają tak samo.**
+- **Kamera**: tylko stały punch-in co drugiej części po cięciu (`cut_zoom`). Brak zbliżeń na akcentach i na tym, co dzieje się na ekranie.
+- **Dźwięku efektów, przejść i przebitek nie ma.**
+- Paleta Ctrl+K (`CommandPalette.tsx`) ma stałą listę poleceń. Wolnego tekstu nie rozumie.
+- Data „z dnia nagrania” jest w rzeczywistości dzisiejsza: `as_of = date.today()` (`services/reels.py:542`).
+- LLM jest gotowy jako `llm.structured@1` (Gemini domyślnie, Claude, Ollama), z kosztorysem i budżetem (`services/ai.py`).
+
+## Decyzja
+
+### 1. Jeden język zmian: `ReelOps@1`
+
+Asystent, wyzwalacze z transkryptu, przepisy efektów, różnorodność i reżyser AI **nie dotykają rolki bezpośrednio**. Każde z nich oddaje listę operacji w jednym, wersjonowanym schemacie. Rdzeń je waliduje i stosuje jako **propozycje** (fiolet, `approved: false`), zgrupowane w **zestaw zmian** z nazwą („Asystent: dodaj linię wsparcia…”, „Przepis: Hype”).
+
+- Schemat (Pydantic) mieszka w SDK (`studioflow_sdk.reel_ops`), tak jak `reel_otio`: wspólny dla rdzenia i wtyczek, wersjonowany (niezmiennik 8).
+- Operacje:
+
+| Operacja | Co robi |
+|---|---|
+| `add_graphic` | szablon, parametry, kotwica czasu, długość, miejsce (`auto`, nazwa slotu albo x/y/w), animacje |
+| `edit_graphic` / `remove_graphic` | cel: id, `last` albo „n-ta grafika szablonu X” |
+| `camera` | `punch` / `push` / `shake` / `pan`, kotwica, długość, zoom 1,0–2,5, cel (`face`, `chart`, `activity`, punkt) |
+| `fx` | `flash`, `glitch`, przejście na cięciu (`whip`, `zoom`, `flash`, `glitch`) |
+| `sfx` | dźwięk z zestawu, kotwica, głośność |
+| `caption` | zakres słów: `emph`, dekoracja (`underline`, `circle`, `marker`, `emoji`) |
+| `style` | zmiana stylu napisów lub pakietu marki (np. inny wygląd klienta) |
+| `cut` | wycięcie zakresu słów (A7 z planu, te same `media.cuts`) |
+| `recipe` | zastosuj przepis efektów do całości lub zakresu |
+
+- **Kotwice czasu zamiast milisekund**: `{word: id}`, `{phrase: "MACD", occurrence: 1}`, `{ms}` (tylko gdy użytkownik podał czas), `{start}`, `{end}`. LLM dostaje słowa z numerami, jak radar dostaje zdania (ADR 0003, pkt 3). Dzięki temu nie zmyśli czasu, a grafika trafia w słowo.
+- Zestaw zmian ma: zatwierdź (`A`), odrzuć (`X`), cofnij (`Ctrl+Z`). To pierwszy kawałek cofania (A6 z planu) za darmo.
+- Autopilot stosuje zestawy wg dzisiejszej zasady: zatwierdza sam, jeśli format tak mówi. **Wynik asystenta jest zawsze propozycją**, także w trybie „Bez AI”.
+
+### 2. Nowe warstwy rolki: kamera, efekty, dźwięki, ruch grafik
+
+- `ReelOut.camera: list[CameraMove]`: `start_ms`, `end_ms`, warstwa (`main` lub rola panelu), `kind`, szczyt zoomu, cel (punkt w kadrze warstwy albo `face`/`chart`/`activity`), wejście i wyjście w ms, `approved`.
+- `ReelOut.fx: list[FxItem]`: `flash`, `glitch`, `shake` i przejścia na szwie cięcia (indeks szwu, rodzaj, długość).
+- `ReelOut.sfx: list[SfxItem]`: dźwięk, `at_ms`, głośność w dB, powiązanie z grafiką lub efektem (przesuwa się razem z nią).
+- `MotionItem.keys` (opcjonalne): klatki kluczowe `x/y/w/rot/opacity` z krzywą. ADR 0004 odłożył je „do edytora osi”, a rolki klientów pokazują, że to podstawa „wow”: logo leci na pozycję, karta kurczy się z pełnego ekranu, obiekt wlatuje do tier listy.
+- **Czas**: wszystko w czasie rolki, w całkowitych ms przyciąganych do klatek. Po zmianie cięć elementy przelicza wyłącznie `services/timemap.py` (nowe `remap_moves`, ta sama zasada co `remap_graphics`). Szwy przejść liczy `timemap.seam` (jest od R3).
+
+### 3. Wzorzec „nakładka efektu” (MP4 i Resolve z jednego dokumentu)
+
+Efekty zmieniające obraz kamery (płynny zoom, wstrząs, przejście) mają dwie realizacje z **tego samego dokumentu OTIO**:
+
+- **Tryb ekspresowy**: wchodzą do grafu FFmpeg warstwy.
+  - Płynny zoom: `scale=…:eval=frame` z wyrażeniem zależnym od `t` plus `crop` z przesunięciem `x(t)`, `y(t)`. Składnię sprawdziłem na FFmpeg 8.1 z tego PC [Z: przebieg bez błędu]; brak drgań przy wolnym ruchu jest [S] (spike, pkt „Pomiary”).
+  - Wstrząs: deterministyczne `x(t)`, `y(t)` w `crop`.
+  - Glitch: `rgbashift` na kilku klatkach.
+- **Resolve** (API nie ma klatek kluczowych, ARCHITEKTURA §4.6) ma dwie opcje do wyboru w formacie:
+  - **„Skok”** (domyślnie dla Kleina i Marka): klip dzielony na granicach ruchu, środkowa część ze stałym `ZoomX/Y`, `Pan/Tilt` przez `SetProperty`. Ta metoda jest już potwierdzona przez punch-in [Z]. W pełni edytowalne, bez wygładzenia.
+  - **„Płynnie (nakładka)”**: krótki klip z wypalonym ruchem (ProRes, kolor jak w źródle, więc most nakłada ten sam LUT) na ścieżce **nad** warstwą, tylko na czas ruchu. Pod spodem zostaje nietknięty oryginał. Brat wyłącza albo usuwa nakładkę jednym kliknięciem. Marker opisuje, co to jest (R3).
+- Przejścia są **bez zakładki**: efekt na kilku klatkach końca jednej części i początku następnej (rozmycie kierunkowe i przesunięcie, błysk, zoom, glitch). Długość rolki, cięcia i czasy napisów się nie zmieniają. Odrzucony `xfade` z zakładką, bo przesuwa czas rolki i wymaga zapasów z wyciętych pauz.
+- W OTIO ruch kamery to metadane `sf.camera` warstwy, efekty to klipy roli `fx` na własnej ścieżce, dźwięki to ścieżka audio `sfx`. Oba kompilatory czytają je przez `read_plan`.
+
+### 4. Asystent montażu (pole tekstowe i Ctrl+K)
+
+**Dla brata**:
+- Pod podglądem pole „Powiedz, co zmienić…” (skrót `/`). Ctrl+K: wpisany tekst, który nie pasuje do polecenia, daje pozycję „Asystent: …”.
+- Przy wpisywaniu pod polem widać, kto to zrobi i za ile:
+  - „Bez AI · Linia poziomu 64 000 $ · 0:12–0:16 · panel wykresu”;
+  - albo „AI · Gemini · 0 zł”;
+  - albo „AI · Claude · ≈0,3 zł”.
+- Enter uruchamia. Na osi i w podglądzie pojawiają się fioletowe elementy, odtwarzanie skacze do pierwszej zmiany. `A` zatwierdza zestaw, `X` odrzuca.
+- Historia poleceń (strzałka w górę) i **„Zapisz jako przepis”**: często używane polecenie staje się przyciskiem.
+
+Przykłady: „dodaj linię wsparcia na 64k od 0:12”, „pokaż MACD BTC, gdy o nim mówi”, „zoom na wykres przez 3 s”, „podkreśl ATH”, „niech logo przeleci do rogu”, „zrób z tego Hype”, „usuń drugą plakietkę”, „wytnij »no więc«”.
+
+**Technicznie**:
+1. **„Bez AI” w UI (TypeScript), natychmiast, bez joba.**
+   - Gramatyka polskich poleceń: czasowniki (dodaj, pokaż, usuń, przesuń, wydłuż, skróć, przybliż, podkreśl, wytnij) i wyrażenia czasu („od 0:12”, „0:12–0:15”, „przez 3 s”, „na końcu”, „gdy mówi o X”, czyli dopasowanie słowa w transkrypcie).
+   - Nazwy szablonów i synonimy pochodzą z katalogu (pkt 3 niżej), coiny ze słownika biblioteki, liczby typu „64k” i „1,2 mln”.
+   - Parser oddaje `ReelOps` albo „nie rozumiem” z podpowiedziami.
+   - To nie logika AI ani mediów, a UI ma już silnik motion. Rdzeń zostaje czysty (niezmiennik 1). Interakcja < 100 ms (ARCHITEKTURA §5.4).
+2. **AI przez job `reel-assist`**:
+   - Krok `assist.context@1` (nowa wtyczka `sf.assist`) składa prompt z szablonu `prompts/reel-assist@1.md`. Najpierw stały kontekst pod prompt caching: katalog szablonów i efektów, profil klienta, słowa rolki z numerami, obecne grafiki. Na końcu polecenie.
+   - Potem `llm.structured@1` ze schematem `ReelOps@1` (walidowany zawsze) i `assist.resolve@1`: rozwiązanie kotwic, sprawdzenie parametrów z katalogiem, dociągnięcie danych (np. świece przez `market.ohlc@1`).
+   - Krok LLM jest `optional`. Bez klucza wraca czytelny błąd i parser „Bez AI”.
+3. **Katalog szablonów z jednego źródła**: build UI zapisuje `dist/motion-catalog.json` z `ParamSpec` każdego szablonu, opisami z `i18n/pl.ts`, animacjami, efektami i dźwiękami. Tego samego katalogu używają inspektor, parser i prompt. Nowy szablon jest od razu znany asystentowi.
+4. **Koszt**: kosztorys z `services/ai.py` przed wysłaniem, widoczny w polu przy wpisywaniu. Enter na kosztorysie jest potwierdzeniem `confirm_cost`, a budżet miesięczny blokuje twardo jak dziś. Darmowy Gemini jest domyślny.
+
+### 5. Wyzwalacze z transkryptu: analiza techniczna z prawdziwych danych
+
+**Dla brata**: „Zaproponuj” (albo przepis „Analiza techniczna”) sam dokłada:
+- świece coina z **dnia i godziny nagrania**;
+- linie poziomów z wypowiedzianych cen;
+- MACD lub RSI pod wykresem, gdy padają te słowa;
+- koronę ATH i wolumen;
+- „Fear & Greed”;
+- ikony wsparcia i oporu.
+
+W notatce propozycji widać źródło: „dane Binance, 2026-12-06 19:00”.
+
+**Technicznie**:
+- **Data i godzina nagrania** zamiast dzisiejszej:
+  - YouTube: `release_timestamp`/`timestamp` z yt-dlp; dla streamu początek + przesunięcie momentu, więc wykres kończy się **na minucie, o której prowadzący mówi**;
+  - plik z aparatu: `creation_time` z metadanych;
+  - na końcu dzisiejsza data, z ostrzeżeniem.
+- **Nowa wtyczka `sf.market`** z możliwością `market.ohlc@1` (świece, wolumen) i `market.sentiment@1` (Fear & Greed). Wybór dostawcy przez Router (niezmiennik 2):
+  - Binance (publiczne klines bez klucza, interwały od 1 min);
+  - CoinGecko jako zapas dla mniejszych coinów (OHLC rzadsze);
+  - alternative.me dla Fear & Greed.
+
+  Dane historyczne są niezmienne, więc klucz cache to coin, interwał i zakres (niezmiennik 5).
+- **Nowy szablon `chart_ta`** (TS):
+  - świece rysowane świeca po świecy;
+  - poziomy jako linie **w cenie** (linia 64k trafia w 64k na osi), etykiety;
+  - opcjonalny panel MACD/RSI, korona ATH, strefa wsparcia;
+  - wskaźniki liczone w `motion/ta.ts` z danych OHLC (EMA, MACD 12/26/9, RSI 14) ze wspólnymi wektorami testowymi, tak jak kolor S-Log3.
+- **Reguły w `graphics.suggest@3`** (reżyser bez AI):
+  - słownik AT po polsku i angielsku z odmianą: wsparcie, opór, MACD, RSI, „eresaj”, ATH, „szczyt wszech czasów”, średnia 200, fibo, dywergencja, wolumen, likwidacje, dominacja, funding;
+  - kontekst coina: ostatnio wymieniony albo domyślny coin klienta;
+  - cena w pobliżu słowa „wsparcie”/„opór” staje się poziomem.
+- **Likwidacje**: darmowych danych historycznych nie ma (Coinglass jest płatny, poza budżetem). Dlatego tylko liczba z wypowiedzi (karta lub licznik) i ikona. Dominacja BTC: tylko gdy nagranie jest z dziś (darmowe API ma bieżącą wartość).
+
+### 6. Zoom tam, gdzie coś się dzieje
+
+**Dla brata**: w rolce ze streamu z wykresem kamera sama najeżdża na miejsce, gdzie prowadzący prowadzi kursor, rysuje linię albo mówi „zobaczcie tu”, i płynnie wraca. Na osi to fioletowe bloki na ścieżce „Kamera”. Przeciągasz je albo zmieniasz cel kliknięciem w podglądzie.
+
+**Technicznie**:
+- **Nowa wtyczka `sf.vision`** (CPU, numpy, FFmpeg) z możliwością `media.activity@1`:
+  - dekoduje tylko obszar panelu wykresu, 5 kl./s, w odcieniach szarości, ok. 480 px;
+  - wykrywa trzy zdarzenia:
+    - **kursor**: mały obszar zmiany poruszający się płynnie;
+    - **rysowanie**: zmiana, która zostaje dłużej niż 2 s;
+    - **zmiana sceny**: duża zmiana; na niej nie zbliżamy.
+  - Wynik: zdarzenia `{t, box, kind, score}` jako artefakt w cache.
+- **Słowa wskazujące** z transkryptu („zobaczcie”, „spójrzcie”, „tutaj”, „ten poziom”, „ta świeca”) wzmacniają zdarzenie w pobliżu albo same dają zbliżenie na środek wykresu.
+- Reżyser zamienia zdarzenia w `camera`:
+  - wejście 350–500 ms, trzymanie 1,2–4 s, min. 3 s przerwy;
+  - zoom do 2,0, ale **nie dalej, niż pozwala rozdzielczość źródła** (wycinek ≥ 70% pikseli slotu);
+  - proporcje celu dopasowane do slotu.
+- Twarz: detektor YuNet (OpenCV, CPU) daje cel `face` dla punch-inów. Te same dane przydadzą się do Q6 (grafiki omijające twarz).
+- Koszt CPU [S]: rolka 60 s ze źródła 4K 4:2:2 to ok. 20 s dekodowania (3,4× czasu rzeczywistego [Z]). Materiał ze streamu (NVDEC/QSV) jest szybszy.
+
+### 7. Różnorodność z charakterem klienta
+
+**Dla brata**:
+- W formacie suwak **„Spójny ↔ Odważny”** (temperatura 0–1, domyślnie 0,3).
+- W rolce przycisk **„Przelosuj” (`R`)**: nowe warianty propozycji (animacje, strony kart, akcenty, przejścia, dźwięki) przy tej samej treści i tych samych czasach.
+
+**Technicznie**:
+- Każdy przepis i wygląd klienta definiuje **paletę wariantów z wagami**:
+  - wejścia i wyjścia;
+  - warianty hooka, przejścia;
+  - dekoracje słów;
+  - zestaw dźwięków;
+  - kolory akcentu w pakiecie marki;
+  - gęstość.
+- Losowanie jest **deterministyczne** (ziarno = id rolki + numer przelosowania), więc ta sama rolka daje te same klatki w podglądzie i renderze. Temperatura spłaszcza wagi: 0 to zawsze styl domowy klienta, 1 to szerokie losowanie.
+- **Pamięć ostatnich 10 rolek klienta**: odcisk wariantów (hook, wejście napisów, rodzina przejść, zestaw dźwięków). Rdzeń go tylko zapisuje i przekazuje, a reżyser karze powtórki.
+- Wewnątrz rolki: nie dwa razy to samo wejście pod rząd, karty na przemian z lewej i z prawej, lekkie zmiany obrotu.
+- **Reguły klienta** (rozszerzenie `looks.ts` i formatu):
+  - dozwolone i zakazane szablony, efekty i dźwięki;
+  - limity, np. emoji najwyżej 1;
+  - przykłady: Klein bez wstrząsów i glitchy; MaxData gęstość 1 element na 1,5–2 s; Marek punch-iny na frazach kluczowych.
+
+### 8. Nowe efekty i szablony
+
+| Efekt | Gdzie | Uwagi |
+|---|---|---|
+| Licznik (bębenek cyfr) | szablon `counter` | liczba „odlicza” do wartości, z tykaniem |
+| Dekoracje słów w napisach | `captions.ts`, `Word.decor` | podkreślenie rysowane, marker, kółko „odręczne”, emoji po słowie |
+| Breaking news | szablon `breaking` | pasek „PILNE”, tykający pasek tematów, wejście z glitchem |
+| Piktogramy | szablon `pictograms` | siatka ikon dokładanych po kolei („1 na 10 osób”), jak MaxData |
+| Mapa z flagą | szablon `map` | kontur kraju z Natural Earth wypełniony flagą, podświetlenie, jak MaxData |
+| Ikony AT | biblioteka | wsparcie, opór, ATH, likwidacja, w stylu marki |
+| Animowane emoji | szablon `lottie` | lottie-web, najwyżej 1–2 na rolkę |
+| Obiekty 3D | biblioteka | pakiet ikon 3D na licencji CC0 (klepsydra, monety, beczki) |
+| Lot do celu | `MotionItem.keys` | logo lub obiekt wlatuje i ląduje (Klein, Marek) |
+| Błysk, glitch, wstrząs | `fx` | na akcentach i szwach |
+| Przejścia na cięciach | `fx` na szwie | whip, zoom, błysk, glitch, bez zakładki (§3) |
+| Karta wideo z neonową ramką | szablon `video_card` | także wejście „pełny ekran → karta” (MaxData) |
+| Split-screen | szablon `split` | drugi obraz lub wideo w połowie, wejście wycierane |
+| Przebitka | szablony `broll`, `cutout` | stock lub biblioteka na pełny ekran, w karcie albo jako wycinanka |
+| Tekst za postacią | warstwa `person` | postać wycięta nad grafikami „za głową” (okładka u Marka) |
+
+- **Wideo w silniku motion** (dla kart, split i przebitek):
+  - `AssetSource` dostaje `video(id, t)`;
+  - w podglądzie to element `<video>` zsynchronizowany z odtwarzaczem;
+  - w renderze to sekwencja klatek wyciągnięta FFmpeg-iem do artefaktu (krótkie klipy, kilkadziesiąt–kilkaset klatek).
+
+  Dalej jeden silnik dla wszystkiego, co się rusza (ADR 0004, pkt 1).
+- **Wycinanie postaci**: `vision.matte@1` w `sf.vision` (MODNet lub MediaPipe Selfie Segmentation, licencje Apache 2.0) na CPU, tylko na odcinkach z grafiką „za postacią”. GPU tylko przy zamkniętym Resolve (§2.6 ARCHITEKTURA). Wynik to klip ProRes 4444 z alfą na ścieżce nad grafikami „za”. W Resolve można go wyłączyć. Grafika dostaje flagę `behind_person`.
+- **Przebitki** (Q5 z planu):
+  - `broll.search@1` / `broll.fetch@1` w nowej wtyczce `sf.stock`: Pexels i Pixabay, klucze w `keyring`;
+  - wycinanie tła ze zdjęć (BiRefNet lub U²-Net, licencje MIT, CPU) do biblioteki z alfą;
+  - zapytania do przebitek proponuje LLM (opcjonalnie, darmowy Gemini) albo słownik tematów bez AI.
+
+### 9. Przepisy efektów jednym kliknięciem
+
+**Dla brata**:
+- W edytorze panel **„Efekty”** z kartami przepisów z animowaną miniaturą. Klik daje fioletowy zestaw i podgląd. Ctrl+K: „Przepis: Hype”.
+- Format może mieć przepis domyślny: autopilot stosuje go sam.
+
+**Technicznie**: przepis to plik danych `effects/<id>.yaml` (wersjonowany w repo). Rdzeń go tylko wczytuje i przekazuje. Zawiera:
+- które wyzwalacze włączyć;
+- gęstość i paletę wariantów;
+- politykę kamery, przejść i dźwięków;
+- poprawki stylu napisów;
+- stałe elementy (hook, pasek postępu, CTA na końcu).
+
+Wykonuje go reżyser (`graphics.suggest@3`) i oddaje `ReelOps`. Ten sam przepis może dostać dopracowanie przez LLM („Dopracuj z AI”, czyli reżyser AI z ADR 0004, pkt 5).
+
+| Przepis | Co ustawia |
+|---|---|
+| **Analiza techniczna** | świece z dnia nagrania, poziomy z wypowiedzi, MACD/RSI na słowa, strzałki, zoom na aktywność wykresu, ciche „swish” i tykanie, napisy czyste z liczbami jako kluczowe |
+| **Breaking news** | szablon `breaking` na start, hook jako nagłówek, glitch na pierwszym szwie, błysk na liczbach, uderzenie i narastanie w dźwięku, wersaliki, pasek postępu |
+| **Hype** | punch-in na co drugiej frazie kluczowej, wstrząs na liczbach, liczniki, 1–2 emoji, „pop” na wejściach, przejścia błyskiem, temperatura 0,7 |
+| **Ekspert** (styl Kleina) | bez wstrząsów i glitchy, powolne najazdy 1,00→1,06 na zdaniach, szklane karty, wejścia płynne, dźwięki wyłączone, ranking, gdy wykryty |
+| **Explainer** (styl MaxData) | gęstość 1 element na 1,5–2 s, piktogramy, mapy z flagą dla krajów, przebitki w kartach z neonową ramką, turkusowe wersaliki |
+| **Ranking / lista** | `ranking`/`tier_list` z lotem logo do pozycji, dźwięk na każdej pozycji, nagłówek szeryfem |
+
+### 10. Dźwięki akcentów syntetyzowane, bez licencji
+
+- **Nowa wtyczka `sf.sfx`** (`sfx.render@1`, numpy) generuje dźwięki z kodu:
+  - whoosh: szum filtrowany z przesuwanym pasmem i obwiednią;
+  - pop: sinus z opadającą wysokością;
+  - tick, uderzenie (niski sinus i szum);
+  - narastanie, „swish” rysowania linii.
+
+  Zero ryzyka licencyjnego. Każdy klient może mieć własny „tembr” (parametry zestawu w formacie). Brat może też dodać własną paczkę dźwięków do biblioteki.
+- Rozmieszczenie wg reguł w reżyserze:
+  - wejście grafiki z danym presetem dostaje dźwięk z pary (pop przy pop, whoosh przy wjeździe, tykanie przy liczniku);
+  - min. 1,5 s odstępu, limit zależny od temperatury i przepisu.
+- **MP4**: ślad dźwięków miksowany z głosem **przed** normalizacją głośności (ADR 0006, pkt 3.6), domyślnie 18–24 dB pod głosem [S].
+- **Resolve**: osobne klipy WAV na ścieżce A2 „SF dźwięki”, każdy do przesunięcia. Zapas: jeden ślad WAV na całą rolkę, jeśli `AppendToTimeline` nie przyjmie indeksu ścieżki audio (do sprawdzenia).
+
+### 11. Źródła zewnętrzne i licencje
+
+Każde źródło sprawdzamy przed włączeniem: zapisujemy licencję w bibliotece (jak ikony w ADR 0002). Wysyłamy tylko zapytania, bez danych użytkownika.
+
+| Źródło | Do czego | Licencja / warunki | Status |
+|---|---|---|---|
+| Binance (klines, publiczne) | świece, wolumen | dane rynkowe bez klucza; warunki API do przeczytania | [S] |
+| CoinGecko | zapas świec, logo (już używane) | darmowy plan, atrybucja | [Z] używane |
+| alternative.me | Fear & Greed | darmowe, atrybucja | [S] |
+| Natural Earth | kontury krajów | domena publiczna | [S] |
+| flag-icons | flagi SVG | MIT | [S] |
+| Pakiet ikon 3D (np. 3dicons) | obiekty 3D | CC0 | [S] |
+| LottieFiles | animowane emoji i akcenty | Lottie Simple License, sprawdzić każdą animację | [S] |
+| Pexels, Pixabay | przebitki wideo i zdjęcia | darmowe do użytku komercyjnego, klucz API | [S] |
+| MODNet / MediaPipe | wycinanie postaci | Apache 2.0 | [S] |
+| BiRefNet / U²-Net | wycinanie tła zdjęć | MIT | [S] |
+| YuNet (OpenCV Zoo) | twarz | do sprawdzenia | [S] |
+| RVM | (odrzucone) | GPL-3.0, nie pasuje do dystrybucji | – |
+
+Logo marek i wizerunki osób w przebitkach (np. polityków) to odpowiedzialność montażysty i klienta. UI przypomina o tym przy imporcie, jak przy logo coinów.
+
+### 12. Koszt AI
+
+Kosztorys liczy `services/ai.py`: tokeny ≈ znaki/3,2 plus 4000 tokenów zapasu na myślenie Opusa, kurs 4 zł/$ [Z]. Ceny Claude Opus 5.5: 4 $ za 1 mln tokenów wejścia, 20 $ za 1 mln tokenów wyjścia [Z: `PRICES`].
+
+| Funkcja | Wejście / wyjście [S] | Gemini (domyślnie) | Claude Opus 5.5 |
+|---|---|---|---|
+| Asystent, 1 polecenie | ok. 7 tys. / 0,8 tys. + myślenie | 0 zł | ok. 0,5 zł wg kosztorysu, realnie 0,2–0,4 zł (cache wejścia, krótsze myślenie) [S] |
+| Reżyser AI, 1 rolka | ok. 8 tys. / 2 tys. + myślenie | 0 zł | ok. 0,6 zł |
+| Zapytania do przebitek, 1 rolka | ok. 3 tys. / 0,5 tys. | 0 zł | ok. 0,4 zł |
+| Wyzwalacze, przepisy, różnorodność, kamera, aktywność, dźwięki, wycinanie | lokalnie | 0 zł | 0 zł |
+
+Miesięcznie [S]: przy 108 rolkach (25 tygodniowo) i ok. 150 poleceniach asystenta:
+- **Gemini: 0 zł**;
+- **Claude na wszystkim: ok. 130–200 zł, czyli ponad budżet 100 zł**.
+
+Dlatego:
+- „Bez AI” ma obsłużyć co najmniej połowę poleceń [S];
+- Gemini jest domyślny;
+- Claude służy do trudnych poleceń z kosztorysem w polu (Sonnet 5.5 o połowę taniej, jako wybór użytkownika w ustawieniach);
+- budżet blokuje twardo jak dziś.
+
+## Zgodność z niezmiennikami (CLAUDE.md)
+
+| Niezmiennik | Jak spełniony |
+|---|---|
+| Rdzeń bez logiki AI i mediów | LLM i prompty: `sf.assist`; dane rynkowe: `sf.market`; obraz: `sf.vision`; dźwięk: `sf.sfx`; przebitki: `sf.stock`; reguły: `graphics.suggest@3`. Rdzeń waliduje i stosuje `ReelOps`, przelicza czasy w `timemap` (dozwolone) i zapisuje odciski wariantów. Parser „Bez AI” jest w UI, nie w rdzeniu. |
+| Możliwości zamiast dostawcy | `llm.structured@1`, `market.ohlc@1`, `market.sentiment@1`, `media.activity@1`, `vision.matte@1`, `sfx.render@1`, `broll.search@1`, `broll.fetch@1`, `graphics.suggest@3`; wybór przez Router |
+| Rdzeń nie importuje wtyczek | wspólne typy w SDK (`reel_ops`, `reel_otio`) |
+| Operacja > 200 ms to job | asystent AI, dane, aktywność, wycinanie, dźwięki, render to joby z postępem i anulowaniem; parser „Bez AI” działa w UI poniżej 100 ms |
+| Artefakty niezmienne, cache | dane historyczne, zdarzenia aktywności, maski, dźwięki: klucz = wejścia + wersja wtyczki + parametry |
+| Przez pipe tylko ścieżki | sekwencje klatek, maski i WAV-y jako pliki |
+| Wersjonowanie | `ReelOps@1`, `GraphicItem` z `keys` (minor), `Word.decor` (minor), `graphics.suggest@3` |
+| Resolve tylko przez Bridge | nakładki, dźwięki, LUT na nakładkach, podział klipów: nowe kroki mostu, idempotentne, `sf:<id>` |
+| Jeden dokument OTIO dla MP4 i Resolve | kamera, efekty, dźwięki w OTIO; dwa kompilatory |
+| Fiolet dla AI | każdy zestaw zmian (asystent, przepis, wyzwalacz, przelosowanie) jest propozycją, dopóki nie zatwierdzony |
+| Ctrl+K i klawiatura | „Asystent: …”, „Przepis: …”, `/` (pole asystenta), `R` (przelosuj), `A`/`X` (zestaw), `Ctrl+Z` |
+| Kosztorys przed płatnym krokiem | kosztorys w polu asystenta przed Enterem; Enter = `confirm_cost`; budżet twardy |
+| Prompty w `prompts/`, schemat zawsze walidowany | `prompts/reel-assist@1.md`, `prompts/reel-director@1.md`; schemat `ReelOps@1` |
+| Czas bez floatów | kotwice słów, ms całkowite przyciągnięte do klatek, `timemap` |
+| Prawa do materiału | przebitki tylko z licencją; ostrzeżenie o wizerunkach i logo |
+
+## Odrzucone alternatywy
+
+- **LLM zmienia rolkę bezpośrednio (JSON całej rolki)**: trudna walidacja, ryzyko zgubienia pracy, brak cofania. `ReelOps` daje małe, sprawdzalne kroki.
+- **Remotion lub After Effects jako silnik efektów**: druga implementacja animacji i licencje (powód z ADR 0004).
+- **Makra Fusion dla ruchu kamery w Resolve**: brak sprawdzonego API do parametryzacji (ARCHITEKTURA §4.6). Zostaje jako możliwy trzeci tryb po spike'u.
+- **`xfade` z zakładką** dla przejść: zmienia długość rolki i czasy napisów (§3).
+- **Gotowe paczki dźwięków jako domyślne**: licencje i powtarzalność. Synteza jest domyślna, paczka brata opcjonalna.
+- **Płatne dane o likwidacjach (Coinglass)**: poza budżetem 100 zł.
+
+## Konsekwencje
+
+- Rolka ma więcej warstw (kamera, efekty, dźwięki, ścieżki ruchu). Edytor dostaje ścieżki „Kamera”, „Efekty”, „Dźwięki” (część fazy 4 ADR 0004).
+- **Render będzie dłuższy** [S]: napisy już dziś dominują (ok. 110 s na rolkę 52 s [Z: ADR 0005]). Nakładki Resolve i sekwencje klatek wideo dokładają sekundy na element. Wyniki są w cache.
+- Pięć nowych wtyczek (`sf.assist`, `sf.market`, `sf.vision`, `sf.sfx`, `sf.stock`), każda z własnym venvem. Rdzeń bez nowych zależności.
+- Tryb „płynnie (nakładka)” w Resolve to świadomy kompromis edytowalności: ruch wypalony, ale oryginał pod spodem nietknięty.
+- Różnorodność kłóci się z powtarzalnym stylem klienta, więc domyślna temperatura to 0,3, a reguły klienta mają pierwszeństwo.
+
+## Pomiary i spike'i przed wdrożeniem
+
+1. Płynny zoom w FFmpeg: drgania przy wolnym najeździe (źródło 1080p i 4K), czas renderu z dodatkowym `scale` na klatkę.
+2. Resolve 21: indeks ścieżki audio w `AppendToTimeline`, `SetLUT` na nakładce, podział klipu i `SetProperty` na częściach (u brata).
+3. `media.activity@1` na 3 prawdziwych fragmentach streamów z TradingView: trafność kursora i rysowania.
+4. Wycinanie postaci na CPU: klatki na sekundę i jakość włosów na materiale Marka (1080p z 4K).
+5. Asystent: zestaw 40 poleceń brata (zbiór testowy), odsetek obsłużonych bez AI i poprawność z Gemini i z Claude.
+6. Ślepy test u brata: 3 rolki bez efektów i 3 z przepisem. Czy klienci chcą dźwięków efektów (pytanie z planu, Q7)?

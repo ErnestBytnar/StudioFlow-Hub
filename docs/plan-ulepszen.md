@@ -1,6 +1,6 @@
 # Plan ulepszeń: StudioFlow Hub jako główne narzędzie brata
 
-- Data: 2026-12-07
+- Data: 2026-12-07, uzupełnienie 2026-12-08 (§7: asystent i efekty, [ADR 0007](adr/0007-asystent-i-efekty.md))
 - Tryb: analiza i plan. Kod bez zmian.
 - Podstawa:
   - ARCHITEKTURA §2.6, §4, §5, §7; ADR 0001–0006;
@@ -191,7 +191,7 @@ Format: problem z przykładem · rozwiązanie · zysk tygodniowo · koszt · ryz
   2. Wycinanie tła ze zdjęcia na CPU (model ONNX w venvie wtyczki) do biblioteki z alfą.
   3. Logo marek i flagi z Iconify (simple-icons, flagi).
   4. LLM proponuje zapytania do przebitek dla zdań (fiolet).
-- Zysk: **60–90 min [S], największy bezwzględnie** (rolki MaxData i Marka). Koszt: L. Ryzyko: średnie (licencje, trafność). ADR: **tak** (nowe źródła zewnętrzne, część Etapu 7 wcześniej).
+- Zysk: **60–90 min [S], największy bezwzględnie** (rolki MaxData i Marka). Koszt: L. Ryzyko: średnie (licencje, trafność). ADR: **tak**, pokrywa go [ADR 0007](adr/0007-asystent-i-efekty.md) (§8, §11); w §7 to F11.
 
 **Q6. Grafiki omijające twarz (faza 2 ADR 0004)**
 - Problem: w pionowym ujęciu z aparatu twarz się rusza, a grafiki stoją w slotach układu [Z: `director.py`]. Plakietka potrafi wejść na głowę [Z: diagnoza ADR 0004].
@@ -338,9 +338,9 @@ Tuż za top 10:
    - To odłożone wcześniej „zrobimy potem”.
    - Odblokowuje ekspresowe rolki Marka.
 2. ~~**Sesja 2: lepszy autopilot** (A1, A2, Q3, N2).~~ Zrobione 2026-12-07 (ADR 0003, uzupełnienie 2; ADR 0006, pkt 3.7).
-3. **Sesja 3: Resolve** (R3, potem R1). Przed R1 test `DeleteClips`/`DuplicateTimeline` w v21 na mocku i u brata.
+3. **Sesja 3: Resolve.** ~~R3~~ zrobione 2026-12-08. R1 przeniesione na koniec kolejności z §7 (decyzja użytkownika 2026-12-08). Przed R1 test `DeleteClips`/`DuplicateTimeline` w v21 na mocku i u brata.
 4. **Sesja 4: codzienna wygoda** (Q8, A3, A7).
-5. **Sesja 5+: przebitki** (Q5). Najpierw ADR 0007 (źródła, licencje, wycinanie tła), potem etapy 1–4.
+5. **Sesja 5+: przebitki** (Q5): teraz F11 w §7, źródła i licencje w ADR 0007.
 6. Dalej: R5 + N3, P1, Q4 (z ADR), Q6, R2 (z ADR), P4 (z ADR).
 
 ## 6. Pomiary do zrobienia u brata (zamiana [S] na [Z])
@@ -353,3 +353,62 @@ Tuż za top 10:
 4. Dostarczane pliki klientów (nie z portfolio): głośność, muzyka, fps.
 5. Czy klienci chcą okładek, wersji EN i muzyki (N5, N6, Q7).
 6. API Resolve 21: `SetLUT`/`SetCDL`, `DeleteClips`, `DuplicateTimeline`, głośność klipu.
+
+## 7. Efekty „wow” i asystent montażu (ADR 0007)
+
+Uzupełnienie 2026-12-08. Cel: automatyczne rolki **ciekawsze, różnorodne i bogatsze wizualnie**, zaawansowane efekty jednym kliknięciem albo zwykłym zdaniem. Tu liczy się jakość, nie minuty. Projekt techniczny: [ADR 0007](adr/0007-asystent-i-efekty.md).
+
+### 7.1 Fundament (bez niego reszta nie ruszy)
+
+**F0. Język zmian `ReelOps@1` i nowe warstwy rolki** (ADR 0007, §1–3)
+- Asystent, wyzwalacze, przepisy, różnorodność i reżyser AI oddają te same operacje. Rdzeń stosuje je jako fioletowy zestaw zmian (zatwierdź `A`, odrzuć `X`, cofnij `Ctrl+Z`).
+- Nowe warstwy: kamera, efekty, dźwięki, klatki kluczowe ruchu grafik (`MotionItem.keys`). Wszystko przeliczane przez `timemap` po zmianie cięć.
+- Wzorzec „nakładka efektu”: w MP4 efekt w grafie FFmpeg; w Resolve „skok” (podział klipu) albo „płynnie” (krótki wypalony klip nad nietkniętym oryginałem).
+- Koszt: M. Ryzyko: średnie (drgania płynnego zoomu w FFmpeg, spike). AI: 0 zł.
+
+### 7.2 Funkcje i ranking
+
+Wynik = Wow × Zasięg ÷ Koszt [S].
+- **Wow 1–5**: jak bardzo zmienia odbiór rolki.
+- **Zasięg**: 3 = prawie każda rolka, 2 = część klientów lub materiałów.
+- **Koszt**: S = 1, S–M = 1,5, M = 2, M–L = 3, L = 4.
+- AI/mies. przy domyślnym Gemini; w nawiasie przy Claude Opus 5.5 [S] (ADR 0007, §12).
+
+| # | ID | Funkcja | Dla brata (kliknięcia) | Technicznie | Wow | Zasięg | Koszt | Ryzyko | AI/mies. | Wynik |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | F5 | **Różnorodność z charakterem klienta** | suwak „Spójny ↔ Odważny” w formacie, `R` „Przelosuj” w rolce | palety wariantów z wagami w przepisach i `looks`, losowanie z ziarnem rolki, pamięć 10 ostatnich rolek klienta, reguły klienta | 4 | 3 | S–M | niskie | 0 zł | 8,0 |
+| 2 | F4 | **Dźwięki akcentów** (whoosh, pop, tick, uderzenie, narastanie) | ścieżka „Dźwięki” w edytorze, zestaw w formacie | `sf.sfx` syntetyzuje (bez licencji), reguły par z animacjami; MP4 miks przed normalizacją, Resolve klipy na A2 | 4 | 3 | S–M | niskie (gust klientów do potwierdzenia) | 0 zł | 8,0 |
+| 3 | F13 | **Reżyser AI** (cały plan rolki wg przepisu) | „Dopracuj z AI” w panelu Efekty | `prompts/reel-director@1.md`, `llm.structured@1` → `ReelOps`; wymaga F3 | 4 | 3 | S–M | średnie | 0 zł (ok. 65 zł) | 8,0 |
+| 4 | F1 | **Kamera: płynne zbliżenia na akcentach** (punch-in, najazd, wstrząs) | fioletowe bloki na ścieżce „Kamera”, przeciąganie | `camera` w rolce i OTIO, FFmpeg `scale`(eval=frame)+`crop`, Resolve skok albo nakładka | 5 | 3 | M | średnie | 0 zł | 7,5 |
+| 5 | F2 | **Przepisy efektów jednym kliknięciem** (Analiza techniczna, Breaking news, Hype, Ekspert, Explainer, Ranking) | panel „Efekty” z kartami, Ctrl+K „Przepis: …”, przepis domyślny w formacie (autopilot) | `effects/*.yaml` wykonywane przez `graphics.suggest@3` → `ReelOps` | 5 | 3 | M | niskie | 0 zł | 7,5 |
+| 6 | F3 | **Asystent montażu** (pole `/` + Ctrl+K) | piszesz „dodaj linię wsparcia na 64k od 0:12” → fioletowy zestaw, kosztorys widoczny przed Enterem | parser „Bez AI” w UI (natychmiast), job `reel-assist`: `sf.assist` + `llm.structured@1` + walidacja; katalog szablonów z buildu | 5 | 3 | M | średnie (trafność LLM) | 0 zł (ok. 30–75 zł przy 150 poleceniach) | 7,5 |
+| 7 | F8 | **Nowe szablony i efekty** (licznik, podkreślenia i kółka słów, breaking news, piktogramy, mapa z flagą, ikony AT, Lottie, lot do celu, błysk, glitch) | biblioteka szablonów, inspektor, asystent zna je od razu | `motion/templates/*`, `Word.decor`, `MotionItem.keys`, Natural Earth + flag-icons | 4 | 3 | M | niskie | 0 zł | 6,0 |
+| 8 | F10 | **Miernik dynamiki „Puste miejsca”** | pasek nad osią: luki bez zmiany obrazu dłuższe niż próg klienta na pomarańczowo, klik „Wypełnij” | liczony w UI z warstw rolki; „Wypełnij” = reżyser na zakresie | 2 | 3 | S | niskie | 0 zł | 6,0 |
+| 9 | F6 | **Analiza techniczna z prawdziwych danych** (świece z dnia i minuty nagrania, poziomy, MACD/RSI, ATH, wolumen, Fear & Greed) | samo w „Zaproponuj” albo w przepisie; notatka ze źródłem danych | `sf.market` (Binance, CoinGecko, alternative.me), szablon `chart_ta`, `motion/ta.ts` z wektorami testowymi, data nagrania z yt-dlp i metadanych pliku | 5 | 2 | M–L | średnie (źródła, ASR skrótów) | 0 zł | 3,3 |
+| 10 | F7 | **Zoom tam, gdzie coś się dzieje na ekranie** (kursor, rysowanie, „zobaczcie tu”) | bloki na ścieżce „Kamera”, klik w podglądzie zmienia cel | `sf.vision` `media.activity@1` (5 kl./s, CPU) + słowa wskazujące, YuNet dla twarzy | 5 | 2 | M–L | średnie (trafność) | 0 zł | 3,3 |
+| 11 | F9 | **Przejścia na cięciach** (whip, zoom, błysk, glitch) | klik w szew na pasku cięć → rodzaj przejścia | efekt na kilku klatkach po obu stronach szwu, bez zakładki; Resolve nakładka | 3 | 2 | M | średnie | 0 zł | 3,0 |
+| 12 | F11 | **Media w silniku i przebitki** (karta wideo z neonową ramką, pełny ekran → karta, split-screen, stock, wycinanki) | wyszukiwarka przebitek w bibliotece, propozycje zapytań | wideo w `AssetSource` (sekwencje klatek), `sf.stock` (Pexels, Pixabay), wycinanie tła; obejmuje Q5 | 5 | 2 | L | średnie (licencje) | 0 zł (ok. 40 zł) | 2,5 |
+| 13 | F12 | **Tekst za postacią** (okładka za głową jak u Marka) | w inspektorze grafiki „Za postacią” | `vision.matte@1` (MODNet/MediaPipe, CPU), klip postaci z alfą nad grafikami | 5 | 2 | L | wysokie (jakość maski, czas CPU) | 0 zł | 2,5 |
+
+Uwagi do rankingu:
+- F13 ma wysoki wynik, ale korzysta z rur F3 (katalog, prompt, walidacja), więc wchodzi zaraz po asystencie.
+- F6 i F7 są najbardziej „wow” dla rolek ze streamów z wykresem, ale droższe; F11 i F12 to największy skok dla MaxData i Marka, ale to L.
+- Wszystkie liczby to [S] do sprawdzenia ślepym testem u brata (ADR 0007, „Pomiary”, pkt 6).
+
+### 7.3 Kolejność sesji
+
+Każda sesja kończy się widocznym efektem na rolce.
+
+1. **Sesja E1: fundament i kamera** (F0, F1). `ReelOps@1`, warstwy kamera/efekty/dźwięki w rolce i OTIO, płynne zbliżenia na akcentach w MP4, w Resolve skok lub nakładka, błysk. Najpierw spike drgań płynnego zoomu w FFmpeg.
+2. **Sesja E2: przepisy, różnorodność, puste miejsca** (F2, F5, F10). Sześć przepisów na istniejących szablonach i kamerze, „Przelosuj” (`R`), suwak „Spójny ↔ Odważny”, pamięć wariantów klienta, miernik dynamiki.
+3. **Sesja E3: asystent montażu** (F3, potem F13). Parser „Bez AI” w UI, katalog z buildu, job `reel-assist`, Ctrl+K, historia i „Zapisz jako przepis”. Zaraz potem reżyser AI („Dopracuj z AI”) na tych samych rurach. Zbiór 40 poleceń testowych od brata.
+4. **Sesja E4: dźwięki akcentów** (F4). `sf.sfx`, reguły par, miks w MP4, klipy na A2 w Resolve. Przed sesją pytanie do brata, czy klienci chcą dźwięków.
+5. **Sesje E5–E6: analiza techniczna z prawdziwych danych** (F6). Data i godzina nagrania, `sf.market`, `chart_ta` z MACD/RSI i poziomami w cenie, słownik AT w `graphics.suggest@3`, ikony AT.
+6. **Sesja E7: nowe szablony** (F8). Licznik, dekoracje słów, breaking news, piktogramy, mapa z flagą, Lottie, lot do celu.
+7. **Sesja E8: zoom na to, co dzieje się na ekranie** (F7). `sf.vision` `media.activity@1`, słowa wskazujące, twarz (YuNet). Najpierw pomiar na 3 prawdziwych fragmentach streamów.
+8. **Sesja E9: przejścia na cięciach** (F9).
+9. **Sesje E10–E12: media w silniku i przebitki** (F11, czyli Q5). Wideo w silniku, `video_card`, split, `sf.stock`, wycinanie tła, propozycje zapytań. Licencje każdego źródła przed włączeniem.
+10. **Sesje E13–E14: tekst za postacią** (F12). Najpierw pomiar jakości maski i czasu CPU na materiale Marka.
+11. **Na końcu: R1, aktualizacja timeline'u w Resolve zamiast nowego** (§3, „C. Integracja z Resolve”). Komenda mostu „podmień warstwy SF”: szuka timeline'u po `sf:<id>`, wymienia tylko klipy Huba (napisy, grafiki, nakładki efektów, dźwięki SF), ścieżki brata zostawia, kopię zapasową robi przez `DuplicateTimeline`. Przed sesją test `DeleteClips`/`DuplicateTimeline` w v21 na mocku i u brata.
+
+Sesja 4 z §5 (Q8 słownik, A3 przegląd z klawiatury, A7 wycinanie słów) czeka. A7 dostaje operację `cut` w `ReelOps` (F0), więc po E3 zrobi się ją także zdaniem („wytnij »no więc«”).
