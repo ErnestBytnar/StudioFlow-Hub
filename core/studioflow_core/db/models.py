@@ -74,6 +74,7 @@ class Reel(Base):
     captions: Mapped[list[Any] | None] = mapped_column(JSON, nullable=True)
     graphics: Mapped[list[Any]] = mapped_column(default=list)  # GraphicItem dicts
     camera: Mapped[list[Any]] = mapped_column(JSON, default=list)  # CameraMove dicts (ADR 0007)
+    fx: Mapped[list[Any]] = mapped_column(JSON, default=list)  # FxItem dicts: transitions, glitch, shake
     variety: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)  # reroll, recipe, fingerprint
     changes: Mapped[list[Any]] = mapped_column(JSON, default=list)  # change sets of ReelOps (newest last)
     outputs: Mapped[dict[str, Any]] = mapped_column(default=dict)

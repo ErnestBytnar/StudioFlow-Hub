@@ -365,11 +365,17 @@ class Style:
     # Which template shows a spoken number without a coin price (weights; the heaviest at temperature 0).
     numbers: dict[str, float] = field(default_factory=lambda: {"big_number": 1.0})
     breaking: bool = False  # the "PILNE" bar at the start, the first sentence as the headline
+    # Transitions at the cuts of a rough cut (kind -> weight; empty = plain cuts), the share of
+    # cuts that get one, and what gets a shake (numbers).
+    transitions: dict[str, float] = field(default_factory=dict)
+    transition_share: float = 0.5
+    shake_on: tuple[str, ...] = ()
 
 
 def style_of(recipe: dict[str, Any] | None) -> Style:
     r = recipe or {}
     g, cam, fl, fx = r.get("graphics") or {}, r.get("camera") or {}, r.get("flash") or {}, r.get("fixed") or {}
+    eff = r.get("fx") or {}
     base = Style()
     variants = {t: dict(v) for t, v in VARIANTS.items()}
     for tpl, palette in (r.get("variants") or {}).items():
@@ -397,6 +403,9 @@ def style_of(recipe: dict[str, Any] | None) -> Style:
         cta=str(fx.get("cta", base.cta)),
         numbers={str(k): float(v) for k, v in (g.get("numbers") or base.numbers).items()},
         breaking=bool(fx.get("breaking", base.breaking)),
+        transitions={str(k): float(v) for k, v in (eff.get("transitions") or {}).items() if k in FX_TIMING},
+        transition_share=float(eff.get("share", base.transition_share)),
+        shake_on=tuple(eff.get("shake", base.shake_on)),
     )
 
 
@@ -825,6 +834,66 @@ def _extras(
                         "start_ms": length_ms - 3000, "end_ms": length_ms - 150, "x": 0.4, "y": 0.74, "w": 0.66,
                         "anim_out": "wipe", "note": "Wezwanie na koniec (przepis)"})  # fmt: skip
     return out
+
+
+# Transition timing: (lead before the cut, tail after it) in ms.
+FX_TIMING = {"whip": (200, 240), "zoom": (240, 280), "flash": (80, 260), "glitch": (80, 200)}
+FX_NOTE = {"whip": "Przejście whip", "zoom": "Przejście zoom", "flash": "Przejście błyskiem",
+           "glitch": "Przejście glitch"}  # fmt: skip
+FX_GAP_MS = 2500  # between two transitions
+FX_EDGE_MS = 1000  # no transition this close to the start or the end
+SHAKE_MS = 420
+SHAKE_MAX = 2
+
+
+def fx_plan(
+    seams: list[int],
+    items: list[dict[str, Any]],
+    length_ms: int | None,
+    *,
+    style: Style | None = None,
+    chooser: Chooser | None = None,
+    range_ms: tuple[int, int] | None = None,
+) -> list[dict[str, Any]]:
+    """Transitions at the cuts (the recipe's kinds, spread evenly over the cuts, never two kinds
+    in a row when there is a choice) and a shake on spoken numbers. Reel ms; the peak (the cut) is
+    at ``start_ms + lead_ms``."""
+    st = style or Style()
+    ch = chooser or Chooser()
+    end_ms = length_ms or (max(seams) + 2000 if seams else 0)
+    out: list[dict[str, Any]] = []
+    if st.transitions and st.transition_share > 0:
+        ok = [s for s in sorted(set(seams)) if FX_EDGE_MS <= s <= end_ms - FX_EDGE_MS]
+        if range_ms is not None:
+            ok = [s for s in ok if range_ms[0] <= s < range_ms[1]]
+        spaced: list[int] = []
+        for s in ok:
+            if not spaced or s - spaced[-1] >= FX_GAP_MS:
+                spaced.append(s)
+        n = min(len(spaced), max(1, round(len(spaced) * min(1.0, st.transition_share)))) if spaced else 0
+        picked = [spaced[round(i * (len(spaced) - 1) / max(1, n - 1))] for i in range(n)] if n > 1 else spaced[:n]
+        prev = ""
+        for k, s in enumerate(dict.fromkeys(picked)):
+            kind = ch.pick(f"fx:{k}", st.transitions, avoid=prev)
+            prev = kind
+            lead, tail = FX_TIMING[kind]
+            direction = ch.pick(f"fx:dir:{k}", {"left": 2, "right": 1}) if kind == "whip" else "left"
+            out.append({"kind": kind, "start_ms": max(0, s - lead), "end_ms": s + tail, "lead_ms": min(lead, s),
+                        "strength": 1.0, "direction": direction, "note": f"{FX_NOTE[kind]} na cięciu"})  # fmt: skip
+    if "numbers" in st.shake_on:
+        n_shake = 0
+        for it in items:
+            if n_shake >= SHAKE_MAX or it["template"] not in ("big_number", "counter", "price_card"):
+                continue
+            at = int(it.get("at_ms", it["start_ms"]))
+            if length_ms is not None and at + SHAKE_MS > length_ms - 150:
+                continue
+            if any(x["start_ms"] - 300 < at + SHAKE_MS and at < x["end_ms"] + 300 for x in out):
+                continue
+            out.append({"kind": "shake", "start_ms": at, "end_ms": at + SHAKE_MS, "lead_ms": 0, "strength": 0.8,
+                        "direction": "left", "note": f"Wstrząs na {it.get('note') or 'liczbie'}"})  # fmt: skip
+            n_shake += 1
+    return sorted(out, key=lambda x: x["start_ms"])
 
 
 def fingerprint(items: list[dict[str, Any]], moves: list[dict[str, Any]], st: Style) -> dict[str, Any]:

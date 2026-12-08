@@ -1,7 +1,7 @@
 [plugin]
 id      = "sf.reel"
 name    = "Rolki 9:16: napisy, układ, render"
-version = "1.7.0"
+version = "1.8.0"
 sdk     = ">=1.0,<2.0"
 runtime = "python-isolated"
 entry   = "reel_plugin:ReelPlugin"

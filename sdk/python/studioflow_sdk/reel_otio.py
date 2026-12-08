@@ -7,6 +7,7 @@ plugin to depend on ``opentimelineio`` (imported lazily, the SDK itself has no d
 
 from __future__ import annotations
 
+import math
 from fractions import Fraction
 from itertools import pairwise
 from pathlib import Path
@@ -124,6 +125,97 @@ def camera_expr(move: dict[str, Any], fps: Fraction) -> str:
     return f"(1+{move['zoom'] - 1:.6f}*{u}*{u}*(3-2*{u}))"
 
 
+# -- effects on the camera picture: transitions at cuts, glitch, shake (ADR 0007 §3) --------------
+
+FX_KINDS = ("whip", "zoom", "flash", "glitch", "shake")
+FX_WHIP_BLUR = 0.06  # horizontal blur of a whip, fraction of the width at strength 1
+FX_ZOOM = 0.35  # extra zoom of a zoom transition at strength 1
+FX_SHAKE = 0.025  # shake amplitude, fraction of the frame at strength 1
+FX_GLITCH = 0.03  # glitch jump, fraction of the width at strength 1
+FX_RGB = 14  # glitch colour split in pixels (1080 wide) at strength 1
+
+
+def fx_frames(items: list[dict[str, Any]], fps: Fraction) -> list[dict[str, Any]]:
+    """Effects in reel ms (``{id, kind, start_ms, end_ms, lead_ms, strength, direction}``; the peak,
+    e.g. the cut of a transition, is at ``start_ms + lead_ms``) -> frame-snapped
+    ``{id, kind, start, frames, peak, strength, direction}``."""
+
+    def fr(ms: Any) -> int:
+        return round(Fraction(int(ms or 0), 1000) * fps)
+
+    out = []
+    for x in items:
+        kind = str(x.get("kind") or "")
+        start, end = fr(x["start_ms"]), fr(x["end_ms"])
+        if kind not in FX_KINDS or end <= start:
+            continue
+        peak = min(end, max(start, fr(int(x["start_ms"]) + int(x.get("lead_ms") or 0))))
+        out.append({"id": str(x.get("id") or ""), "kind": kind, "start": start, "frames": end - start, "peak": peak,
+                    "strength": max(0.1, min(2.0, float(x.get("strength") or 1.0))),
+                    "direction": "right" if x.get("direction") == "right" else "left"})  # fmt: skip
+    return sorted(out, key=lambda x: (x["start"], x["id"]))
+
+
+def fx_values(fx: dict[str, Any], frame: int) -> dict[str, float] | None:
+    """What a frame-snapped effect does at a reel frame (None outside it). ``dx``/``dy``: shift
+    as a fraction of the frame; ``zoom``; ``blur``: horizontal blur, fraction of the width;
+    ``flash``: white 0..1; ``rgb``: colour split in px at 1080. Before the peak the effect builds
+    up (``u``), after it it settles (``v``). Mirrored by ``fxValues`` (UI, lib/fx.ts) and
+    ``fx_exprs`` (ffmpeg)."""
+    s, n, c = fx["start"], fx["frames"], fx["peak"]
+    if frame < s or frame >= s + n:
+        return None
+    k, a = fx["strength"], 1.0 if fx["direction"] == "left" else -1.0
+    before = frame < c
+    u = (frame - s) / max(1, c - s)
+    v = (frame - c) / max(1, s + n - c)
+    out = {"dx": 0.0, "dy": 0.0, "zoom": 1.0, "blur": 0.0, "flash": 0.0, "rgb": 0.0}
+    kind = fx["kind"]
+    if kind == "whip":
+        out["dx"] = -a * u * u if before else a * (1 - v) * (1 - v)
+        out["blur"] = FX_WHIP_BLUR * k
+    elif kind == "zoom":
+        out["zoom"] = 1 + FX_ZOOM * k * (u * u if before else (1 - v) * (1 - v))
+    elif kind == "flash":
+        out["flash"] = min(1.0, 0.9 * k) * (u if before else (1 - v) * (1 - v))
+    elif kind == "shake":
+        j, amp = frame - s, FX_SHAKE * k * (1 - (frame - s) / n)
+        out["dx"], out["dy"] = amp * math.sin(j * 1.9), 0.8 * amp * math.cos(j * 1.3)
+    elif kind == "glitch":
+        j = frame - s
+        out["dx"] = FX_GLITCH * k * (((j * 37) % 11) / 5 - 1)
+        out["rgb"] = round(FX_RGB * k)
+    return out
+
+
+def fx_exprs(fx: dict[str, Any], fps: Fraction) -> dict[str, str]:
+    """``fx_values`` as ffmpeg expressions of ``t`` (reel seconds): ``dx``, ``dy``, ``zoom``,
+    ``flash`` (whatever the kind uses). Commas only inside parentheses."""
+
+    def sec(frames: int) -> str:
+        return f"{float(Fraction(frames) / fps):.6f}"
+
+    s, n, c = fx["start"], fx["frames"], fx["peak"]
+    k, a = fx["strength"], 1.0 if fx["direction"] == "left" else -1.0
+    u = f"((t-{sec(s)})/{sec(max(1, c - s))})"
+    v = f"((t-{sec(c)})/{sec(max(1, s + n - c))})"
+    before = f"lt(t,{sec(c)})"
+    j = f"floor((t-{sec(s)})*{float(fps):.6f}+0.5)"
+    kind = fx["kind"]
+    if kind == "whip":
+        return {"dx": f"if({before},{-a}*{u}*{u},{a}*(1-{v})*(1-{v}))"}
+    if kind == "zoom":
+        return {"zoom": f"(1+{FX_ZOOM * k:.6f}*if({before},{u}*{u},(1-{v})*(1-{v})))"}
+    if kind == "flash":
+        return {"flash": f"({min(1.0, 0.9 * k):.6f}*if({before},{u},(1-{v})*(1-{v})))"}
+    if kind == "shake":
+        amp = f"({FX_SHAKE * k:.6f}*(1-{j}/{n}))"
+        return {"dx": f"({amp}*sin({j}*1.9))", "dy": f"(0.8*{amp}*cos({j}*1.3))"}
+    if kind == "glitch":
+        return {"dx": f"({FX_GLITCH * k:.6f}*(mod({j}*37,11)/5-1))"}
+    return {}
+
+
 def _split_by_camera(
     record: int, frames: int, moves: list[dict[str, Any]]
 ) -> list[tuple[int, int, dict[str, Any] | None]]:
@@ -166,6 +258,7 @@ def build_timeline(
     cut_zoom: float = 1.0,
     markers: list[dict[str, Any]] | None = None,
     camera: list[dict[str, Any]] | None = None,
+    fx: list[dict[str, Any]] | None = None,
 ) -> otio_t.schema.Timeline:
     """``segments``: source ranges (ms) kept by a rough cut, in order; each becomes its own clip
     on every layer track (separate, editable cuts in Resolve). Default: ``in_ms..out_ms``.
@@ -173,7 +266,9 @@ def build_timeline(
     with a Resolve colour name; they go on the timeline (``tracks.markers``).
     ``camera``: camera moves in reel ms (see ``camera_frames``). A layer the move applies to is
     cut at the move's edges; the part inside it gets the peak zoom as its crop (a jump zoom in
-    Resolve) and ``camera`` metadata with the easing (a smooth zoom in the express render)."""
+    Resolve) and ``camera`` metadata with the easing (a smooth zoom in the express render).
+    ``fx``: effects on the camera picture in reel ms (see ``fx_frames``); kept frame-snapped in
+    the timeline metadata (``fx``): burnt in by the express render, markers in Resolve."""
     import opentimelineio as otio
 
     rate = float(fps)
@@ -194,6 +289,7 @@ def build_timeline(
         "out_ms": out_ms,
         "cuts": len(parts) - 1,
         "cut_zoom": cut_zoom,
+        "fx": fx_frames(fx or [], fps),
         **extra,
     }
     moves = camera_frames(camera or [], fps)
@@ -326,6 +422,7 @@ def read_plan(otio_path: str | Path) -> dict[str, Any]:
         "video": [],
         "audio": None,
         "graphics": [],
+        "fx": list(meta.get("fx") or []),
         "markers": [
             {
                 "frame": round(mk.marked_range.start_time.value),

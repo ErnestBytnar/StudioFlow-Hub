@@ -113,3 +113,34 @@ def test_recording_minute_follows_the_reel_cuts():
     # 12 s into the reel = 2 s into the second piece = 62 s into the stream.
     assert ReelService._recorded_time(None, reel, 12000) == ("2026-12-06T18:01:00+00:00", True)  # type: ignore[arg-type]
     assert ReelService._recorded_time(None, SimpleNamespace(media={}), 0)[1] is False  # type: ignore[arg-type]
+
+
+def test_transition_proposals_sit_on_the_cut_and_become_resolve_markers(client, tmp_path):
+    from studioflow_core.services.reels import resolve_markers
+
+    src = make_test_video(tmp_path / "Surówka ż" / "C0001.mp4", seconds=4)
+    reel = client.post("/api/reels", json={"source": {"kind": "file", "path": str(src)}}).json()
+    rid = wait(client, reel["id"], lambda r: r["status"] in ("ready", "failed"))["id"]
+    assert client.post(f"/api/reels/{rid}/roughcut", json={"max_pause_ms": 80}).status_code == 200
+    wait(client, rid, lambda r: (r["media"] or {}).get("cuts"))
+    client.post(f"/api/reels/{rid}/roughcut/restore", json={"start_ms": 3000, "end_ms": 3500})
+    idle(client)
+    reel = client.get(f"/api/reels/{rid}").json()
+    assert reel["media"]["cuts"] == [[0, 2400], [3000, 3520]]
+
+    reel = suggest(client, rid, {"recipe": "hype"})
+    (whip,) = reel["fx"]
+    assert (whip["kind"], whip["start_ms"] + whip["lead_ms"], whip["approved"]) == ("whip", 2400, False)
+
+    bad = [{**whip, "kind": "spin"}]
+    assert client.patch(f"/api/reels/{rid}", json={"fx": bad}).status_code == 422
+    shake = {"id": "s1", "kind": "shake", "start_ms": 500, "end_ms": 900}
+    reel = client.patch(f"/api/reels/{rid}", json={"fx": [{**whip, "approved": True}, shake]}).json()
+    assert [(x["kind"], x["strength"], x["direction"]) for x in reel["fx"]] == [("whip", 1.0, "left"),
+                                                                              ("shake", 1.0, "left")]  # fmt: skip
+    marks = resolve_markers(reel["media"], [], [], [], reel["fx"])
+    got = [(m["name"], m["ms"], m["color"]) for m in marks]
+    assert got == [("Efekt: wstrząs", 500, "Sand"), ("Przejście: whip", 2400, "Sand")]
+    # Re-suggesting keeps approved effects and does not stack a second one on the same cut.
+    reel = suggest(client, rid, {"recipe": "hype", "reroll": True})
+    assert sorted(x["kind"] for x in reel["fx"]) == ["shake", "whip"]

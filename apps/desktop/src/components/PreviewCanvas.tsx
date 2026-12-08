@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import type { CaptionChunk, GraphicItem, ReelSpec } from "../api/client";
 import { type CameraFrames, cameraAt } from "../lib/camera";
 import { gradeSlog3 } from "../lib/color";
+import { type FxFrames, type FxValues, fxAt } from "../lib/fx";
 import { fitCrop, slots, ZOOM_ROLES, zoomCrop } from "../lib/geometry";
 import { drawCaptions } from "../motion/captions";
 import { boxOf, brandOf, drawItem } from "../motion/engine";
@@ -33,6 +34,54 @@ function drawGraphics(
   }
 }
 
+/** An effect on the camera picture (under graphics), like the render's ffmpeg graph: the frame
+ * so far is copied and drawn back moved, zoomed, blurred or brightened. */
+function applyFx(ctx: CanvasRenderingContext2D, copy: HTMLCanvasElement, v: FxValues & { kind: string }) {
+  const c = ctx.canvas;
+  const W = c.width;
+  const H = c.height;
+  if (copy.width !== W || copy.height !== H) {
+    copy.width = W;
+    copy.height = H;
+  }
+  const cc = copy.getContext("2d");
+  if (!cc) return;
+  cc.clearRect(0, 0, W, H);
+  cc.drawImage(c, 0, 0);
+  ctx.save();
+  if (v.kind === "flash") {
+    ctx.fillStyle = `rgba(255,255,255,${v.flash})`;
+    ctx.fillRect(0, 0, W, H);
+  } else {
+    ctx.fillStyle = "#000";
+    ctx.fillRect(0, 0, W, H);
+    if (v.kind === "whip") {
+      ctx.filter = `blur(${Math.max(0, v.blur * W * 0.3).toFixed(1)}px)`;
+      const x = v.dx * W;
+      ctx.drawImage(copy, x, 0);
+      ctx.drawImage(copy, x + (v.dx < 0 ? W : -W), 0);
+    } else if (v.kind === "zoom") {
+      ctx.drawImage(copy, (W - W * v.zoom) / 2, (H - H * v.zoom) / 2, W * v.zoom, H * v.zoom);
+    } else {
+      const m = 1.14;
+      const x = (W - W * m) / 2 + v.dx * W;
+      const y = (H - H * m) / 2 + v.dy * H;
+      ctx.drawImage(copy, x, y, W * m, H * m);
+      if (v.rgb > 0) {
+        // Colour split (rgbashift in the render): tinted ghosts left and right.
+        const r = (v.rgb * W) / 1080;
+        ctx.globalCompositeOperation = "screen";
+        ctx.globalAlpha = 0.45;
+        ctx.filter = "sepia(1) saturate(6) hue-rotate(-40deg)";
+        ctx.drawImage(copy, x - r, y, W * m, H * m);
+        ctx.filter = "sepia(1) saturate(6) hue-rotate(160deg)";
+        ctx.drawImage(copy, x + r, y, W * m, H * m);
+      }
+    }
+  }
+  ctx.restore();
+}
+
 interface Props {
   media: () => HTMLVideoElement | HTMLImageElement | null;
   spec: ReelSpec;
@@ -45,6 +94,8 @@ interface Props {
   zoomAt?: (ms: number) => number;
   /** Camera moves (frame-snapped at ``fps``): smooth zooms on top of the punch-in. */
   camera?: CameraFrames[];
+  /** Transitions and picture effects (frame-snapped at ``fps``). */
+  fx?: FxFrames[];
   fps?: number;
 }
 
@@ -59,11 +110,13 @@ export function PreviewCanvas({
   srcH,
   zoomAt,
   camera = [],
+  fx = [],
   fps = 25,
 }: Props) {
   const ref = useRef<HTMLCanvasElement>(null);
-  const live = useRef({ spec, captions, graphics, zoomAt, camera, fps });
-  live.current = { spec, captions, graphics, zoomAt, camera, fps };
+  const copy = useRef<HTMLCanvasElement | null>(null);
+  const live = useRef({ spec, captions, graphics, zoomAt, camera, fx, fps });
+  live.current = { spec, captions, graphics, zoomAt, camera, fx, fps };
 
   useEffect(() => {
     let raf = 0;
@@ -77,7 +130,15 @@ export function PreviewCanvas({
       const k = canvas.width / 1080;
       ctx.fillStyle = "#000";
       ctx.fillRect(0, 0, canvas.width, canvas.height);
-      const { spec: sp, captions: caps, graphics: gs, zoomAt: zoomOf, camera: cam, fps: rate } = live.current;
+      const {
+        spec: sp,
+        captions: caps,
+        graphics: gs,
+        zoomAt: zoomOf,
+        camera: cam,
+        fx: effects,
+        fps: rate,
+      } = live.current;
       const ms = timeMs();
       const zoom = zoomOf ? zoomOf(ms) : 1;
       const natW = el instanceof HTMLVideoElement ? el.videoWidth : (el?.naturalWidth ?? 0);
@@ -111,6 +172,11 @@ export function PreviewCanvas({
             // a cross-origin source taints the canvas: show it ungraded
           }
         }
+      }
+      const fxNow = fxAt(effects, ms, rate);
+      if (fxNow) {
+        copy.current ??= document.createElement("canvas");
+        applyFx(ctx, copy.current, fxNow);
       }
       drawGraphics(ctx, gs, brandOf(sp.brand), ms, k);
       drawCaptions(ctx, caps, ms, sp.style, { scale: k });

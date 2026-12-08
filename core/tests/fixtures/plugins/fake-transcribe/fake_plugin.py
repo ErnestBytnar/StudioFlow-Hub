@@ -38,6 +38,7 @@ class FakeTranscribe(Plugin):
         ranges=None,
         max_still_ms=3000,
         recorded_on="",
+        seams=None,
     ):
         """Echoes what the core sent: one graphic and one camera move (in the range when filling)."""
         recipe = recipe or {}
@@ -78,5 +79,18 @@ class FakeTranscribe(Plugin):
             "items": items,
             "logos": {},
             "camera": [move] if camera else [],
+            # A transition at the first cut (echo of the seams the core sent).
+            "fx": [
+                {
+                    "kind": "whip",
+                    "start_ms": s - 200,
+                    "end_ms": s + 240,
+                    "lead_ms": 200,
+                    "strength": 1.0,
+                    "direction": "left",
+                    "note": "Przejście whip na cięciu",
+                }
+                for s in (seams or [])[:1]
+            ],
             "fingerprint": {"recipe": recipe.get("id", ""), "anim_in": {"big_number": item["anim_in"]}},
         }

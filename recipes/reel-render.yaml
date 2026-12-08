@@ -36,6 +36,7 @@ steps:
       graphics: $steps.graphics.clips
       caption_clips: $steps.captions.clips
       camera: $params.camera
+      fx: $params.fx
     weight: 0.3
   - id: render
     title: Render MP4

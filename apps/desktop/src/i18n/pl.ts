@@ -21,6 +21,7 @@ export const pl = {
     suggestGraphics: "Zaproponuj grafiki (bieżąca rolka)",
     roughCut: "Wytnij pauzy i duble (bieżąca rolka)",
     cameraHere: "Zbliżenie kamery w miejscu odtwarzania (bieżąca rolka)",
+    fxHere: "Przejście whip na najbliższym cięciu (bieżąca rolka)",
     reroll: "Przelosuj propozycje (bieżąca rolka)",
     recipe: "Przepis: {name}",
     assist: "Asystent: {text}",
@@ -227,6 +228,23 @@ export const pl = {
       delete: "Usuń ruch kamery",
       resolveNote:
         "W MP4 zbliżenie jest płynne. W Resolve to skok na osobnym klipie z markerem (płynność dodasz klatkami kluczowymi).",
+    },
+    fx: {
+      title: "Przejścia i efekty",
+      add: "+ Dodaj",
+      addHint: "W miejscu odtwarzania; przejście staje na najbliższym cięciu (skrót T: whip)",
+      kindHint: "Rodzaj efektu",
+      kinds: { whip: "Whip", zoom: "Zoom", flash: "Błysk", glitch: "Glitch", shake: "Wstrząs" },
+      onCut: "na cięciu",
+      strength: "Siła",
+      direction: "Kierunek ruchu (whip)",
+      delete: "Usuń efekt",
+      proposals: "Propozycje efektów (fioletowe) nie trafią do renderu, dopóki ich nie zatwierdzisz: {n}",
+      empty:
+        "Zwykłe cięcia. Dodaj przejście albo wybierz przepis Hype lub Breaking news i kliknij „Zaproponuj”.",
+      noCuts: "Rolka nie ma cięć: możesz dodać wstrząs, glitch albo błysk w dowolnym miejscu.",
+      resolveNote:
+        "W MP4 efekty są wypalone. W Resolve to markery w kolorze Sand: przejście wstawisz natywnie (Resolve robi je lepiej).",
     },
     picture: {
       title: "Obraz i dźwięk",

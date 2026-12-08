@@ -24,3 +24,4 @@ camera:
   accents: [numbers, stamps, graphics]
 flash: {at: [numbers], max: 3, color: accent}
 fixed: {cta: "Obserwuj po więcej"}
+fx: {transitions: {flash: 2, whip: 2, zoom: 1}, share: 0.6, shake: [numbers]}

@@ -82,12 +82,14 @@ class GraphicsPlugin(Plugin):
         ranges: list[list[int]] | None = None,
         max_still_ms: int = 3000,
         recorded_on: str = "",
+        seams: list[int] | None = None,
     ) -> dict[str, Any]:
         """Graphics plan for the reel (templates, times, places) plus coin logos for the library.
         ``recipe``: an effects recipe (effects/*.yaml); ``seed`` and ``temperature``: variants
         (0 = the house style); ``recent``: fingerprints of the client's recent reels;
         ``ranges``: plan only these parts of the reel (filling still stretches);
-        ``recorded_on``: the recording day (UTC ISO date) for day-bound data (Fear & Greed)."""
+        ``recorded_on``: the recording day (UTC ISO date) for day-bound data (Fear & Greed);
+        ``seams``: the cuts of the rough cut in reel ms (transitions, if the recipe has them)."""
         words = json.loads(Path(transcript_path).read_text(encoding="utf-8")).get("words", [])
         # Transcript times are relative to the transcribed range; move them to the reel's range.
         words = [{**w, "start_ms": w["start_ms"] - shift_ms, "end_ms": w["end_ms"] - shift_ms} for w in words]
@@ -154,5 +156,7 @@ class GraphicsPlugin(Plugin):
                 busy += [t for m in mine for t in (m["start_ms"], m["end_ms"])]
                 mine += director.fill_gap(words, rng, max_still_ms, busy, style=style)
             moves += mine
-        return {"items": items, "logos": logos, "camera": moves,
+        effects = [x for rng in spans for x in director.fx_plan(seams or [], items, length_ms, style=style,
+                                                                 chooser=chooser, range_ms=rng)]  # fmt: skip
+        return {"items": items, "logos": logos, "camera": moves, "fx": effects,
                 "fingerprint": director.fingerprint(items, moves, style)}  # fmt: skip

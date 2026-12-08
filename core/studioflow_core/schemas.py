@@ -122,6 +122,22 @@ class CameraMove(BaseModel):
     change: str = ""
 
 
+class FxItem(BaseModel):
+    """An effect on the camera picture (ADR 0007 §3): a transition at a cut (whip, zoom, flash)
+    or a picture effect (glitch, shake). Reel time; the peak (the cut of a transition) is at
+    ``start_ms + lead_ms``. Burnt into the MP4, a marker in Resolve (it has its own transitions)."""
+
+    id: str
+    kind: Literal["whip", "zoom", "flash", "glitch", "shake"]
+    start_ms: int = Field(ge=0)
+    end_ms: int = Field(gt=0)
+    lead_ms: int = Field(default=0, ge=0, le=5000)
+    strength: float = Field(default=1.0, ge=0.1, le=2.0)
+    direction: Literal["left", "right"] = "left"
+    approved: bool = True  # False = proposed automatically (shown in the AI colour)
+    note: str = ""
+
+
 class EffectOut(BaseModel):
     """An effects recipe for the editor's cards (effects/*.yaml)."""
 
@@ -237,6 +253,7 @@ class ReelPatch(BaseModel):
     captions: list[CaptionChunk] | None = None
     graphics: list[GraphicItem] | None = None
     camera: list[CameraMove] | None = None
+    fx: list[FxItem] | None = None
     in_ms: int | None = None
     out_ms: int | None = None
 
@@ -252,6 +269,7 @@ class ReelOut(BaseModel):
     captions: list[CaptionChunk] | None
     graphics: list[GraphicItem]
     camera: list[CameraMove] = Field(default_factory=list)
+    fx: list[FxItem] = Field(default_factory=list)
     variety: dict[str, Any] = Field(default_factory=dict)  # {reroll, recipe, fingerprint}
     changes: list[ChangeOut] = Field(default_factory=list)
     outputs: dict[str, Any]

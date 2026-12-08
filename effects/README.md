@@ -34,4 +34,8 @@ camera:
 flash: {at: [numbers], max: 2, color: white}   # at: numbers | stamps | graphics (YAML: nie „on”)
 fixed: {progress_bar: false, cta: "", breaking: false}  # cta = pasek na końcu z tym tekstem;
                                                         # breaking = pasek PILNE na start (1. zdanie)
+fx:                     # przejścia na cięciach surówki i wstrząs (w MP4 wypalone, w Resolve markery)
+  transitions: {whip: 2, flash: 1}   # rodzaje z wagami: whip, zoom, flash, glitch (brak = zwykłe cięcia)
+  share: 0.5            # część cięć z przejściem (rozłożone równo, min. 2,5 s odstępu)
+  shake: [numbers]      # wstrząs obrazu na wypowiedzianych liczbach (najwyżej 2 na rolkę)
 ```

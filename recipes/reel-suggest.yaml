@@ -19,4 +19,5 @@ steps:
       ranges: $params.ranges
       max_still_ms: $params.max_still_ms
       recorded_on: $params.recorded_on
+      seams: $params.seams
     weight: 1

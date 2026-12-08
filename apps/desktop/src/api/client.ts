@@ -23,6 +23,7 @@ type MarketFull = components["schemas"]["MarketIn"];
 export type MarketIn = Pick<MarketFull, "symbol" | "end"> & Partial<MarketFull>;
 export type GraphicItem = components["schemas"]["GraphicItem-Output"];
 export type CameraMove = components["schemas"]["CameraMove-Output"];
+export type FxItem = components["schemas"]["FxItem-Output"];
 export type Effect = components["schemas"]["EffectOut"];
 export type SuggestIn = Partial<components["schemas"]["SuggestIn"]>;
 export type ChangeSet = components["schemas"]["ChangeOut"];

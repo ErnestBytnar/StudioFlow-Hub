@@ -1764,6 +1764,96 @@ export interface components {
             updated_at: string | null;
         };
         /**
+         * FxItem
+         * @description An effect on the camera picture (ADR 0007 §3): a transition at a cut (whip, zoom, flash)
+         *     or a picture effect (glitch, shake). Reel time; the peak (the cut of a transition) is at
+         *     ``start_ms + lead_ms``. Burnt into the MP4, a marker in Resolve (it has its own transitions).
+         */
+        "FxItem-Input": {
+            /** Id */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "whip" | "zoom" | "flash" | "glitch" | "shake";
+            /** Start Ms */
+            start_ms: number;
+            /** End Ms */
+            end_ms: number;
+            /**
+             * Lead Ms
+             * @default 0
+             */
+            lead_ms: number;
+            /**
+             * Strength
+             * @default 1
+             */
+            strength: number;
+            /**
+             * Direction
+             * @default left
+             * @enum {string}
+             */
+            direction: "left" | "right";
+            /**
+             * Approved
+             * @default true
+             */
+            approved: boolean;
+            /**
+             * Note
+             * @default
+             */
+            note: string;
+        };
+        /**
+         * FxItem
+         * @description An effect on the camera picture (ADR 0007 §3): a transition at a cut (whip, zoom, flash)
+         *     or a picture effect (glitch, shake). Reel time; the peak (the cut of a transition) is at
+         *     ``start_ms + lead_ms``. Burnt into the MP4, a marker in Resolve (it has its own transitions).
+         */
+        "FxItem-Output": {
+            /** Id */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "whip" | "zoom" | "flash" | "glitch" | "shake";
+            /** Start Ms */
+            start_ms: number;
+            /** End Ms */
+            end_ms: number;
+            /**
+             * Lead Ms
+             * @default 0
+             */
+            lead_ms: number;
+            /**
+             * Strength
+             * @default 1
+             */
+            strength: number;
+            /**
+             * Direction
+             * @default left
+             * @enum {string}
+             */
+            direction: "left" | "right";
+            /**
+             * Approved
+             * @default true
+             */
+            approved: boolean;
+            /**
+             * Note
+             * @default
+             */
+            note: string;
+        };
+        /**
          * GraphicDefaults
          * @description Where and how new graphics appear (saved with the client's format).
          */
@@ -2608,6 +2698,8 @@ export interface components {
             graphics: components["schemas"]["GraphicItem-Output"][];
             /** Camera */
             camera: components["schemas"]["CameraMove-Output"][];
+            /** Fx */
+            fx: components["schemas"]["FxItem-Output"][];
             /** Variety */
             variety: {
                 [key: string]: unknown;
@@ -2634,6 +2726,8 @@ export interface components {
             graphics?: components["schemas"]["GraphicItem-Input"][] | null;
             /** Camera */
             camera?: components["schemas"]["CameraMove-Input"][] | null;
+            /** Fx */
+            fx?: components["schemas"]["FxItem-Input"][] | null;
             /** In Ms */
             in_ms?: number | null;
             /** Out Ms */

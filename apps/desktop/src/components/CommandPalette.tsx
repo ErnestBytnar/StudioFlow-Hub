@@ -64,6 +64,7 @@ export function CommandPalette() {
                   label: t("palette.cameraHere"),
                   fn: () => window.dispatchEvent(new Event("sf:camera-here")),
                 },
+                { label: t("palette.fxHere"), fn: () => window.dispatchEvent(new Event("sf:fx-here")) },
                 { label: t("palette.reroll"), fn: () => window.dispatchEvent(new Event("sf:reroll")) },
                 { label: t("palette.director"), fn: () => director(reelId, 0) },
                 ...(search.trim().length >= 3

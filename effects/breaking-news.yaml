@@ -22,3 +22,4 @@ camera:
   accents: [numbers, stamps, graphics]
 flash: {at: [numbers, stamps], max: 3, color: white}
 fixed: {progress_bar: true, breaking: true}
+fx: {transitions: {glitch: 3, flash: 1}, share: 0.5}

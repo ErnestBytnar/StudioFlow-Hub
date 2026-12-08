@@ -7,6 +7,7 @@ import {
   type CameraMove,
   type CaptionChunk,
   type CaptionStyle,
+  type FxItem,
   fileUrl,
   type GraphicItem,
   type Reel,
@@ -16,6 +17,7 @@ import { t } from "../i18n";
 import { cameraFrames } from "../lib/camera";
 import { chunkText, editChunkText } from "../lib/captions";
 import { stillGaps } from "../lib/dynamics";
+import { fxFrames } from "../lib/fx";
 import { defaultRegion, slots } from "../lib/geometry";
 import { formatMs, parseClockMs } from "../lib/time";
 import { type CutMedia, piecesOf, pieceZoom, reelLength, skipTo, toReel, toSource } from "../lib/timemap";
@@ -27,6 +29,7 @@ import { CameraPanel, newCameraMove } from "./CameraPanel";
 import { ChangesBar } from "./ChangesBar";
 import { DynamicsBar } from "./DynamicsBar";
 import { applyRecipe, EffectsPanel, reroll } from "./EffectsPanel";
+import { FxPanel, newFxItem } from "./FxPanel";
 import { GraphicsOverlay } from "./GraphicsOverlay";
 import { GraphicsPanel, graphicFromAsset } from "./GraphicsPanel";
 import { Library } from "./Library";
@@ -45,7 +48,13 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
   );
 }
 
-type Patch = { spec?: ReelSpec; captions?: CaptionChunk[]; graphics?: GraphicItem[]; camera?: CameraMove[] };
+type Patch = {
+  spec?: ReelSpec;
+  captions?: CaptionChunk[];
+  graphics?: GraphicItem[];
+  camera?: CameraMove[];
+  fx?: FxItem[];
+};
 
 function useDebouncedSave(reel: Reel) {
   const qc = useQueryClient();
@@ -171,8 +180,26 @@ function Editor({ reel }: { reel: Reel }) {
     },
     [save],
   );
+  const [fx, setFx] = useState<FxItem[]>(reel.fx ?? []);
+  const serverFx = JSON.stringify(reel.fx);
+  const lastServerFx = useRef(serverFx);
+  useEffect(() => {
+    // Adopt effects changed on the server (proposals, cuts), not our own echoes.
+    if (serverFx !== lastServerFx.current) {
+      lastServerFx.current = serverFx;
+      if (serverFx !== JSON.stringify(fx)) setFx(reel.fx ?? []);
+    }
+  }, [serverFx, reel.fx, fx]);
+  const updateFx = useCallback(
+    (next: FxItem[]) => {
+      setFx(next);
+      save({ fx: next });
+    },
+    [save],
+  );
   const fps = media.probe.fps ? media.probe.fps.num / media.probe.fps.den : 25;
   const cameraPreview = useMemo(() => cameraFrames(camera, fps), [camera, fps]);
+  const fxPreview = useMemo(() => fxFrames(fx, fps), [fx, fps]);
   const [selectedGfx, setSelectedGfx] = useState<string | null>(null);
   const [libraryOpen, setLibraryOpen] = useState(false);
   const { data: allAssets = [] } = useQuery({ queryKey: ["assets", "all"], queryFn: () => api.assets() });
@@ -278,6 +305,11 @@ function Editor({ reel }: { reel: Reel }) {
     [lengthMs, seams, graphics, camera, spec.graphics.max_still_ms],
   );
   const rerollNow = useCallback(() => reroll(reel.id, spec), [reel.id, spec]);
+  const addFxHere = useCallback(
+    () =>
+      updateFx([...fx, newFxItem("whip", timeMs(), seams, lengthMs)].sort((a, b) => a.start_ms - b.start_ms)),
+    [fx, timeMs, seams, lengthMs, updateFx],
+  );
   const addCameraHere = useCallback(
     () =>
       updateCamera([...camera, newCameraMove(timeMs(), lengthMs)].sort((a, b) => a.start_ms - b.start_ms)),
@@ -294,6 +326,9 @@ function Editor({ reel }: { reel: Reel }) {
       } else if (e.code === "KeyZ" && !typing && !e.ctrlKey && !e.metaKey && !e.altKey) {
         e.preventDefault();
         addCameraHere();
+      } else if (e.code === "KeyT" && !typing && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        e.preventDefault();
+        addFxHere();
       } else if (e.code === "KeyR" && !typing && !e.ctrlKey && !e.metaKey && !e.altKey) {
         e.preventDefault();
         rerollNow();
@@ -302,15 +337,17 @@ function Editor({ reel }: { reel: Reel }) {
     const onRecipe = (e: Event) => applyRecipe(reel.id, spec, (e as CustomEvent<string>).detail, updateSpec);
     window.addEventListener("keydown", onKey);
     window.addEventListener("sf:camera-here", addCameraHere);
+    window.addEventListener("sf:fx-here", addFxHere);
     window.addEventListener("sf:reroll", rerollNow);
     window.addEventListener("sf:recipe", onRecipe);
     return () => {
       window.removeEventListener("keydown", onKey);
       window.removeEventListener("sf:camera-here", addCameraHere);
+      window.removeEventListener("sf:fx-here", addFxHere);
       window.removeEventListener("sf:reroll", rerollNow);
       window.removeEventListener("sf:recipe", onRecipe);
     };
-  }, [togglePlay, addCameraHere, rerollNow, reel.id, spec, updateSpec]);
+  }, [togglePlay, addCameraHere, addFxHere, rerollNow, reel.id, spec, updateSpec]);
 
   const seek = (ms: number) => {
     const v = videoRef.current;
@@ -457,6 +494,7 @@ function Editor({ reel }: { reel: Reel }) {
                 srcH={srcH}
                 zoomAt={(ms) => pieceZoom(ms, pieces, spec.cut_zoom ?? 1)}
                 camera={cameraPreview}
+                fx={fxPreview}
                 fps={fps}
               />
             </GraphicsOverlay>
@@ -544,6 +582,15 @@ function Editor({ reel }: { reel: Reel }) {
           clockMs={clock}
           lengthMs={lengthMs}
           onChange={updateCamera}
+          onSeek={seek}
+        />
+
+        <FxPanel
+          fx={fx}
+          seams={seams}
+          clockMs={clock}
+          lengthMs={lengthMs}
+          onChange={updateFx}
           onSeek={seek}
         />
 

@@ -274,3 +274,21 @@ def test_fear_and_greed_of_the_recording_day():
     g = next(g for g in items if g["template"] == "fear_greed")
     assert g["params"]["value"] == 71 and g["params"]["date"] == "7.12.2025" and g["start_ms"] == 680
     assert not any(g["template"] == "fear_greed" for g in director.plan(talk, coins(), LAYOUT, 20000))
+
+
+def test_transitions_go_on_cuts_spread_out_and_numbers_shake():
+    st = director.style_of(recipe("hype"))
+    seams = [500, 3000, 4000, 7000, 11000, 15000, 19500]
+    items = director.plan(TA, coins(), LAYOUT, 20000, style=st)
+    fx = director.fx_plan(seams, items, 20000, style=st)
+    cuts = [x for x in fx if x["kind"] != "shake"]
+    peaks = [x["start_ms"] + x["lead_ms"] for x in cuts]
+    # 500 and 19500 are too close to the edges, 4000 too close to 3000: 4 usable, 60 % of them -> 2.
+    assert set(peaks) <= {3000, 7000, 11000, 15000} and len(peaks) == 2 and peaks[0] == 3000
+    assert all(x["kind"] in ("flash", "whip", "zoom") for x in cuts)
+    shakes = [x for x in fx if x["kind"] == "shake"]
+    assert 1 <= len(shakes) <= 2 and all(x["end_ms"] - x["start_ms"] == 420 for x in shakes)
+    # The house style has plain cuts; a range limits the proposals to it.
+    assert director.fx_plan(seams, items, 20000) == []
+    only = director.fx_plan(seams, [], 20000, style=st, range_ms=(6000, 12000))
+    assert [x["start_ms"] + x["lead_ms"] for x in only] == [7000, 11000][: len(only)] and only

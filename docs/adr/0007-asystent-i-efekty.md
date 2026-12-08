@@ -1,6 +1,6 @@
 # ADR 0007: Asystent montażu, wyzwalacze z treści i efekty „wow”
 
-- Status: **przyjęta, w realizacji** (2026-12-08). Kolejność wdrożenia w [`docs/plan-ulepszen.md`](../plan-ulepszen.md) §7. Zrobione: sesje E1 (kamera, błysk), E2 (przepisy, różnorodność, puste miejsca), E3 (`ReelOps@1`, zestawy zmian, asystent z parserem „Bez AI” i zapytaniem do AI, „Dopracuj z AI”) E7 (licznik, piktogramy, pasek PILNE, dekoracje słów), E5 (data nagrania, `sf.market`, szablon `chart_ta` z MACD/RSI) i E6 (propozycje AT z wypowiedzi z samoczynnym pobieraniem świec, Fear & Greed); E4 (dźwięki) czeka na odpowiedź brata; szczegóły w §13.
+- Status: **przyjęta, w realizacji** (2026-12-08). Kolejność wdrożenia w [`docs/plan-ulepszen.md`](../plan-ulepszen.md) §7. Zrobione: sesje E1 (kamera, błysk), E2 (przepisy, różnorodność, puste miejsca), E3 (`ReelOps@1`, zestawy zmian, asystent z parserem „Bez AI” i zapytaniem do AI, „Dopracuj z AI”) E7 (licznik, piktogramy, pasek PILNE, dekoracje słów), E5 (data nagrania, `sf.market`, szablon `chart_ta` z MACD/RSI) E6 (propozycje AT z wypowiedzi z samoczynnym pobieraniem świec, Fear & Greed) i E9 (przejścia na cięciach, glitch i wstrząs: wypalone w MP4, markery w Resolve); E4 (dźwięki) czeka na odpowiedź brata; szczegóły w §13.
 - Data: 2026-12-08
 - Powiązane: [ADR 0002](0002-grafiki-v1.md) (biblioteka), [ADR 0003](0003-clip-radar-autopilot-llm.md) (LLM, koszty), [ADR 0004](0004-grafiki-v2-motion.md) (silnik motion), [ADR 0005](0005-napisy-kinetyczne.md) (napisy), [ADR 0006](0006-surowka-do-rolki.md) (cięcia, timemap)
 - Zastępuje zapowiadany osobny ADR o przebitkach (plan, Q5): źródła, licencje i wycinanie tła opisuje tu §9 i §11.
@@ -381,6 +381,24 @@ Dlatego:
 **Odstępstwa od projektu:** schemat `ReelOps@1` jest w rdzeniu, nie w SDK (SDK nie ma zależności od Pydantic, a operacje stosuje tylko rdzeń). Nie ma wtyczki `sf.assist`: prompt składa rdzeń z szablonu w `prompts/` (jak test AI), a LLM wołany jest przez możliwość `llm.structured@1`, więc niezmiennik „bez logiki AI w rdzeniu” zostaje. `assist.resolve@1` niepotrzebne: kotwice i parametry rozwiązuje deterministyczny kod zestawów zmian. „Zapisz jako przepis” zastąpiły zapisane polecenia (przepis z kilku poleceń wróci, gdy przepisy dostaną operacje, E8).
 
 **Odłożone z E3:** operacje `cut` (A7 z planu §5), `sfx` i `style` (w sesjach, które je wprowadzają), dane rynkowe w poleceniach („pokaż MACD”, `market.ohlc@1`), osobny prompt reżysera `reel-director@1` (na razie tryb w `reel-assist@1`) i zbiór 40 poleceń testowych od brata (dla-brata §8).
+
+**Sesja E9 (2026-12-09): przejścia na cięciach, glitch i wstrząs** [Z]
+
+- Warstwa `fx` w rolce (`FxItem`: `kind` whip/zoom/flash/glitch/shake, `start_ms`, `end_ms`, `lead_ms` = szczyt, czyli cięcie przejścia, `strength` 0,1–2, `direction` dla whipa, `approved`, `note`), kolumna `reels.fx` (migracja 0008). Czas rolki; po zmianie cięć przelicza ją `timemap.remap_graphics`, jak kamerę.
+- Wspólna krzywa: `fx_frames`/`fx_values` w `studioflow_sdk.reel_otio` i `lib/fx.ts` (wspólne wektory testowe), wyrażenia FFmpeg z tych samych wzorów (`fx_exprs`; test liczy je w Pythonie i porównuje z wektorami). Przed szczytem efekt narasta (u²), po nim wygasa ((1−v)²). Przejścia są **bez zakładki** (§3): długość rolki, cięcia i napisy się nie zmieniają.
+- **Zmiana wobec §2/§3**: efekty nie są klipami roli `fx` na osobnej ścieżce OTIO, tylko listą w metadanych timeline'u (`studioflow.fx`, przyciągnięte do klatek). Nie mają własnych plików, a pusty klip bez mediów mógłby wywrócić most i inne programy. `read_plan` zwraca je jako `plan["fx"]`.
+- Render ekspresowy (wtyczka `reel` 1.8.0): każdy efekt działa na kopii złożonego obrazu kamery przyciętej do swoich klatek (`trim`), nałożonej tylko na ten czas. Grafiki i napisy są nad efektami i się nie ruszają. Realizacja:
+  - whip: rozmycie poziome (`avgblur`) i przesunięcie, z drugą kopią w luce;
+  - zoom: `scale` z `eval=frame` i wycięcie środka;
+  - błysk: `eq=brightness` zależne od czasu;
+  - wstrząs i glitch: obraz powiększony o 14% i przesuwany; glitch dodaje `rgbashift`.
+  - Test: poza efektami klatki MP4 = źródło, szczyt zoomu = wycięcie z tej samej krzywej, whip wyraźnie zmienia obraz. Kontrola wzrokowa klatek.
+- **Resolve**: efekty nie są wstawiane (Resolve ma lepsze natywne przejścia, zasada „nie dubluj”). Most dostaje marker w kolorze Sand na cięciu („Przejście: whip” itd.) z notatką, że w MP4 efekt jest wypalony.
+- **Reżyser** (`graphics.suggest@2`, wtyczka 2.6.0, nowe wejście `seams`: cięcia surówki w ms rolki, liczy je rdzeń): przepis ma sekcję `fx` (`transitions`: rodzaje z wagami, `share`: część cięć, `shake: [numbers]`). Przejścia rozkładane równo po cięciach z min. 2,5 s odstępu, nie bliżej niż 1 s od początku i końca, bez dwóch tych samych rodzajów z rzędu, kierunek whipa losowany z ziarnem. Wstrząs (420 ms, najwyżej 2) na wypowiedzianych liczbach, z dala od przejść. Hype: błysk, whip, zoom na 60% cięć i wstrząs na liczbach; Breaking news: glitch i błysk na połowie cięć. Styl domowy: zwykłe cięcia.
+- Rdzeń przyjmuje propozycje efektów jak ruchy kamery (niezatwierdzone zastępowane, zatwierdzone zostają, bez nakładania); do renderu idą tylko zatwierdzone.
+- UI: sekcja „Przejścia i efekty” (rodzaj, „+ Dodaj” w miejscu odtwarzania z przyciąganiem przejścia do najbliższego cięcia w promieniu 1,5 s, siła 50/100/150%, kierunek whipa, zatwierdzanie, usuwanie), skrót `T` (whip na najbliższym cięciu), paleta `Ctrl+K`. Podgląd rysuje efekty na kanwie z tej samej krzywej (rozmycie whipa izotropowe, kolorowe duchy zamiast `rgbashift`: przybliżenie, ruch i czas jak w MP4).
+
+**Odłożone z E9:** efekty w zestawach zmian `ReelOps@1` i polecenia asystenta („daj whip na cięciu”), nakładka „płynnie” w Resolve (wypalony klip na ścieżce nad warstwą, §3), dźwięki przejść (z E4), efekty jako zmiana obrazu w mierniku pustych miejsc (wstrząs i glitch poza cięciami).
 
 **Sesja E6 (2026-12-09): propozycje AT z wypowiedzi, Fear & Greed** [Z]
 

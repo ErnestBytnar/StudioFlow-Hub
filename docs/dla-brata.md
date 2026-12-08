@@ -210,6 +210,17 @@ W polu „Klient” możesz przypisać grafikę do klienta (np. jego logo). Pust
 
 Render grafik korzysta z **Microsoft Edge** (jest w każdym Windows; Hub otwiera go bez okna). Jeśli w logu zobaczysz „Nie znaleziono przeglądarki Microsoft Edge”, zaktualizuj Edge. Po aktualizacji Huba `StudioFlow.bat` sam przebuduje interfejs (ok. 1 min), bo silnik grafik jest jego częścią.
 
+### Przejścia i efekty (od 2026-12-09)
+
+W edytorze rolki, pod „Kamerą”, jest sekcja **„Przejścia i efekty”**:
+
+- **Whip** (szybkie przesunięcie z rozmyciem), **Zoom**, **Błysk**, **Glitch** (rozszczepienie kolorów i drganie) i **Wstrząs**.
+- Wybierz rodzaj i kliknij **„+ Dodaj”**: przejście samo staje na najbliższym cięciu (do 1,5 s od miejsca odtwarzania). Klawisz **T** dodaje whip na najbliższym cięciu. Wstrząs, glitch i błysk możesz dać też w dowolnym miejscu.
+- Siła 50/100/150%, przy whipie strzałka zmienia kierunek.
+- Przepisy **Hype** (błysk, whip, zoom i wstrząs na liczbach) i **Breaking news** (glitch, błysk) proponują przejścia same po „Zaproponuj”, ale tylko w rolce z cięciami (np. po „Wytnij pauzy” w surówce). Propozycje są fioletowe, do renderu idą zatwierdzone.
+- W **MP4** efekty są wypalone. Grafiki i napisy się nie ruszają, czas rolki się nie zmienia.
+- W **Resolve** Hub ich nie wstawia, bo Resolve ma lepsze przejścia. Na timeline'ie są markery w kolorze **Sand** („Przejście: whip” itd.): wstaw tam swoje przejście albo efekt.
+
 ## 5. Praca z Resolve
 
 - Timeline od Huba ma w nazwie `· SF xxxxxx`. Każda zmiana w Hubie (kadry, napisy, zakres) tworzy po wysłaniu **nowy** timeline z innym kodem. Poprzednia wersja zostaje nietknięta.
@@ -293,6 +304,7 @@ Po pierwszych dniach pracy daj znać:
 - [ ] **Dźwięki — pytanie przed kolejnym krokiem:** czy Twoi klienci (Klein, MaxData, Marek) chcą w rolkach **dźwięków efektów** (pop przy wejściu grafiki, „whoosh” przy zbliżeniu, tykanie przy liczniku, uderzenie przy błysku)? Jeśli tak, to u którego klienta i jak głośno (ledwo słyszalne czy wyraźne)? Od odpowiedzi zależy, czy to robię.
 - [ ] **Nowe szablony:** wypróbuj licznik, piktogramy i pasek PILNE (przepis „Breaking news”) w 2–3 rolkach. Czy licznik nie trwa za długo (ok. 1,5 s)? Czy piktogramy wyglądają jak u MaxData (jeśli nie, zrzut ekranu ich rolki)? Czy dekoracje słów w napisach (kółko, podkreślenie, zakreślacz, emoji) są czytelne na telefonie?
 - [ ] **Świece AT i czas nagrania:** zrób „Świece AT” dla 2–3 rolek (ze streamu i z pliku z aparatu). Czy wykres kończy się na tej minucie, o której mówi prowadzący (porównaj z TradingView)? Przy pliku z aparatu: czy godzina się zgadza, czy przesunięta o 1 h (zegar aparatu)? Napisz, ile wynosi przesunięcie. Czy klienci używają MACD/RSI, czy innych wskaźników (średnie, Fibo)? Czy „Zaproponuj” dodaje wykres AT tam, gdzie trzeba (i nie tam, gdzie nie trzeba)? Jakich słów AT używają prowadzący, a Hub ich nie łapie? Czy zegar Fear & Greed pasuje do stylu klientów?
+- [ ] **Przejścia:** zrób 2–3 rolki z cięciami w przepisie Hype albo Breaking news. Czy przejścia w MP4 wyglądają dobrze (whip nie za długi, glitch nie za mocny)? Których rodzajów używają Twoi klienci, a których nie? Czy w Resolve wolisz markery i własne przejścia, czy żeby Hub wstawiał gotowy klip z efektem nad cięciem?
 - [ ] **Asystent — 40 poleceń:** zapisz (w notatniku) ok. 40 poleceń, które naprawdę wydajesz przy montażu rolek klientów, tak jak byś je powiedział („daj tu zoom”, „wywal tę drugą plakietkę”…). Wypróbuj je w polu „Powiedz, co zmienić…” i odeślij listę z dopiskiem przy każdym: „Bez AI” / „AI dobrze” / „AI źle” / „nie zrozumiał”. Z tego rozbuduję parser, żeby najczęstsze polecenia nie kosztowały nic.
 - [ ] **Dopracuj z AI:** na 2–3 gotowych rolkach kliknij „✨ Dopracuj z AI” (z Gemini i, jeśli masz klucz, z Claude). Czy propozycje coś wnoszą, czy tylko zaśmiecają? Ile z nich zatwierdziłeś?
 - [ ] **Puste miejsca:** czy pomarańczowe fragmenty to rzeczywiście nudne momenty? Jaki próg pasuje każdemu klientowi? Czy „Wypełnij” robi z nich coś sensownego?

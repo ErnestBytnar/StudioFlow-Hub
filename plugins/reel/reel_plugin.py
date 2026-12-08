@@ -81,6 +81,49 @@ def build_measure_args(plan: dict[str, Any], post: list[str], target: float) -> 
             "-map", "[am]", "-f", "null", "-"]  # fmt: skip
 
 
+def fx_graph(fx: list[dict[str, Any]], fps: Fraction, w: int, h: int, last: str) -> tuple[list[str], str]:
+    """Effects on the composed camera picture (under graphics and captions): each one works on
+    a copy cut to its frames (``trim``) laid over the picture only while it lasts. The motion
+    comes from ``reel_otio.fx_exprs``, the same curves as the preview (``lib/fx.ts``)."""
+    graph: list[str] = []
+    half = Fraction(1, 2) / fps
+    for i, x in enumerate(fx):
+        e = timeline.fx_exprs(x, fps)
+        a, b = Fraction(x["start"]) / fps, Fraction(x["start"] + x["frames"]) / fps
+        trim = f"trim=start={float(a):.6f}:end={float(b):.6f}"
+        on = f"enable='between(t,{float(a + half):.6f},{float(b - half):.6f})'"
+        main, copy, out = f"fx{i}m", f"fx{i}c", f"fx{i}"
+        graph.append(f"[{last}]split[{main}][{copy}]")
+        kind, k = x["kind"], x["strength"]
+        if kind == "whip":
+            blur = max(1, round(timeline.FX_WHIP_BLUR * k * w))
+            d = e["dx"]
+            graph.append(f"[{copy}]{trim},avgblur=sizeX={blur}:sizeY=1,split[fx{i}a][fx{i}b]")
+            graph.append(f"[{main}][fx{i}a]overlay=x='{w}*{d}':y=0:eof_action=pass:{on}[fx{i}o]")
+            # The copy that fills the gap: the same frame one width further.
+            graph.append(f"[fx{i}o][fx{i}b]overlay=x='{w}*{d}+if(lt({d},0),{w},-{w})':y=0:eof_action=pass:{on}[{out}]")
+        else:
+            if kind == "zoom":
+                z = e["zoom"]
+                chain = (f"scale=w='2*ceil({w}*{z}/2)':h='2*ceil({h}*{z}/2)':eval=frame:flags=bicubic,"
+                         f"crop={w}:{h}:x='(iw-{w})/2':y='(ih-{h})/2'")  # fmt: skip
+            elif kind == "flash":
+                chain = f"eq=brightness='{e['flash']}':eval=frame"
+            else:  # shake, glitch: a slightly larger picture moved inside the frame
+                m = 1.14
+                sw, sh = 2 * round(w * m / 2), 2 * round(h * m / 2)
+                dy = e.get("dy", "0")
+                chain = (f"scale={sw}:{sh}:flags=bicubic,"
+                         f"crop={w}:{h}:x='(iw-{w})/2+{w}*{e['dx']}':y='(ih-{h})/2+{h}*{dy}'")  # fmt: skip
+                if kind == "glitch":
+                    r = max(1, round(timeline.FX_RGB * k * w / 1080))
+                    chain += f",rgbashift=rh=-{r}:bh={r}"
+            graph.append(f"[{copy}]{trim},{chain}[fx{i}x]")
+            graph.append(f"[{main}][fx{i}x]overlay=x=0:y=0:eof_action=pass:{on}[{out}]")
+        last = out
+    return graph, last
+
+
 def build_render_args(
     plan: dict[str, Any], *, lut: str | None = None, audio_post: list[str] | None = None
 ) -> tuple[list[str], list[str]]:
@@ -167,6 +210,8 @@ def build_render_args(
             when = f":enable='{enable}'" if enable else ""
             graph.append(f"[{last}][l{i}_{j}]overlay=x={s['x']}:y={s['y']}:eof_action=pass{when}[o{i}_{j}]")
             last = f"o{i}_{j}"
+    fx_lines, last = fx_graph(plan.get("fx") or [], fps, w, h, last)
+    graph.extend(fx_lines)
     for k, g in enumerate(plan.get("graphics", [])):
         inputs.append((g["path"], -1, k))  # keep input numbering shared with input_index()
         input_args.extend(["-i", g["path"]])
@@ -232,8 +277,10 @@ class ReelPlugin(Plugin):
         segments: list[list[int]] | None = None,
         markers: list[dict[str, Any]] | None = None,
         camera: list[dict[str, Any]] | None = None,
+        fx: list[dict[str, Any]] | None = None,
     ) -> dict[str, Any]:
-        """``camera``: camera moves in reel time (smooth zooms, ADR 0007). ``markers``: notes for
+        """``camera``: camera moves in reel time (smooth zooms, ADR 0007). ``fx``: transitions at
+        cuts and picture effects (whip, zoom, flash, glitch, shake) in reel time. ``markers``: notes for
         the editor in reel time (cuts, hook, unchecked captions), put on the timeline for Resolve.
         ``graphics``: clips from motion.render@1 (full frame, alpha, with start_frame); the clip
         with id "captions" is the caption layer and goes on the top track.
@@ -272,6 +319,7 @@ class ReelPlugin(Plugin):
             cut_zoom=float(spec.get("cut_zoom") or 1.0),
             markers=markers,
             camera=camera,
+            fx=fx,
         )
         otio_path = ctx.output_path("reel.otio")
         import opentimelineio as otio
