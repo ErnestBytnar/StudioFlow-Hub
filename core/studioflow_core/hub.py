@@ -17,6 +17,7 @@ from studioflow_core.recipes import load_recipes
 from studioflow_core.services import system
 from studioflow_core.services.ai import AiService
 from studioflow_core.services.assets import AssetService
+from studioflow_core.services.effects import load_effects
 from studioflow_core.services.formats import FormatService
 from studioflow_core.services.radar import RadarService
 from studioflow_core.services.reels import ReelService
@@ -64,6 +65,7 @@ class Hub:
         self.assets = AssetService(self.db, self.engine, self.bus, config.data_dir)
         self.reels.assets = self.assets
         self.reels.ui_dist = config.ui_dist
+        self.reels.effects = load_effects(config.effects_dir)
         self.keys = KeyStore(memory=config.memory_secrets)
         self.host.secret = self.keys.get
         self.ai = AiService(self.db, self.engine, self.router, self.settings, self.keys, config.data_dir / "scratch")

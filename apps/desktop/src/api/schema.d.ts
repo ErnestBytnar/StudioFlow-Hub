@@ -490,6 +490,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/effects": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Effects */
+        get: operations["effects_api_effects_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/storage": {
         parameters: {
             query?: never;
@@ -1469,6 +1486,36 @@ export interface components {
              */
             level: "ok" | "warn" | "critical";
         };
+        /**
+         * EffectOut
+         * @description An effects recipe for the editor's cards (effects/*.yaml).
+         */
+        EffectOut: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /**
+             * Icon
+             * @default
+             */
+            icon: string;
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            /**
+             * Temperature Min
+             * @default 0
+             */
+            temperature_min: number;
+            /**
+             * Order
+             * @default 100
+             */
+            order: number;
+        };
         /** FormatIn */
         FormatIn: {
             /** Client */
@@ -1538,6 +1585,24 @@ export interface components {
              * @default true
              */
             camera: boolean;
+            /**
+             * Recipe
+             * @description Przepis efektów (effects/<id>.yaml); pusty = styl domowy
+             * @default
+             */
+            recipe: string;
+            /**
+             * Temperature
+             * @description Spójny (0) ↔ Odważny (1)
+             * @default 0.3
+             */
+            temperature: number;
+            /**
+             * Max Still Ms
+             * @description Puste miejsce: tyle bez zmiany obrazu
+             * @default 3000
+             */
+            max_still_ms: number;
         };
         /**
          * GraphicDefaults
@@ -1588,6 +1653,24 @@ export interface components {
              * @default true
              */
             camera: boolean;
+            /**
+             * Recipe
+             * @description Przepis efektów (effects/<id>.yaml); pusty = styl domowy
+             * @default
+             */
+            recipe: string;
+            /**
+             * Temperature
+             * @description Spójny (0) ↔ Odważny (1)
+             * @default 0.3
+             */
+            temperature: number;
+            /**
+             * Max Still Ms
+             * @description Puste miejsce: tyle bez zmiany obrazu
+             * @default 3000
+             */
+            max_still_ms: number;
         };
         /**
          * GraphicItem
@@ -2067,6 +2150,10 @@ export interface components {
             graphics: components["schemas"]["GraphicItem-Output"][];
             /** Camera */
             camera: components["schemas"]["CameraMove-Output"][];
+            /** Variety */
+            variety: {
+                [key: string]: unknown;
+            };
             /** Outputs */
             outputs: {
                 [key: string]: unknown;
@@ -2310,6 +2397,33 @@ export interface components {
             last_cleanup: {
                 [key: string]: unknown;
             } | null;
+        };
+        /**
+         * SuggestIn
+         * @description Proposals for a reel. Without fields: the format's recipe and the reel's current variant.
+         */
+        SuggestIn: {
+            /**
+             * Recipe
+             * @description Przepis; pusty tekst = styl domowy, brak = z formatu
+             */
+            recipe?: string | null;
+            /** Temperature */
+            temperature?: number | null;
+            /**
+             * Reroll
+             * @description Przelosuj: nowe warianty przy tej samej treści
+             * @default false
+             */
+            reroll: boolean;
+            /**
+             * Ranges
+             * @description Tylko te fragmenty rolki [od, do] w ms (wypełnianie pustych miejsc)
+             */
+            ranges?: [
+                number,
+                number
+            ][] | null;
         };
         /** SystemOut */
         SystemOut: {
@@ -3629,7 +3743,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["SuggestIn"] | null;
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {
@@ -3638,6 +3756,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["JobOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    effects_api_effects_get: {
+        parameters: {
+            query?: {
+                token?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EffectOut"][];
                 };
             };
             /** @description Validation Error */

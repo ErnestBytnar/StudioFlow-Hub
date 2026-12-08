@@ -1,0 +1,31 @@
+# Przepisy efektów (ADR 0007 §9)
+
+Jeden plik = jeden przepis z panelu „Efekty” w edytorze rolki. Rdzeń tylko je wczytuje i przekazuje reżyserowi (`graphics.suggest@2`, `plugins/graphics/director.py`, `style_of`). Brak pola = styl domowy.
+
+```yaml
+id: hype                # = nazwa pliku
+name: Hype              # w UI
+icon: "🔥"
+description: …          # jedno zdanie dla montażysty
+order: 3                # kolejność kart
+temperature_min: 0.6    # najmniejsza odwaga wariantów (suwak w formacie może dać więcej)
+graphics:
+  per_graphic_s: 5      # mniej więcej jedna grafika na tyle sekund
+  min_gap_ms: 3000      # odstęp między grafikami
+  max_stamps: 2         # akcenty słów na rolkę
+  templates: [price_card, big_number, coin_badge, word_stamp, ranking, level_line]
+  levels: false         # „opór / wsparcie / cel” + liczba → linia poziomu
+variants:               # palety wejść/wyjść/ruchu w trakcie z wagami (najcięższa = styl domowy)
+  big_number: {anim_in: {zoom_blur: 4, pop: 2}}
+camera:
+  hook_push: 1.07       # najazd na hook (0 = bez)
+  punch: 1.18           # zbliżenie na akcentach (0 = bez)
+  per_move_s: 7
+  ease_in_ms: 260
+  ease_out_ms: 420
+  hold_ms: 700
+  target: speaker       # albo chart (w układzie twarz + wykres)
+  accents: [numbers, stamps, graphics]
+flash: {at: [numbers], max: 2, color: white}   # at: numbers | stamps | graphics (YAML: nie „on”)
+fixed: {progress_bar: false, cta: ""}           # cta = pasek na końcu z tym tekstem
+```

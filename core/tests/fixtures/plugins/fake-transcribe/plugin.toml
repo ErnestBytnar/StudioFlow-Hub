@@ -1,7 +1,7 @@
 [plugin]
 id      = "test.fake-transcribe"
 name    = "Test: fake transcription"
-version = "1.0.0"
+version = "1.1.0"
 sdk     = ">=1.0,<2.0"
 runtime = "python-isolated"
 entry   = "fake_plugin:FakeTranscribe"
@@ -13,3 +13,7 @@ python = "3.12"
 capability = "transcribe@1"
 locality   = "local"
 resources  = { exclusive = "gpu" }
+
+[[provides]]
+capability = "graphics.suggest@2"
+locality   = "local"

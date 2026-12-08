@@ -1,0 +1,24 @@
+id: analiza-techniczna
+name: Analiza techniczna
+icon: "📈"
+description: Liczby i poziomy z wypowiedzi na wykresie, kamera najeżdża na wykres, spokojne wejścia.
+order: 1
+temperature_min: 0.0
+graphics:
+  per_graphic_s: 4.5
+  min_gap_ms: 2600
+  max_stamps: 1
+  templates: [level_line, price_card, big_number, coin_badge, word_stamp]
+  levels: true
+variants:
+  price_card: {anim_in: {wipe: 3, slide_right: 2}, anim_out: {fade: 3, slide_left: 1}}
+  big_number: {anim_in: {zoom_blur: 3, wipe: 2}, anim_out: {fade: 3, pop: 1}}
+camera:
+  hook_push: 1.05
+  punch: 1.15
+  per_move_s: 6
+  ease_in_ms: 420
+  ease_out_ms: 520
+  hold_ms: 900
+  target: chart
+  accents: [numbers, graphics]

@@ -15,6 +15,7 @@ import {
 import { t } from "../i18n";
 import { cameraFrames } from "../lib/camera";
 import { chunkText, editChunkText } from "../lib/captions";
+import { stillGaps } from "../lib/dynamics";
 import { defaultRegion, slots } from "../lib/geometry";
 import { formatMs, parseClockMs } from "../lib/time";
 import { type CutMedia, piecesOf, pieceZoom, reelLength, skipTo, toReel, toSource } from "../lib/timemap";
@@ -22,6 +23,8 @@ import { CAPTION_PRESETS, EMPHASIS_MODES } from "../motion/captions";
 import { CLIENT_LOOKS, type ClientLook } from "../motion/looks";
 import { useUi } from "../store";
 import { CameraPanel, newCameraMove } from "./CameraPanel";
+import { DynamicsBar } from "./DynamicsBar";
+import { applyRecipe, EffectsPanel, reroll } from "./EffectsPanel";
 import { GraphicsOverlay } from "./GraphicsOverlay";
 import { GraphicsPanel, graphicFromAsset } from "./GraphicsPanel";
 import { Library } from "./Library";
@@ -261,6 +264,12 @@ function Editor({ reel }: { reel: Reel }) {
     }
   }, [videoOk]);
 
+  const seams = useMemo(() => pieces.slice(1).map((p) => p.reelIn), [pieces]);
+  const dynamics = useMemo(
+    () => stillGaps(lengthMs, seams, graphics, camera, spec.graphics.max_still_ms ?? 3000),
+    [lengthMs, seams, graphics, camera, spec.graphics.max_still_ms],
+  );
+  const rerollNow = useCallback(() => reroll(reel.id, spec), [reel.id, spec]);
   const addCameraHere = useCallback(
     () =>
       updateCamera([...camera, newCameraMove(timeMs(), lengthMs)].sort((a, b) => a.start_ms - b.start_ms)),
@@ -277,15 +286,23 @@ function Editor({ reel }: { reel: Reel }) {
       } else if (e.code === "KeyZ" && !typing && !e.ctrlKey && !e.metaKey && !e.altKey) {
         e.preventDefault();
         addCameraHere();
+      } else if (e.code === "KeyR" && !typing && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        e.preventDefault();
+        rerollNow();
       }
     };
+    const onRecipe = (e: Event) => applyRecipe(reel.id, spec, (e as CustomEvent<string>).detail, updateSpec);
     window.addEventListener("keydown", onKey);
     window.addEventListener("sf:camera-here", addCameraHere);
+    window.addEventListener("sf:reroll", rerollNow);
+    window.addEventListener("sf:recipe", onRecipe);
     return () => {
       window.removeEventListener("keydown", onKey);
       window.removeEventListener("sf:camera-here", addCameraHere);
+      window.removeEventListener("sf:reroll", rerollNow);
+      window.removeEventListener("sf:recipe", onRecipe);
     };
-  }, [togglePlay, addCameraHere]);
+  }, [togglePlay, addCameraHere, rerollNow, reel.id, spec, updateSpec]);
 
   const seek = (ms: number) => {
     const v = videoRef.current;
@@ -371,6 +388,7 @@ function Editor({ reel }: { reel: Reel }) {
                 />
               )}
             </SourceStage>
+            <DynamicsBar reelId={reel.id} lengthMs={lengthMs} dynamics={dynamics} onSeek={seek} />
             {!videoOk && <p className="mt-1 text-xs text-warn">{t("editor.noVideo")}</p>}
             {videoOk && (
               <div className="mt-2 flex items-center gap-3">
@@ -496,6 +514,13 @@ function Editor({ reel }: { reel: Reel }) {
         </section>
 
         <PictureSound spec={spec} onChange={updateSpec} />
+
+        <EffectsPanel
+          reelId={reel.id}
+          spec={spec}
+          variant={Number(reel.variety?.reroll ?? 0)}
+          onSpec={updateSpec}
+        />
 
         <CameraPanel
           reelId={reel.id}

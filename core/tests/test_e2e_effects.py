@@ -1,0 +1,79 @@
+"""Effect recipes, rerolls, the client's memory and filling a still stretch (ADR 0007, session E2).
+
+The graphics plan comes from a fake plugin that echoes what the core sent (the real one asks
+CoinGecko); the director itself is tested in plugins/graphics."""
+
+import pytest
+from fastapi.testclient import TestClient
+from studioflow_sdk.testing import find_tools, make_test_video
+
+from studioflow_core.api.app import create_app
+from studioflow_core.config import Config
+from studioflow_core.hub import Hub
+from tests.test_e2e_reel import FIXTURES, idle, wait
+
+pytestmark = pytest.mark.skipif("ffmpeg" not in find_tools(), reason="tools not downloaded")
+
+
+@pytest.fixture
+def client(tmp_path):
+    cfg = Config(
+        data_dir=tmp_path / "data",
+        token="t",  # noqa: S106 - test session token
+        extra_plugin_dirs=[FIXTURES],
+        provider_preferences={"transcribe@1": "test.fake-transcribe", "graphics.suggest@2": "test.fake-transcribe"},
+    )
+    hub = Hub(cfg)
+    hub.settings.put(hub.settings.get().model_copy(update={"workspace": str(tmp_path / "Wyniki ąę")}))
+    with TestClient(create_app(hub), headers={"Authorization": "Bearer t"}) as c:
+        yield c
+
+
+def suggest(client, rid, body=None):
+    r = client.post(f"/api/reels/{rid}/suggest-graphics", json=body)
+    assert r.status_code == 200, r.text
+    idle(client)
+    return client.get(f"/api/reels/{rid}").json()
+
+
+def test_recipes_reroll_memory_and_fill(client, tmp_path):
+    effects = client.get("/api/effects").json()
+    assert [e["id"] for e in effects][:3] == ["analiza-techniczna", "breaking-news", "hype"] and len(effects) == 6
+    assert all(e["name"] and e["description"] for e in effects)
+
+    fmt = client.post("/api/formats", json={"client": "Klein", "name": "Rolki"}).json()
+    rids = []
+    for n in range(2):
+        src = make_test_video(tmp_path / f"Klein ą {n}" / "fragment.mp4", seconds=4)
+        reel = client.post("/api/reels", json={"source": {"kind": "file", "path": str(src)}, "format_id": fmt["id"]})
+        reel = wait(client, reel.json()["id"], lambda r: r["status"] in ("ready", "failed"))
+        assert reel["status"] == "ready", reel
+        rids.append(reel["id"])
+    first, rid = rids
+
+    assert client.post(f"/api/reels/{rid}/suggest-graphics", json={"recipe": "nie-ma"}).status_code in (400, 422)
+    reel = suggest(client, first, {"recipe": "hype"})
+    assert reel["variety"]["recipe"] == "hype" and reel["variety"]["fingerprint"]["recipe"] == "hype"
+
+    # The second reel of the client: the first one's look is remembered; Hype raises the boldness.
+    reel = suggest(client, rid, {"recipe": "hype", "temperature": 0.1})
+    g = reel["graphics"][0]
+    assert (g["anim_in"], g["idle"], g["approved"]) == ("zoom_blur", "pulse", False)
+    assert g["note"] == "T=0.60 recent=1" and reel["variety"]["reroll"] == 0
+    assert [(c["start_ms"], c["approved"]) for c in reel["camera"]] == [(500, False)]
+
+    # Reroll: a new variant replaces the proposals; approved items stay.
+    reel["graphics"][0]["approved"] = True
+    assert client.patch(f"/api/reels/{rid}", json={"graphics": reel["graphics"]}).status_code == 200
+    reel = suggest(client, rid, {"reroll": True})
+    assert reel["variety"]["reroll"] == 1 and reel["variety"]["recipe"] == ""  # the format has no recipe
+    assert [(x["anim_in"], x["approved"]) for x in reel["graphics"]] == [("zoom_blur", True)]  # same moment: kept
+    assert len(reel["camera"]) == 1
+
+    # Filling a still stretch: proposals only there, everything else untouched.
+    reel = suggest(client, rid, {"ranges": [[2000, 3800]]})
+    assert sorted((x["start_ms"], x["approved"]) for x in reel["graphics"]) == [(500, True), (2100, False)]
+    assert sorted(c["start_ms"] for c in reel["camera"]) == [500, 2100]
+    assert reel["variety"]["reroll"] == 1  # filling does not count as a reroll
+    bad = client.post(f"/api/reels/{rid}/suggest-graphics", json={"ranges": [[3000, 2000]]})
+    assert bad.status_code in (400, 422)

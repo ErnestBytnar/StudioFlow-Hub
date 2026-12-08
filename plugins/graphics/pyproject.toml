@@ -5,7 +5,7 @@ requires-python = "==3.12.*"
 dependencies = ["studioflow-sdk", "pillow>=11", "resvg-py>=0.2", "truststore>=0.10"]
 
 [dependency-groups]
-dev = ["pytest>=8.3"]
+dev = ["pytest>=8.3", "pyyaml>=6"]
 
 [tool.uv.sources]
 studioflow-sdk = { path = "../../sdk/python", editable = true }

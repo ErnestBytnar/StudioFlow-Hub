@@ -19,7 +19,7 @@ from studioflow_core.db.models import Format, Job, Reel
 from studioflow_core.db.session import Database
 from studioflow_core.events import EventBus
 from studioflow_core.jobs.engine import JobEngine
-from studioflow_core.schemas import CaptionStyle, ReelCreate, ReelOut, ReelPatch, ReelSpec
+from studioflow_core.schemas import CaptionStyle, ReelCreate, ReelOut, ReelPatch, ReelSpec, SuggestIn
 from studioflow_core.services import timemap
 from studioflow_core.services.settings import SettingsService
 from studioflow_core.services.system import ensure_space
@@ -50,6 +50,7 @@ def reel_to_out(r: Reel) -> ReelOut:
         captions=r.captions,
         graphics=r.graphics or [],
         camera=r.camera or [],
+        variety=r.variety or {},
         outputs=r.outputs or {},
         created_at=r.created_at.isoformat() if r.created_at else None,
         updated_at=r.updated_at.isoformat() if r.updated_at else None,
@@ -225,6 +226,7 @@ class ReelService:
         self.db, self.engine, self.bus, self.settings, self.data_dir = db, engine, bus, settings, data_dir
         self.assets: AssetService | None = None  # set by the Hub (avoids an import cycle)
         self.ui_dist: Path | None = None  # UI build with the motion engine page (set by the Hub)
+        self.effects: dict[str, dict[str, Any]] = {}  # effects/*.yaml (set by the Hub)
         engine.when_done("reel-suggest", self._suggested)
         engine.when_done("reel-prepare", self._prepared)
         engine.when_done("reel-render", self._rendered)
@@ -559,20 +561,46 @@ class ReelService:
             out.append(item)
         return sorted(out, key=lambda i: (i["start_ms"], i["id"]))
 
-    def suggest_graphics(self, reel_id: str) -> dict[str, Any]:
-        """Propose coin logos / topic icons at the moments they are mentioned (free, no LLM)."""
+    def suggest_graphics(self, reel_id: str, req: SuggestIn | None = None) -> dict[str, Any]:
+        """Graphics and camera proposals from what is said (free, no LLM), shaped by an effects
+        recipe and seeded variants. ``req.reroll``: new variants, same content; ``start_ms``/
+        ``ranges``: only those parts of the reel (filling still stretches)."""
+        req = req or SuggestIn()
         reel = self.get(reel_id)
         if reel.status != "ready" or not reel.media:
             raise ConflictError("Rolka nie jest jeszcze gotowa")
+        g = reel.spec.graphics
+        recipe_id = g.recipe if req.recipe is None else req.recipe
+        if recipe_id and recipe_id not in self.effects:
+            raise ValueError(f"Nie ma przepisu „{recipe_id}”")
+        recipe = self.effects.get(recipe_id) or {}
+        reroll = int((reel.variety or {}).get("reroll", 0)) + (1 if req.reroll else 0)
+        temperature = g.temperature if req.temperature is None else req.temperature
+        temperature = max(temperature, float(recipe.get("temperature_min") or 0))
+        ranges = None
+        if req.ranges is not None:
+            length = reel_length(reel.media)
+            if not req.ranges or any(a < 0 or a >= b or (length > 0 and b > length) for a, b in req.ranges):
+                raise ValueError("Zły fragment rolki")
+            ranges = [[a, b] for a, b in sorted(req.ranges)]
+        what = recipe.get("name") or "grafiki"
         return self.engine.submit(
             "reel-suggest",
-            title=f"Propozycje grafik: {reel.title}",
+            title=f"Propozycje ({what}): {reel.title}",
             owner=f"reel:{reel.id}",
             params={
                 "reel_id": reel.id,
                 **self._transcript_params(reel),
                 "topics": reel.spec.graphics.topics,
                 "camera": reel.spec.graphics.camera,
+                "recipe": recipe,
+                "recipe_id": recipe_id,
+                "reroll": reroll,
+                "seed": f"{reel.id}:{reroll}",
+                "temperature": temperature,
+                "recent": self._recent_looks(reel),
+                "ranges": ranges,
+                "max_still_ms": g.max_still_ms,
                 "layout": {
                     "layout": reel.spec.layout,
                     "split": reel.spec.split,
@@ -584,6 +612,20 @@ class ReelService:
             },
         )
 
+    def _recent_looks(self, reel: ReelOut, n: int = 10) -> list[dict[str, Any]]:
+        """Fingerprints of the client's latest reels (the director avoids repeating them)."""
+        if not reel.format_id:
+            return []
+        with self.db.session() as s:
+            fmt = s.get(Format, reel.format_id)
+            q = select(Reel.variety).where(Reel.id != reel.id)
+            if fmt is not None and fmt.client:
+                q = q.join(Format, Format.id == Reel.format_id).where(Format.client == fmt.client)
+            else:
+                q = q.where(Reel.format_id == reel.format_id)
+            rows = s.execute(q.order_by(Reel.created_at.desc()).limit(n * 3)).scalars().all()
+        return [v["fingerprint"] for v in rows if isinstance(v, dict) and v.get("fingerprint")][:n]
+
     def _suggested(self, job: Job) -> None:
         if job.status != "done" or not job.result or self.assets is None:
             reel_id = job.params.get("reel_id")
@@ -593,8 +635,13 @@ class ReelService:
         plan = job.result["steps"]["suggest"]
         reel = self.get(job.params["reel_id"])
         autopilot = bool((reel.source or {}).get("autopilot"))
-        # New proposals replace old ones; the radar's hook stays until removed by hand.
-        keep = [g.model_dump() for g in reel.graphics if g.approved or g.id == "hook"]
+        # New proposals replace old ones (in the range only, when filling); the radar's hook stays.
+        rng = job.params.get("ranges")
+
+        def replaced(start: int, approved: bool) -> bool:
+            return not approved and (rng is None or any(a <= start < b for a, b in rng))
+
+        keep = [g.model_dump() for g in reel.graphics if g.id == "hook" or not replaced(g.start_ms, g.approved)]
         logo_ids: dict[str, str] = {}
         for coin_id, logo in (plan.get("logos") or {}).items():
             asset = self.assets.find_by_key(logo["key"])
@@ -635,13 +682,13 @@ class ReelService:
                     "rotation": p.get("rotation", 0),
                     "anim_in": p["anim_in"],
                     "anim_out": p["anim_out"],
-                    "idle": "auto",
+                    "idle": p.get("idle", "auto"),
                     "approved": autopilot,
                     "note": p.get("note", ""),
                 }
             )
         # Camera: new proposals replace old ones, approved moves stay.
-        moves = [c.model_dump() for c in reel.camera if c.approved]
+        moves = [c.model_dump() for c in reel.camera if not replaced(c.start_ms, c.approved)]
         for c in plan.get("camera") or []:
             start, end = int(c["start_ms"]), int(c["end_ms"])
             if any(m["start_ms"] < end and start < m["end_ms"] for m in moves):
@@ -658,6 +705,9 @@ class ReelService:
                 return
             r.graphics = sorted(keep, key=lambda g: g["start_ms"])
             r.camera = sorted(moves, key=lambda c: c["start_ms"])
+            if rng is None:
+                r.variety = {"reroll": job.params.get("reroll", 0), "recipe": job.params.get("recipe_id", ""),
+                             "fingerprint": plan.get("fingerprint") or {}}  # fmt: skip
             self._publish(r)
         if autopilot:
             self._deliver(reel.id)

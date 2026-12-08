@@ -1,7 +1,7 @@
 # StudioFlow Hub – instrukcja dla brata
 
 > Dokument roboczy, uzupełniany przy każdej zmianie w Hubie. Gotowa wersja zostanie przekazana na końcu.
-> Ostatnia aktualizacja: 2026-12-08 (kamera: płynne zbliżenia na akcentach i najazd na hook, szablon „Błysk”; markery w Resolve: cięcia, hook, grafiki, napisy do sprawdzenia; transkrypcja bez CUDA, gdy biblioteki GPU się nie zainstalują).
+> Ostatnia aktualizacja: 2026-12-08 (przepisy efektów, „Przelosuj”, suwak „Spójny ↔ Odważny”, puste miejsca; kamera: płynne zbliżenia na akcentach i najazd na hook, szablon „Błysk”; markery w Resolve: cięcia, hook, grafiki, napisy do sprawdzenia; transkrypcja bez CUDA, gdy biblioteki GPU się nie zainstalują).
 
 ## 1. Jednorazowe przygotowanie
 
@@ -112,11 +112,11 @@ W polu „Klient” możesz przypisać grafikę do klienta (np. jego logo). Pust
    - **Duża liczba**: liczba z puenty („82k”, „+40%”, „3x”) wskakuje z rozmyciem, odlicza i ląduje z iskrami;
    - **Plakietka coina**: logo i ticker w szklanej plakietce;
    - **Strzałka z podpisem**: np. „TU ODBICIE” ze strzałką i kółkiem wokół miejsca na wykresie;
-   - **Linia poziomu**: opór, wsparcie albo cel z etykietą, rysuje się po wykresie;
    - **Tytuł na start**: hasło na pierwsze sekundy. Słowo w `*gwiazdkach*` dostaje kolor akcentu;
    - **Akcent słowa**: pieczątka typu „UWAGA”, „SPADKI”, „WZROSTY” z ikoną;
    - **Pasek z podpisem**: np. „Obserwuj po więcej”;
    - **Pasek postępu**: cienki pasek u góry przez całą rolkę;
+   - **Linia poziomu**: opór, wsparcie albo cel z etykietą, rysuje się po wykresie (przepis „Analiza techniczna” proponuje ją sam);
    - **Błysk**: krótki rozbłysk całego kadru (biały albo w kolorze marki) na cięciu albo mocnym słowie. Zostaw go krótkiego (ok. 0,3 s); „Siła” zmienia jasność;
    - **Ranking (lista 1–10)**, jak u Kleina:
      - u góry tytuł, z boku numery;
@@ -142,6 +142,27 @@ W polu „Klient” możesz przypisać grafikę do klienta (np. jego logo). Pust
    Propozycje są **fioletowe** i **nie trafią do renderu, dopóki ich nie zatwierdzisz** („Zatwierdź” albo „✓ Zatwierdź wszystkie”). Ponowne „Zaproponuj” zastępuje niezatwierdzone propozycje. Stare grafiki z wcześniejszej wersji (emoji) zostają, dopóki ich nie usuniesz (×).
 5. **„Styl grafik (marka klienta)”** (na dole sekcji): kolory (akcent, wzrost, spadek, tekst, tło kart), wygląd kart (szkło, pełne, neon, bez tła), czcionki, zaokrąglenie, poświata, cień. Zmiana od razu dotyczy wszystkich grafik rolki. **„Zaktualizuj format”** zapamięta styl dla klienta.
 6. **„Ustaw jako domyślne miejsce grafik”:** dotyczy obrazów z biblioteki. Zaznacz grafikę, ustaw ją, gdzie lubi dany klient, i kliknij ten przycisk. Potem „Zaktualizuj format” zapamięta to w formacie klienta.
+
+**Efekty** (prawy panel edytora, sekcja „Efekty”, nad kamerą). Cały wygląd rolki jednym kliknięciem.
+
+- **Karty przepisów.** Klik w kartę daje fioletowe propozycje grafik i kamery w tym stylu (jak „Zaproponuj”, ale z innym charakterem). Zatwierdzasz je jak zwykle.
+  - **Styl domowy**: jak dotąd.
+  - **Analiza techniczna**: „opór / wsparcie / cel” z liczbą („opór na 85 tysiącach”) rysuje **linię poziomu** na wykresie, a kamera najeżdża na wykres (w układzie twarz + wykres).
+  - **Breaking news**: błysk na liczbach i ostrzeżeniach, mocne zbliżenia, pasek postępu.
+  - **Hype**: grafika mniej więcej co 3 s, zbliżenie co 4 s, błysk na liczbach, na końcu „Obserwuj po więcej”.
+  - **Ekspert** (jak u Kleina): powolne, delikatne najazdy, płynne wejścia, bez błysków.
+  - **Explainer** (jak u MaxData): coś zmienia się co ok. 2 s, karty na przemian z lewej i z prawej.
+  - **Ranking / lista**: lista 1–10 i zbliżenie przy każdej pozycji.
+  To samo z klawiatury: `Ctrl+K` → „Przepis: Hype” itd.
+- **„🎲 Przelosuj”** (klawisz **R**): nowe warianty propozycji przy **tej samej treści i tych samych momentach**: inne wejścia i wyjścia, karty po drugiej stronie, lekko inny obrót i siła zbliżeń. Zatwierdzone rzeczy zostają. Każde „Przelosuj” daje kolejny wariant, a podgląd i render zawsze pokazują to samo.
+- **Suwak „Spójny ↔ Odważny”**: „Spójny” to zawsze styl domowy klienta (Przelosuj wtedy nic nie zmienia), „Odważny” losuje szeroko. Domyślnie 30%. Niektóre przepisy (Hype, Breaking news) same podnoszą odwagę.
+- Hub pamięta wygląd **10 ostatnich rolek klienta** i unika powtórek, żeby kolejne rolki nie wyglądały identycznie.
+- **Przepis i suwak zapisuje „Zaktualizuj format”**, a autopilot stosuje przepis z formatu sam.
+
+**Puste miejsca** (cienki pasek pod suwakiem filmu). Pomarańczowe fragmenty to miejsca, gdzie **obraz nie zmienia się dłużej niż próg** (cięcie, grafika i ruch kamery liczą się jako zmiana; propozycje dopiero po zatwierdzeniu). Obok: „Zmiana obrazu średnio co X s”.
+- Kliknij pomarańczowy fragment, żeby do niego przejść.
+- **„Wypełnij”** proponuje zbliżenia (na najdłuższych słowach) i grafiki **tylko w pustych miejscach**. Reszta rolki zostaje.
+- Próg ustawisz w „Efektach” („Puste miejsce po”, domyślnie 3 s). Dla MaxData raczej 2 s, dla Kleina 5 s.
 
 **Kamera** (prawy panel edytora, sekcja „Kamera”, nad grafikami). Rolka nie stoi w miejscu: kadr prowadzącego płynnie się przybliża na mocnych momentach.
 
@@ -236,6 +257,9 @@ Po pierwszych dniach pracy daj znać:
 - [ ] Czy rozpoznawanie mowy po polsku jest wystarczająco dokładne. Które słowa (nazwy coinów, giełd, nazwiska) wychodzą źle? Trafią do słownika.
 - [ ] Które czcionki, kolory i animacje napisów mają klienci. Najlepiej po jednej przykładowej rolce każdego klienta.
 - [ ] **Markery:** wyślij do Resolve rolkę po automatycznym cięciu. Czy markery cięć stoją na cięciach, a notatki są czytelne? Czy ich nie jest za dużo? Kolory pasują, czy wolisz inne?
+- [ ] **Przepisy:** wypróbuj każdy przepis na tej samej rolce Kleina, MaxData i Marka. Który pasuje do którego klienta? Co w przepisie jest „nie tak” (za gęsto, za mocne zbliżenia, złe wejścia)? Ustaw przepis w formacie klienta i daj znać, który wybrałeś.
+- [ ] **Przelosuj i suwak:** czy po kilku „R” warianty są ciekawsze, a nie przypadkowe? Przy jakim położeniu suwaka rolki klienta wyglądają jeszcze „jak jego”?
+- [ ] **Puste miejsca:** czy pomarańczowe fragmenty to rzeczywiście nudne momenty? Jaki próg pasuje każdemu klientowi? Czy „Wypełnij” robi z nich coś sensownego?
 - [ ] **Kamera:** kliknij „Zaproponuj” w 2–3 rolkach i zatwierdź zbliżenia. Czy trafiają w mocne słowa, czy jest ich za dużo albo za mało? Czy 118% to dobry „punch-in” dla Twoich klientów (Klein, MaxData, Marek)? Czy w MP4 ruch jest płynny, bez drgań? W Resolve: czy skok na osobnym klipie Ci pasuje, czy wolisz, żeby Hub od razu wstawiał klatki kluczowe?
 - [ ] Czy **grafiki w Resolve** stoją dokładnie tam, gdzie na podglądzie w Hubie, i pojawiają się w dobrym momencie.
 - [ ] Czy **propozycje grafik** trafiają w sedno. Których coinów lub słów brakuje, a co proponuje niepotrzebnie?

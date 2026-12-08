@@ -1,0 +1,16 @@
+id: ranking
+name: Ranking / lista
+icon: "🏆"
+description: Lista 1-10 z logo, które wlatuje na swoje miejsce, zbliżenie przy każdej pozycji.
+order: 6
+temperature_min: 0.0
+graphics:
+  per_graphic_s: 6
+  min_gap_ms: 3000
+  max_stamps: 1
+  templates: [ranking, big_number, coin_badge]
+camera:
+  hook_push: 1.06
+  punch: 1.12
+  per_move_s: 5
+  accents: [graphics, numbers]

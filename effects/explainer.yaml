@@ -1,0 +1,20 @@
+id: explainer
+name: Explainer
+icon: "💡"
+description: Gęsto jak u MaxData - coś zmienia się co 2 sekundy, karty na przemian z obu stron.
+order: 5
+temperature_min: 0.3
+graphics:
+  per_graphic_s: 2
+  min_gap_ms: 1600
+  max_stamps: 3
+variants:
+  coin_badge: {anim_in: {pop: 3, slide_up: 2, drop: 2}}
+  price_card: {anim_in: {slide_right: 3, wipe: 2, pop: 1}}
+camera:
+  hook_push: 1.06
+  punch: 1.14
+  per_move_s: 4
+  ease_in_ms: 300
+  ease_out_ms: 420
+  accents: [numbers, stamps, graphics]

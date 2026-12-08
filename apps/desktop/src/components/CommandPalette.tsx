@@ -3,11 +3,13 @@ import { Command } from "cmdk";
 import { api } from "../api/client";
 import { t } from "../i18n";
 import { useUi } from "../store";
+import { useEffects } from "./EffectsPanel";
 
 export function CommandPalette() {
   const { paletteOpen, setPalette, setView, focusNewReel, focusNewRadar, reelId, radarId, view, toggleJobs } =
     useUi();
   const qc = useQueryClient();
+  const { data: effects = [] } = useEffects();
   const run = (fn: () => void) => () => {
     setPalette(false);
     fn();
@@ -58,6 +60,11 @@ export function CommandPalette() {
                   label: t("palette.cameraHere"),
                   fn: () => window.dispatchEvent(new Event("sf:camera-here")),
                 },
+                { label: t("palette.reroll"), fn: () => window.dispatchEvent(new Event("sf:reroll")) },
+                ...[{ id: "", name: t("editor.effects.house") }, ...effects].map((e) => ({
+                  label: t("palette.recipe", { name: e.name }),
+                  fn: () => window.dispatchEvent(new CustomEvent("sf:recipe", { detail: e.id })),
+                })),
               ]
             : []),
         ].map((item) => (

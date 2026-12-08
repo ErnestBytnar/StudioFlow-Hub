@@ -12,6 +12,7 @@ import images
 import keywords
 import net
 from studioflow_sdk import Context, Plugin, PluginError, capability
+from variety import Chooser
 
 
 def _read_source(source: str) -> bytes:
@@ -73,8 +74,17 @@ class GraphicsPlugin(Plugin):
         stamps: bool = True,
         as_of: str = "",
         camera: bool = True,
+        recipe: dict[str, Any] | None = None,
+        seed: str = "",
+        temperature: float = 0.0,
+        recent: list[dict[str, Any]] | None = None,
+        ranges: list[list[int]] | None = None,
+        max_still_ms: int = 3000,
     ) -> dict[str, Any]:
-        """Graphics plan for the reel (templates, times, places) plus coin logos for the library."""
+        """Graphics plan for the reel (templates, times, places) plus coin logos for the library.
+        ``recipe``: an effects recipe (effects/*.yaml); ``seed`` and ``temperature``: variants
+        (0 = the house style); ``recent``: fingerprints of the client's recent reels;
+        ``ranges``: plan only these parts of the reel (filling still stretches)."""
         words = json.loads(Path(transcript_path).read_text(encoding="utf-8")).get("words", [])
         # Transcript times are relative to the transcribed range; move them to the reel's range.
         words = [{**w, "start_ms": w["start_ms"] - shift_ms, "end_ms": w["end_ms"] - shift_ms} for w in words]
@@ -84,7 +94,17 @@ class GraphicsPlugin(Plugin):
             "https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&order=market_cap_desc&per_page=150&page=1"
         )
         coins = [keywords.Coin(c["id"], c["symbol"], c["name"], c.get("image") or "") for c in market]
-        items = director.plan(words, coins, layout or {}, length_ms, stamps=stamps)
+        style = director.style_of(recipe)
+        chooser = Chooser(seed, temperature)
+        spans = [(int(a), int(b)) for a, b in ranges] if ranges else [None]
+        items = [
+            it
+            for rng in spans
+            for it in director.plan(
+                words, coins, layout or {}, length_ms, stamps=stamps, style=style, chooser=chooser, recent=recent,
+                range_ms=rng,
+            )
+        ]  # fmt: skip
         logos: dict[str, dict[str, Any]] = {}
         wanted = [
             (i, c) for i, it in enumerate(items) for c in [it.get("coin"), *it.get("logo_coins", {}).values()] if c
@@ -113,5 +133,14 @@ class GraphicsPlugin(Plugin):
                 "height": im.height,
                 "license": "logo projektu (znak towarowy)",
             }
-        moves = director.camera_plan(words, items, length_ms) if camera else []
-        return {"items": items, "logos": logos, "camera": moves}
+        moves: list[dict[str, Any]] = []
+        for rng in spans if camera else []:
+            mine = director.camera_plan(words, items, length_ms, style=style, chooser=chooser, layout=layout,
+                                        range_ms=rng)  # fmt: skip
+            if rng is not None:
+                busy = [t for it in items for t in (it["start_ms"], it["end_ms"])]
+                busy += [t for m in mine for t in (m["start_ms"], m["end_ms"])]
+                mine += director.fill_gap(words, rng, max_still_ms, busy, style=style)
+            moves += mine
+        return {"items": items, "logos": logos, "camera": moves,
+                "fingerprint": director.fingerprint(items, moves, style)}  # fmt: skip

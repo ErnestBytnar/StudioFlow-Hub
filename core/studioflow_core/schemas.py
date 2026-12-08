@@ -76,6 +76,9 @@ class GraphicDefaults(BaseModel):
     anim_out: AnimOut = "fade"
     topics: bool = Field(default=True, description="Proponuj też ikony tematyczne (rakieta, wzrost, uwaga…)")
     camera: bool = Field(default=True, description="Proponuj zbliżenia kamery na akcentach i najazd na hook")
+    recipe: str = Field(default="", description="Przepis efektów (effects/<id>.yaml); pusty = styl domowy")
+    temperature: float = Field(default=0.3, ge=0, le=1, description="Spójny (0) ↔ Odważny (1)")
+    max_still_ms: int = Field(default=3000, ge=1000, le=20000, description="Puste miejsce: tyle bez zmiany obrazu")
 
 
 class GraphicItem(BaseModel):
@@ -115,6 +118,28 @@ class CameraMove(BaseModel):
     focus_y: float | None = Field(default=None, ge=0, le=1)
     approved: bool = True  # False = proposed automatically (shown in the AI colour)
     note: str = ""
+
+
+class EffectOut(BaseModel):
+    """An effects recipe for the editor's cards (effects/*.yaml)."""
+
+    id: str
+    name: str
+    icon: str = ""
+    description: str = ""
+    temperature_min: float = 0
+    order: int = 100
+
+
+class SuggestIn(BaseModel):
+    """Proposals for a reel. Without fields: the format's recipe and the reel's current variant."""
+
+    recipe: str | None = Field(default=None, description="Przepis; pusty tekst = styl domowy, brak = z formatu")
+    temperature: float | None = Field(default=None, ge=0, le=1)
+    reroll: bool = Field(default=False, description="Przelosuj: nowe warianty przy tej samej treści")
+    ranges: list[tuple[int, int]] | None = Field(
+        default=None, max_length=50, description="Tylko te fragmenty rolki [od, do] w ms (wypełnianie pustych miejsc)"
+    )
 
 
 class OutputSize(BaseModel):
@@ -224,6 +249,7 @@ class ReelOut(BaseModel):
     captions: list[CaptionChunk] | None
     graphics: list[GraphicItem]
     camera: list[CameraMove] = Field(default_factory=list)
+    variety: dict[str, Any] = Field(default_factory=dict)  # {reroll, recipe, fingerprint}
     outputs: dict[str, Any]
     created_at: str | None
     updated_at: str | None

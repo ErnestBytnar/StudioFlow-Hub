@@ -1,3 +1,4 @@
+from itertools import pairwise
 from pathlib import Path
 
 import chart
@@ -111,3 +112,87 @@ def test_camera_punches_in_on_accents_with_rest_between():
     ]
     assert moves[1]["note"] == "Zbliżenie na „uwaga”" and all(m["target"] == "speaker" for m in moves)
     assert director.camera_plan(w[:2], [], 3000) == []  # too short for camera moves
+
+
+TA = words(("Bitcoin", 500), ("ma", 800), ("opór", 1500), ("na", 1800), ("85", 2100), ("tysiącach", 2400),
+           ("a", 6000), ("uwaga", 9500), ("solana", 12000), ("po", 12400), ("200", 12700), ("dolarów", 13000),
+           ("spadki", 19000), ("+40%", 26000))  # fmt: skip
+LAYOUT = {"layout": "face_chart", "split": 0.42, "order": "face_top", "caption_y": 0.40}
+
+
+def recipe(name):
+    import yaml
+
+    return yaml.safe_load((Path(__file__).parents[3] / "effects" / f"{name}.yaml").read_text(encoding="utf-8"))
+
+
+def test_house_style_does_not_change_with_the_seed():
+    a = director.plan(TA, coins(), LAYOUT, 30000, chooser=director.Chooser("r1:0", 0))
+    b = director.plan(TA, coins(), LAYOUT, 30000, chooser=director.Chooser("r1:5", 0))
+    assert a == b == director.plan(TA, coins(), LAYOUT, 30000)
+
+
+def test_reroll_changes_looks_not_moments():
+    plans = [director.plan(TA, coins(), LAYOUT, 30000, chooser=director.Chooser(f"r1:{n}", 0.8)) for n in range(6)]
+    times = {tuple((g["template"], g["start_ms"]) for g in p) for p in plans}
+    assert len(times) == 1  # same content at the same times
+    looks = {tuple((g["anim_in"], g["anim_out"], g["x"], g["rotation"]) for g in p) for p in plans}
+    assert len(looks) >= 4
+    again = director.plan(TA, coins(), LAYOUT, 30000, chooser=director.Chooser("r1:3", 0.8))
+    assert again == plans[3]  # deterministic: preview and render agree
+    for p in plans:  # never the same entrance twice in a row... unless the palette has one
+        ins = [g["anim_in"] for g in p]
+        assert all(x != y for x, y in pairwise(ins)) or len(set(ins)) < len(ins)
+
+
+def test_recent_reels_make_a_variant_less_likely():
+    ch = director.Chooser("s", 0.5)
+    palette = {"pop": 1, "fade": 1}
+    plain = sum(director.Chooser(f"s{i}", 0.5).pick("k", palette) == "pop" for i in range(400))
+    tired = sum(director.Chooser(f"s{i}", 0.5).pick("k", palette, recent=["pop"] * 4) == "pop" for i in range(400))
+    assert 160 < plain < 240 and tired < plain / 2
+    assert ch.pick("k", {"a": 1}) == "a"
+
+
+def test_technical_analysis_recipe_draws_levels_and_watches_the_chart():
+    st = director.style_of(recipe("analiza-techniczna"))
+    items = director.plan(TA, coins(), LAYOUT, 30000, style=st)
+    level = next(g for g in items if g["template"] == "level_line")
+    assert level["params"]["text"] == "OPÓR 85K" and level["params"]["kind"] == "resistance"
+    assert not any(g["template"] == "big_number" and g["at_ms"] == 2100 for g in items)  # the level took it
+    moves = director.camera_plan(TA, items, 30000, style=st, layout=LAYOUT)
+    assert {m["target"] for m in moves[1:]} == {"chart"} and moves[1]["zoom"] == 1.15
+    full = director.camera_plan(TA, items, 30000, style=st, layout={"layout": "full"})
+    assert {m["target"] for m in full} == {"speaker"}  # no chart panel to zoom into
+
+
+def test_hype_recipe_is_denser_with_flashes_and_a_call_to_action():
+    dense = words(*((f"+{n}%", 600 + n * 2200) for n in range(13)))
+    house = director.plan(dense, coins(), LAYOUT, 30000)
+    st = director.style_of(recipe("hype"))
+    items = director.plan(dense, coins(), LAYOUT, 30000, style=st, chooser=director.Chooser("x", 0.6))
+    accents = [g for g in items if "at_ms" in g]
+    assert len(house) == 6 and len(accents) == 10
+    flashes = [g for g in items if g["template"] == "flash"]
+    assert 1 <= len(flashes) <= 3 and all(f["end_ms"] - f["start_ms"] == 320 for f in flashes)
+    cta = next(g for g in items if g["template"] == "lower_third")
+    assert cta["params"]["title"] == "Obserwuj po więcej" and cta["end_ms"] == 30000 - 150
+    moves = director.camera_plan(dense, items, 30000, style=st)
+    assert len(moves) > len(director.camera_plan(dense, house, 30000))
+
+
+def test_ranking_places_get_a_punch_in_each():
+    item = {"template": "ranking", "start_ms": 1000, "end_ms": 29000, "at_ms": 2500, "note": "Ranking",
+            "params": {"entries": "9 Aster @1.5\n8 Toncoin @7\n7 Sui @13.5"}}  # fmt: skip
+    st = director.style_of(recipe("ranking"))
+    moves = director.camera_plan([], [item], 30000, style=st)
+    assert [m["start_ms"] for m in moves] == [0, 7740, 14240]  # the first place is inside the hook push
+
+
+def test_fill_breaks_a_still_stretch():
+    w = words(("tutaj", 10500), ("fundamentalnie", 12300), ("rynek", 14000), ("się", 15500), ("zmienia", 16200))
+    moves = director.fill_gap(w, (10000, 18000), 3000, [])
+    assert len(moves) == 2 and all(10000 <= m["start_ms"] < m["end_ms"] <= 18000 for m in moves)
+    edges = sorted({10000, 18000, *(t for m in moves for t in (m["start_ms"], m["end_ms"]))})
+    assert max(b - a for a, b in pairwise(edges)) <= 3000
+    assert moves[0]["note"] == "Ożywienie: „fundamentalnie”" or moves[1]["note"] == "Ożywienie: „fundamentalnie”"

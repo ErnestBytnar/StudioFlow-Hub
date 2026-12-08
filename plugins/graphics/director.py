@@ -12,9 +12,11 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
+from itertools import pairwise
 from typing import Any
 
 from keywords import Coin, coin_matcher, norm
+from variety import Chooser
 
 MIN_GAP_MS = 3000
 TAIL_MS = 1200
@@ -30,8 +32,8 @@ CAMERA_GAP_MS = 4000  # between the starts of two moves
 CAMERA_REST_MS = 1500  # still picture between two moves
 SECONDS_PER_MOVE = 7
 
-DURATION = {"price_card": 3200, "big_number": 2100, "coin_badge": 2300, "word_stamp": 1500}
-PRIORITY = {"price_card": 3, "big_number": 3, "coin_badge": 2, "word_stamp": 1}
+DURATION = {"price_card": 3200, "big_number": 2100, "coin_badge": 2300, "word_stamp": 1500, "level_line": 3500}
+PRIORITY = {"price_card": 3, "big_number": 3, "coin_badge": 2, "word_stamp": 1, "level_line": 4}
 
 # Spoken stems (diacritics removed) -> stamp colour and icon. Other topics get no graphic:
 # a stamp is only worth it for a warning or a clear move.
@@ -45,8 +47,8 @@ _NUM = re.compile(
     r"^(?P<sign>[+\-−]?)(?P<cur>[$€]?)(?P<int>\d{1,3}(?:[  ]\d{3})+|\d+)(?:[.,](?P<frac>\d+))?(?P<unit>k|K|%|x|X)?$"
 )
 UNIT_WORDS: list[tuple[tuple[str, ...], str]] = [
-    (("tysiac", "tysiace", "tysiecy", "tys", "k", "kilo"), "k"),
-    (("milion", "miliony", "milionow", "mln"), " mln"),
+    (("tysiac", "tysiace", "tysiecy", "tysiacach", "tysiacami", "tys", "k", "kilo"), "k"),
+    (("milion", "miliony", "milionow", "milionach", "mln"), " mln"),
     (("miliard", "miliardy", "miliardow", "mld"), " mld"),
     (("procent", "procenty", "procentow", "proc"), "%"),
     (("razy", "x"), "x"),
@@ -246,6 +248,108 @@ def ranking_plan(
     }  # fmt: skip
 
 
+# -- recipes and variety (ADR 0007 §7, §9) --------------------------------------------------
+
+HOUSE_TEMPLATES = ("price_card", "big_number", "coin_badge", "word_stamp", "ranking")
+
+# Palettes of entrances, exits and idle moves; the heaviest one is the house style (temperature 0).
+VARIANTS: dict[str, dict[str, dict[str, float]]] = {
+    "price_card": {"anim_in": {"slide_right": 4, "pop": 2, "wipe": 1, "zoom_blur": 1},
+                   "anim_out": {"slide_left": 4, "fade": 2, "pop": 1}, "idle": {"auto": 3, "float": 1}},
+    "coin_badge": {"anim_in": {"pop": 4, "drop": 2, "zoom_blur": 1, "slide_up": 1},
+                   "anim_out": {"pop": 4, "fade": 2, "zoom_blur": 1}, "idle": {"auto": 3, "float": 1, "sway": 1}},
+    "big_number": {"anim_in": {"zoom_blur": 4, "pop": 2, "stamp": 1, "drop": 1},
+                   "anim_out": {"pop": 4, "fade": 2, "zoom_blur": 1}, "idle": {"auto": 3, "pulse": 1}},
+    "word_stamp": {"anim_in": {"stamp": 4, "pop": 2, "zoom_blur": 1},
+                   "anim_out": {"fade": 4, "pop": 1}, "idle": {"auto": 3, "pulse": 1}},
+    "level_line": {"anim_in": {"none": 1}, "anim_out": {"fade": 3, "wipe": 1}, "idle": {"none": 1}},
+}  # fmt: skip
+CARD_SIDES = {"left": 3, "right": 1}
+
+# Technical analysis words (stems without diacritics) -> level_line kind and label.
+LEVELS: list[tuple[tuple[str, ...], str, str]] = [
+    (("opor", "resist"), "resistance", "OPÓR"),
+    (("wsparc", "support"), "support", "WSPARCIE"),
+    (("target", "cel"), "target", "CEL"),
+]
+
+
+@dataclass
+class Style:
+    """A recipe (``effects/<id>.yaml``) read over the house defaults."""
+
+    id: str = ""
+    per_graphic_s: float = SECONDS_PER_GRAPHIC
+    min_gap_ms: int = MIN_GAP_MS
+    max_stamps: int = MAX_STAMPS
+    templates: tuple[str, ...] = HOUSE_TEMPLATES
+    levels: bool = False
+    variants: dict[str, dict[str, dict[str, float]]] = field(default_factory=lambda: VARIANTS)
+    hook_push: float = PUSH_ZOOM
+    punch: float = PUNCH_ZOOM
+    per_move_s: float = SECONDS_PER_MOVE
+    ease_in_ms: int = 260
+    ease_out_ms: int = 420
+    hold_ms: int = 700
+    target: str = "speaker"
+    accents: tuple[str, ...] = ("numbers", "stamps", "graphics")
+    flash_on: tuple[str, ...] = ()
+    flash_max: int = 2
+    flash_color: str = "white"
+    progress_bar: bool = False
+    cta: str = ""
+
+
+def style_of(recipe: dict[str, Any] | None) -> Style:
+    r = recipe or {}
+    g, cam, fl, fx = r.get("graphics") or {}, r.get("camera") or {}, r.get("flash") or {}, r.get("fixed") or {}
+    base = Style()
+    variants = {t: dict(v) for t, v in VARIANTS.items()}
+    for tpl, palette in (r.get("variants") or {}).items():
+        variants[tpl] = {**variants.get(tpl, {}), **{k: dict(v) for k, v in palette.items()}}
+    return Style(
+        id=str(r.get("id") or ""),
+        per_graphic_s=float(g.get("per_graphic_s", base.per_graphic_s)),
+        min_gap_ms=int(g.get("min_gap_ms", base.min_gap_ms)),
+        max_stamps=int(g.get("max_stamps", base.max_stamps)),
+        templates=tuple(g.get("templates", base.templates)),
+        levels=bool(g.get("levels", base.levels)),
+        variants=variants,
+        hook_push=float(cam.get("hook_push", base.hook_push)),
+        punch=float(cam.get("punch", base.punch)),
+        per_move_s=float(cam.get("per_move_s", base.per_move_s)),
+        ease_in_ms=int(cam.get("ease_in_ms", base.ease_in_ms)),
+        ease_out_ms=int(cam.get("ease_out_ms", base.ease_out_ms)),
+        hold_ms=int(cam.get("hold_ms", base.hold_ms)),
+        target=str(cam.get("target", base.target)),
+        accents=tuple(cam.get("accents", base.accents)),
+        flash_on=tuple(fl.get("at", base.flash_on)),
+        flash_max=int(fl.get("max", base.flash_max)),
+        flash_color=str(fl.get("color", base.flash_color)),
+        progress_bar=bool(fx.get("progress_bar", base.progress_bar)),
+        cta=str(fx.get("cta", base.cta)),
+    )
+
+
+def _recent(recent: list[dict[str, Any]] | None, key: str, sub: str | None = None) -> list[str]:
+    out = []
+    for f in recent or []:
+        v = f.get(key)
+        if sub is not None:
+            v = v.get(sub) if isinstance(v, dict) else None
+        if isinstance(v, str):
+            out.append(v)
+    return out
+
+
+def level_of(word: str) -> tuple[str, str] | None:
+    w = norm(word)
+    for stems, kind, label in LEVELS:
+        if any(w == s or (len(s) > 3 and w.startswith(s)) for s in stems):
+            return kind, label
+    return None
+
+
 @dataclass
 class Plan:
     template: str
@@ -263,8 +367,16 @@ def plan(
     length_ms: int | None,
     *,
     stamps: bool = True,
+    style: Style | None = None,
+    chooser: Chooser | None = None,
+    recent: list[dict[str, Any]] | None = None,
+    range_ms: tuple[int, int] | None = None,
 ) -> list[dict[str, Any]]:
-    """Proposals ``{template, params, start_ms, end_ms, x, y, w, ...}`` ordered by time."""
+    """Proposals ``{template, params, start_ms, end_ms, x, y, w, ...}`` ordered by time.
+    ``style``: the recipe; ``chooser``: seeded variants; ``range_ms``: only this part of the reel."""
+    st = style or Style()
+    ch = chooser or Chooser()
+    allowed = set(st.templates)
     match = coin_matcher(coins)
     candidates: list[Plan] = []
     mentions: list[tuple[int, Coin, str]] = []
@@ -272,37 +384,56 @@ def plan(
         c = match(w["text"])
         if c:
             mentions.append((int(w["start_ms"]), c, w["text"]))
-    rank = ranking_plan(words, mentions, length_ms)
+    rank = ranking_plan(words, mentions, length_ms) if "ranking" in allowed and range_ms is None else None
     if rank is not None:
         # The list shows every coin of the ranking: no separate badges for them.
         listed = {c["id"] for c in rank["logo_coins"].values()}
         mentions = [m for m in mentions if m[1].id not in listed]
     numbers = spoken_numbers(words)
+    used: set[int] = set()
+    if st.levels and "level_line" in allowed:
+        # "opór na 85 tysiącach": a level line with the number instead of a big number.
+        for w in words:
+            lv = level_of(w["text"])
+            if lv is None:
+                continue
+            at = int(w["start_ms"])
+            near = [n for n in numbers if -1500 <= n.at_ms - at <= 4000 and n.at_ms not in used]
+            if not near:
+                continue
+            n = near[0]
+            used.add(n.at_ms)
+            candidates.append(
+                Plan("level_line", at, {"text": f"{lv[1]} {n.value_text.upper()}", "kind": lv[0], "side": "left",
+                                        "dashed": True}, f"„{w['text']} … {n.words}”", None, w["text"])
+            )  # fmt: skip
     for n in numbers:
+        if n.at_ms in used:
+            continue
         # The coin said just before the number (or right after it: "82 tysiące za bitcoina").
         before = [c for at, c, _ in mentions if n.at_ms - 6000 <= at <= n.at_ms]
         after = [c for at, c, _ in mentions if n.at_ms < at <= n.at_ms + 1500]
         coin = before[-1] if before else after[0] if after else None
-        if coin and n.price_text:
+        if coin and n.price_text and "price_card" in allowed:
             candidates.append(
                 Plan("price_card", n.at_ms, {"symbol": coin.symbol.upper(), "name": coin.name, "price": n.price_text,
                                              "change": "", "change_label": ""},
                      f"„{n.words}” – {coin.name}", coin, n.words)
             )  # fmt: skip
-        else:
+        elif "big_number" in allowed:
             label = coin.name if coin else ""
             candidates.append(
                 Plan("big_number", n.at_ms, {"value": n.value_text, "label": label}, f"„{n.words}”", None, n.words)
             )
     last_coin: dict[str, int] = {}
     for at, c, word in mentions:
-        if at - last_coin.get(c.id, -COIN_REPEAT_MS * 10) < COIN_REPEAT_MS:
+        if at - last_coin.get(c.id, -COIN_REPEAT_MS * 10) < COIN_REPEAT_MS or "coin_badge" not in allowed:
             continue
         last_coin[c.id] = at
         candidates.append(
             Plan("coin_badge", at, {"symbol": c.symbol.upper(), "name": c.name}, f"„{word}” – {c.name}", c, word)
         )
-    if stamps:
+    if stamps and "word_stamp" in allowed:
         for w in words:
             if s := stamp_for(w["text"]):
                 text = re.sub(r"[^\wąćęłńóśźżĄĆĘŁŃÓŚŹŻ]", "", w["text"]).upper()
@@ -312,16 +443,19 @@ def plan(
                                                                "shape": "stamp"}, f"„{w['text']}”", None, w["text"])
                     )  # fmt: skip
 
-    limit = max(2, (length_ms or 30000) // 1000 // SECONDS_PER_GRAPHIC)
+    span_ms = (range_ms[1] - range_ms[0]) if range_ms else (length_ms or 30000)
+    if range_ms is not None:
+        candidates = [p for p in candidates if range_ms[0] <= p.at_ms < range_ms[1] - 600]
+    limit = max(1 if range_ms else 2, round(span_ms / 1000 / st.per_graphic_s))
     chosen: list[Plan] = []
     n_stamps = 0
-    for p in sorted(candidates, key=lambda p: (-PRIORITY[p.template], p.at_ms)):
+    for p in sorted(candidates, key=lambda p: (-PRIORITY.get(p.template, 3), p.at_ms)):
         if length_ms is not None and p.at_ms > length_ms - TAIL_MS:
             continue
-        if any(abs(p.at_ms - q.at_ms) < MIN_GAP_MS for q in chosen):
+        if any(abs(p.at_ms - q.at_ms) < st.min_gap_ms for q in chosen):
             continue
         if p.template == "word_stamp":
-            if n_stamps >= MAX_STAMPS:
+            if n_stamps >= st.max_stamps:
                 continue
             n_stamps += 1
         chosen.append(p)
@@ -330,29 +464,40 @@ def plan(
 
     sl = slots(layout)
     out = []
-    for p in sorted(chosen, key=lambda p: p.at_ms):
+    prev_in = ""
+    side = ch.pick("card_side", CARD_SIDES, recent=_recent(recent, "card_side"))
+    for k, p in enumerate(sorted(chosen, key=lambda p: p.at_ms)):
         start = max(0, p.at_ms - 120)
-        end = start + DURATION[p.template]
+        end = start + DURATION.get(p.template, 3500)
         if length_ms is not None:
             end = min(end, length_ms - 150)
         if end - start < 600:
             continue
-        x, y = {"price_card": sl.card, "coin_badge": sl.card, "big_number": sl.number, "word_stamp": sl.stamp}[
-            p.template
-        ]
+        tpl = p.template
+        x, y = {"price_card": sl.card, "coin_badge": sl.card, "big_number": sl.number, "word_stamp": sl.stamp,
+                "level_line": (0.5, sl.number[1])}[tpl]  # fmt: skip
+        rotation = float({"price_card": -2, "word_stamp": -5}.get(tpl, 0))
+        if tpl in ("price_card", "coin_badge"):
+            if side == "right":
+                x, rotation = 1 - x, -rotation
+            if ch.free:
+                side = "left" if side == "right" else "right"  # cards take turns left and right
+        palette = st.variants.get(tpl) or {"anim_in": {"pop": 1}, "anim_out": {"fade": 1}, "idle": {"auto": 1}}
+        anim_in = ch.pick(f"{tpl}:in:{k}", palette["anim_in"], avoid=prev_in, recent=_recent(recent, "anim_in", tpl))
+        prev_in = anim_in
         item: dict[str, Any] = {
-            "template": p.template,
+            "template": tpl,
             "params": p.params,
             "start_ms": start,
             "end_ms": end,
             "x": round(x, 4),
             "y": round(y, 4),
-            "w": {"price_card": 0.52, "coin_badge": 0.34, "big_number": 0.58, "word_stamp": 0.46}[p.template],
-            "rotation": {"price_card": -2, "word_stamp": -5}.get(p.template, 0),
-            "anim_in": {"price_card": "slide_right", "coin_badge": "pop", "big_number": "zoom_blur",
-                        "word_stamp": "stamp"}[p.template],
-            "anim_out": {"price_card": "slide_left", "coin_badge": "pop", "big_number": "pop",
-                         "word_stamp": "fade"}[p.template],
+            "w": {"price_card": 0.52, "coin_badge": 0.34, "big_number": 0.58, "word_stamp": 0.46,
+                  "level_line": 0.86}[tpl],
+            "rotation": round(rotation + ch.jitter(f"{tpl}:rot:{k}", 3), 1) if tpl != "level_line" else 0,
+            "anim_in": anim_in,
+            "anim_out": ch.pick(f"{tpl}:out:{k}", palette["anim_out"]),
+            "idle": ch.pick(f"{tpl}:idle:{k}", palette.get("idle") or {"auto": 1}),
             "note": p.note,
             "word": p.word,
             "at_ms": p.at_ms,
@@ -362,46 +507,171 @@ def plan(
         out.append(item)
     if rank is not None:
         out.insert(0, rank)
+    out.extend(_extras(out, numbers, length_ms, st, range_ms))
     return out
 
 
-def camera_plan(
-    words: list[dict[str, Any]], items: list[dict[str, Any]], length_ms: int | None
+def _extras(
+    items: list[dict[str, Any]],
+    numbers: list[Spoken],
+    length_ms: int | None,
+    st: Style,
+    range_ms: tuple[int, int] | None,
 ) -> list[dict[str, Any]]:
-    """Camera moves on the speaker (reel time): a slow push during the hook, then punch-ins
-    that land on the strongest words: spoken numbers, warnings and moves, the moments the
-    graphics plan picked. About one move per ``SECONDS_PER_MOVE`` s, a still picture between them."""
+    """Flashes on the accents and the recipe's fixed elements (progress bar, closing call)."""
+    out: list[dict[str, Any]] = []
+    whole: dict[str, Any] = {"x": 0.5, "y": 0.5, "w": 1.0, "rotation": 0, "anim_in": "none", "anim_out": "none",
+                             "idle": "none", "word": ""}  # fmt: skip
+    times: list[tuple[int, str]] = []
+    if "numbers" in st.flash_on:
+        picked = {it["at_ms"] for it in items if "at_ms" in it}
+        times += [(n.at_ms, f"„{n.words}”") for n in numbers if n.at_ms in picked]
+    if "stamps" in st.flash_on:
+        times += [(it["at_ms"], it["note"]) for it in items if it["template"] == "word_stamp"]
+    if "graphics" in st.flash_on:
+        times += [(it["at_ms"], it["note"]) for it in items if "at_ms" in it]
+    seen: list[int] = []
+    for at, why in sorted(set(times)):
+        if len(seen) >= st.flash_max or any(abs(at - s) < 2500 for s in seen):
+            continue
+        if length_ms is not None and at > length_ms - TAIL_MS:
+            continue
+        seen.append(at)
+        start = max(0, at - 60)
+        out.append({**whole, "template": "flash", "params": {"color": st.flash_color, "strength": 0.8},
+                    "start_ms": start, "end_ms": start + 320, "note": f"Błysk na {why}"})  # fmt: skip
+    if range_ms is None and length_ms:
+        if st.progress_bar:
+            out.append({**whole, "template": "progress_bar", "params": {"thickness": 10, "color": "accent"},
+                        "start_ms": 0, "end_ms": length_ms - 150, "y": 0.004, "anim_in": "fade",
+                        "note": "Pasek postępu (przepis)"})  # fmt: skip
+        if st.cta and length_ms >= 8000:
+            out.append({**whole, "template": "lower_third", "params": {"title": st.cta, "subtitle": ""},
+                        "start_ms": length_ms - 3000, "end_ms": length_ms - 150, "x": 0.4, "y": 0.74, "w": 0.66,
+                        "anim_out": "wipe", "note": "Wezwanie na koniec (przepis)"})  # fmt: skip
+    return out
+
+
+def fingerprint(items: list[dict[str, Any]], moves: list[dict[str, Any]], st: Style) -> dict[str, Any]:
+    """What this reel looks like, for the client's memory of recent reels (repeats are penalised)."""
+    anims: dict[str, dict[str, int]] = {}
+    for it in items:
+        if "at_ms" in it and it["template"] in VARIANTS:
+            counts = anims.setdefault(it["template"], {})
+            counts[it["anim_in"]] = counts.get(it["anim_in"], 0) + 1
+    cards = [it for it in items if it["template"] in ("price_card", "coin_badge")]
+    return {
+        "recipe": st.id,
+        "anim_in": {t: max(c, key=lambda k: c[k]) for t, c in anims.items()},
+        **({"card_side": "left" if cards[0]["x"] < 0.5 else "right"} if cards else {}),
+        "moves": len(moves),
+    }
+
+
+def camera_plan(
+    words: list[dict[str, Any]],
+    items: list[dict[str, Any]],
+    length_ms: int | None,
+    *,
+    style: Style | None = None,
+    chooser: Chooser | None = None,
+    layout: dict[str, Any] | None = None,
+    range_ms: tuple[int, int] | None = None,
+) -> list[dict[str, Any]]:
+    """Camera moves (reel time): a slow push during the hook, then punch-ins that land on the
+    strongest words: spoken numbers, warnings and moves, the moments the graphics plan picked.
+    About one move per ``per_move_s`` s of the recipe, a still picture between them."""
+    st = style or Style()
+    ch = chooser or Chooser()
     length = length_ms if length_ms is not None else max((int(w["end_ms"]) for w in words), default=0)
     if length < 4000:
         return []
+    target = (
+        st.target if st.target != "chart" or (layout or {}).get("layout", "face_chart") == "face_chart" else ("speaker")
+    )
     accents: list[tuple[int, int, int, str]] = []  # (priority, at, word end, why)
-    for n in spoken_numbers(words):
-        accents.append((3, n.at_ms, n.end_ms, f"„{n.words}”"))
-    for w in words:
-        if stamp_for(w["text"]):
-            accents.append((2, int(w["start_ms"]), int(w["end_ms"]), f"„{w['text']}”"))
-    for it in items:
-        if "at_ms" in it:
-            accents.append((1, int(it["at_ms"]), int(it["at_ms"]) + 600, it.get("note") or it["template"]))
+    if "numbers" in st.accents:
+        accents += [(3, n.at_ms, n.end_ms, f"„{n.words}”") for n in spoken_numbers(words)]
+    if "stamps" in st.accents:
+        accents += [(2, int(w["start_ms"]), int(w["end_ms"]), f"„{w['text']}”") for w in words if stamp_for(w["text"])]
+    if "graphics" in st.accents:
+        accents += [
+            (1, int(it["at_ms"]), int(it["at_ms"]) + 600, it.get("note") or it["template"])
+            for it in items
+            if "at_ms" in it
+        ]
+        for it in items:  # each place of a ranking is an accent ("9 Aster @1.2")
+            if it["template"] == "ranking":
+                for line in str(it["params"].get("entries", "")).splitlines():
+                    if m := re.search(r"@(\d+(?:[.,]\d+)?)", line):
+                        at = int(it["start_ms"]) + round(float(m.group(1).replace(",", ".")) * 1000)
+                        accents.append((2, at, at + 600, f"pozycję {line.split('@')[0].strip()}"))
+    if range_ms is not None:
+        accents = [a for a in accents if range_ms[0] <= a[1] < range_ms[1]]
     moves: list[dict[str, Any]] = []
-    if length >= 6000:
-        moves.append({"start_ms": 0, "end_ms": HOOK_MS, "zoom": PUSH_ZOOM, "ease_in_ms": HOOK_MS - 400,
+    if length >= 6000 and st.hook_push > 1 and (range_ms is None or range_ms[0] == 0):
+        moves.append({"start_ms": 0, "end_ms": HOOK_MS, "zoom": st.hook_push, "ease_in_ms": HOOK_MS - 400,
                       "ease_out_ms": 400, "target": "speaker", "note": "Najazd na start (hook)"})  # fmt: skip
-    limit = len(moves) + max(1, length // 1000 // SECONDS_PER_MOVE)
-    for _prio, at, end, why in sorted(accents, key=lambda a: (-a[0], a[1])):
-        start = max(0, at - 260)  # fully in when the word starts
-        stop = min(max(end + 700, start + 1400), start + 2600, length - 300)
-        if stop - start < 900 or start > length - 1500:
+    span_ms = (range_ms[1] - range_ms[0]) if range_ms else length
+    limit = len(moves) + max(1, round(span_ms / 1000 / st.per_move_s))
+    for k, (_prio, at, end, why) in enumerate(sorted(accents, key=lambda a: (-a[0], a[1]))):
+        start = max(0, at - st.ease_in_ms)  # fully in when the word starts
+        longest = max(2600, st.ease_in_ms + st.ease_out_ms + 1000)
+        stop = min(max(end + st.hold_ms, start + 1400), start + longest, length - 300)
+        if stop - start < 900 or start > length - 1500 or (range_ms and stop > range_ms[1]):
             continue
-        clash = any(
-            abs(start - m["start_ms"]) < CAMERA_GAP_MS
-            or (start < m["end_ms"] + CAMERA_REST_MS and m["start_ms"] < stop + CAMERA_REST_MS)
-            for m in moves
-        )
-        if clash:
+        if _clash(moves, start, stop):
             continue
-        moves.append({"start_ms": start, "end_ms": stop, "zoom": PUNCH_ZOOM, "ease_in_ms": 260, "ease_out_ms": 420,
-                      "target": "speaker", "note": f"Zbliżenie na {why}"})  # fmt: skip
+        zoom = round(st.punch + ch.jitter(f"punch:{k}", 0.04), 3) if st.punch > 1 else 0
+        if zoom <= 1:
+            break
+        moves.append({"start_ms": start, "end_ms": stop, "zoom": zoom, "ease_in_ms": st.ease_in_ms,
+                      "ease_out_ms": st.ease_out_ms, "target": target, "note": f"Zbliżenie na {why}"})  # fmt: skip
         if len(moves) >= limit:
             break
     return sorted(moves, key=lambda m: m["start_ms"])
+
+
+def _clash(moves: list[dict[str, Any]], start: int, stop: int) -> bool:
+    return any(
+        abs(start - m["start_ms"]) < CAMERA_GAP_MS
+        or (start < m["end_ms"] + CAMERA_REST_MS and m["start_ms"] < stop + CAMERA_REST_MS)
+        for m in moves
+    )
+
+
+def fill_gap(
+    words: list[dict[str, Any]],
+    range_ms: tuple[int, int],
+    max_still_ms: int,
+    busy: list[int],
+    *,
+    style: Style | None = None,
+) -> list[dict[str, Any]]:
+    """Punch-ins that break a still stretch (``range_ms``, reel time) into parts shorter than
+    ``max_still_ms``, landing on the longest words. ``busy``: picture changes already planned."""
+    st = style or Style()
+    a, b = range_ms
+    punch = st.punch if st.punch > 1 else PUNCH_ZOOM
+    events = sorted({a, b, *(t for t in busy if a < t < b)})
+    moves: list[dict[str, Any]] = []
+    for _ in range(20):
+        gaps = [(x, y) for x, y in pairwise(events) if y - x > max_still_ms]
+        if not gaps:
+            break
+        x, y = max(gaps, key=lambda g: g[1] - g[0])
+        mid = (x + y) / 2
+        inside = [w for w in words if x + 500 <= int(w["start_ms"]) <= y - 1200]
+        if inside:
+            w = min(inside, key=lambda w: abs(int(w["start_ms"]) - mid) - 120 * min(len(norm(w["text"])), 9))
+            at, why = int(w["start_ms"]), f"„{w['text']}”"
+        else:
+            at, why = round(mid), "spokojny fragment"
+        start = max(x, at - st.ease_in_ms)
+        stop = min(y, start + max(1400, st.ease_in_ms + st.hold_ms + st.ease_out_ms))
+        if stop - start < 900:
+            break
+        moves.append({"start_ms": start, "end_ms": stop, "zoom": punch, "ease_in_ms": st.ease_in_ms,
+                      "ease_out_ms": st.ease_out_ms, "target": "speaker", "note": f"Ożywienie: {why}"})  # fmt: skip
+        events = sorted({*events, start, stop})
+    return moves

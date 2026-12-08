@@ -19,3 +19,56 @@ class FakeTranscribe(Plugin):
             "model": "fake",
             "words": len(words),
         }
+
+    @capability("graphics.suggest@2")
+    def suggest(
+        self,
+        ctx,
+        transcript_path,
+        shift_ms=0,
+        length_ms=None,
+        layout=None,
+        stamps=True,
+        as_of="",
+        camera=True,
+        recipe=None,
+        seed="",
+        temperature=0.0,
+        recent=None,
+        ranges=None,
+        max_still_ms=3000,
+    ):
+        """Echoes what the core sent: one graphic and one camera move (in the range when filling)."""
+        recipe = recipe or {}
+        reroll = int(seed.rsplit(":", 1)[-1] or 0)
+        at = ranges[0][0] + 100 if ranges else 500
+        item = {
+            "template": "big_number",
+            "params": {"value": "+40%", "label": ""},
+            "start_ms": at,
+            "end_ms": at + 900,
+            "x": 0.5,
+            "y": 0.6,
+            "w": 0.5,
+            "rotation": 0,
+            "anim_in": ["zoom_blur", "pop", "drop"][reroll % 3],
+            "anim_out": "pop",
+            "idle": "pulse",
+            "note": f"T={temperature:.2f} recent={len(recent or [])}",
+            "at_ms": at,
+        }
+        move = {
+            "start_ms": at,
+            "end_ms": at + 800,
+            "zoom": 1.2,
+            "ease_in_ms": 200,
+            "ease_out_ms": 300,
+            "target": "speaker",
+            "note": "Zbliżenie",
+        }
+        return {
+            "items": [item],
+            "logos": {},
+            "camera": [move] if camera else [],
+            "fingerprint": {"recipe": recipe.get("id", ""), "anim_in": {"big_number": item["anim_in"]}},
+        }

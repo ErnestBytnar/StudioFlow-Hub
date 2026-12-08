@@ -12,4 +12,10 @@ steps:
       stamps: $params.topics
       as_of: $params.as_of
       camera: $params.camera
+      recipe: $params.recipe
+      seed: $params.seed
+      temperature: $params.temperature
+      recent: $params.recent
+      ranges: $params.ranges
+      max_still_ms: $params.max_still_ms
     weight: 1

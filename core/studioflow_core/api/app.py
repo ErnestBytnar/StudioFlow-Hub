@@ -31,6 +31,7 @@ from studioflow_core.schemas import (
     AssetPatch,
     ChartIn,
     CleanupRequest,
+    EffectOut,
     FormatIn,
     FormatOut,
     JobOut,
@@ -46,9 +47,11 @@ from studioflow_core.schemas import (
     RoughCutRequest,
     SecretIn,
     StorageOut,
+    SuggestIn,
     SystemOut,
 )
 from studioflow_core.services.ai import BudgetError
+from studioflow_core.services.effects import effects_out
 from studioflow_core.services.reels import ConflictError, NotFoundError
 from studioflow_core.services.system import DiskFullError, disk_info
 
@@ -325,8 +328,12 @@ def create_app(hub: Hub) -> FastAPI:
 
     @app.post("/api/reels/{reel_id}/suggest-graphics", dependencies=secured, tags=["reels"])
     @errors
-    def suggest_graphics(reel_id: str) -> JobOut:
-        return JobOut.model_validate(hub.reels.suggest_graphics(reel_id))
+    def suggest_graphics(reel_id: str, body: SuggestIn | None = None) -> JobOut:
+        return JobOut.model_validate(hub.reels.suggest_graphics(reel_id, body))
+
+    @app.get("/api/effects", dependencies=secured, tags=["reels"])
+    def effects() -> list[EffectOut]:
+        return effects_out(hub.reels.effects)
 
     # -- disk space ----------------------------------------------------------------------
     @app.get("/api/storage", dependencies=secured, tags=["system"])

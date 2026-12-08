@@ -66,6 +66,10 @@ class Config:
         return self.repo_root / "recipes"
 
     @property
+    def effects_dir(self) -> Path:
+        return self.repo_root / "effects"
+
+    @property
     def prompts_dir(self) -> Path:
         return self.repo_root / "prompts"
 

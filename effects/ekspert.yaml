@@ -1,0 +1,23 @@
+id: ekspert
+name: Ekspert
+icon: "🎓"
+description: Spokojnie i z klasą (jak u Kleina) - powolne najazdy, płynne wejścia, bez błysków.
+order: 4
+temperature_min: 0.0
+graphics:
+  per_graphic_s: 6
+  min_gap_ms: 3500
+  max_stamps: 1
+  templates: [ranking, price_card, coin_badge, big_number]
+variants:
+  price_card: {anim_in: {slide_right: 3, wipe: 2, fade: 1}, anim_out: {fade: 3, slide_left: 2}, idle: {float: 2, auto: 1}}
+  coin_badge: {anim_in: {fade: 2, pop: 2, slide_up: 1}, anim_out: {fade: 3}, idle: {float: 2, auto: 1}}
+  big_number: {anim_in: {zoom_blur: 2, fade: 2, wipe: 1}, anim_out: {fade: 3}}
+camera:
+  hook_push: 1.04
+  punch: 1.06
+  per_move_s: 8
+  ease_in_ms: 1200
+  ease_out_ms: 800
+  hold_ms: 1200
+  accents: [graphics, numbers]

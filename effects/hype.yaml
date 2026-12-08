@@ -1,0 +1,24 @@
+id: hype
+name: Hype
+icon: "🔥"
+description: Szybko i głośno - zbliżenie co kilka sekund, wyskakujące grafiki, błysk na liczbach.
+order: 3
+temperature_min: 0.6
+graphics:
+  per_graphic_s: 3
+  min_gap_ms: 2000
+  max_stamps: 3
+variants:
+  coin_badge: {anim_in: {pop: 3, drop: 3, zoom_blur: 2}, idle: {auto: 2, sway: 2, float: 1}}
+  big_number: {anim_in: {pop: 3, zoom_blur: 3, drop: 2, stamp: 1}, idle: {pulse: 3, auto: 1}}
+  price_card: {anim_in: {pop: 3, slide_right: 2, zoom_blur: 2}}
+camera:
+  hook_push: 1.1
+  punch: 1.25
+  per_move_s: 4
+  ease_in_ms: 160
+  ease_out_ms: 320
+  hold_ms: 500
+  accents: [numbers, stamps, graphics]
+flash: {at: [numbers], max: 3, color: accent}
+fixed: {cta: "Obserwuj po więcej"}

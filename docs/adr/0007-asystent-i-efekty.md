@@ -1,6 +1,6 @@
 # ADR 0007: Asystent montażu, wyzwalacze z treści i efekty „wow”
 
-- Status: **przyjęta, w realizacji** (2026-12-08). Kolejność wdrożenia w [`docs/plan-ulepszen.md`](../plan-ulepszen.md) §7. Zrobione: sesja E1 bez `ReelOps@1` (kamera, błysk; szczegóły w §13).
+- Status: **przyjęta, w realizacji** (2026-12-08). Kolejność wdrożenia w [`docs/plan-ulepszen.md`](../plan-ulepszen.md) §7. Zrobione: sesje E1 (kamera, błysk; bez `ReelOps@1`) i E2 (przepisy, różnorodność, puste miejsca); szczegóły w §13.
 - Data: 2026-12-08
 - Powiązane: [ADR 0002](0002-grafiki-v1.md) (biblioteka), [ADR 0003](0003-clip-radar-autopilot-llm.md) (LLM, koszty), [ADR 0004](0004-grafiki-v2-motion.md) (silnik motion), [ADR 0005](0005-napisy-kinetyczne.md) (napisy), [ADR 0006](0006-surowka-do-rolki.md) (cięcia, timemap)
 - Zastępuje zapowiadany osobny ADR o przebitkach (plan, Q5): źródła, licencje i wycinanie tła opisuje tu §9 i §11.
@@ -355,4 +355,16 @@ Dlatego:
 - UI: sekcja „Kamera” (dodaj w miejscu odtwarzania, klawisz `Z`, paleta `Ctrl+K`, powiększenie, cel, zatwierdzanie), podgląd pokazuje płynny ruch jak MP4.
 
 **Odłożone:** `ReelOps@1` przechodzi do sesji E3 (asystent), bo dopiero tam ma pierwszego użytkownika. Wariant Resolve „płynnie (nakładka)” i klatki kluczowe zoomu: po teście brata na realnym Resolve (dla-brata §8). Warstwy `fx` i `sfx`: w sesjach, które je wprowadzają.
+
+**Sesja E2 (2026-12-08): przepisy, różnorodność, puste miejsca** [Z]
+
+- **Przepisy** `effects/<id>.yaml` (format w `effects/README.md`): gęstość i odstęp grafik, dozwolone szablony, linie poziomu, palety wariantów, polityka kamery (najazd na hook, siła i częstość zbliżeń, czasy wjazdu, cel speaker/chart, akcenty), błyski (`flash.at`: numbers/stamps/graphics; klucz `on` YAML czyta jako `true`), stałe elementy (pasek postępu, wezwanie na koniec), `temperature_min`. Rdzeń je wczytuje (`services/effects.py`, `GET /api/effects`) i przekazuje jako dane; znaczenie zna tylko reżyser (`style_of` w `plugins/graphics/director.py`). Brak pola = styl domowy, więc bez przepisu wynik jest jak w E1 (stare testy bez zmian).
+- **Możliwość została `graphics.suggest@2`** (wtyczka 2.3.0): nowe parametry są opcjonalne (`recipe`, `seed`, `temperature`, `recent`, `ranges`, `max_still_ms`), więc to nie zmiana łamiąca. Wynik ma dodatkowo `fingerprint`.
+- **Różnorodność** (`plugins/graphics/variety.py`): wybór z wag z potęgą `1/T − 1` (T = 0: najcięższy wariant, styl domowy; T = 0,5: według wag; T = 1: równo). Ziarno `"<id rolki>:<numer przelosowania>"` (SHA-256), więc ten sam wariant daje te same klatki. Kara ×0,2 za to samo wejście dwa razy z rzędu i ×0,6 za każdą z 10 ostatnich rolek klienta z tym wariantem. Karty na przemian z lewej i z prawej, drgnięcie obrotu i siły zbliżenia ∝ T.
+- **Pamięć klienta**: kolumna `reels.variety` (migracja 0006: `reroll`, `recipe`, `fingerprint`). Rdzeń zbiera odciski 10 ostatnich rolek tego samego klienta (po `Format.client`) i przekazuje je reżyserowi.
+- **Format**: `GraphicDefaults.recipe`, `temperature` (0,3), `max_still_ms` (3000). Autopilot używa przepisu z formatu.
+- **Puste miejsca**: liczone tylko w UI (`lib/dynamics.ts`) z warstw zatwierdzonych (szwy cięć, wejścia i wyjścia grafik, ruchy kamery; ranking, tier lista i wykres liczą się jako ruch). „Wypełnij” wysyła wszystkie luki naraz (`SuggestIn.ranges`, jedno zadanie, bez wyścigu zapisów). Reżyser planuje akcenty w lukach, a `fill_gap` dzieli resztę zbliżeniami na najdłuższych słowach, aż żaden fragment nie przekracza progu. Propozycje poza lukami zostają.
+- **UI**: sekcja „Efekty” (karty, „Przelosuj” `R`, suwak, próg), pasek pod filmem, `Ctrl+K` „Przepis: …” i „Przelosuj propozycje”.
+
+**Odłożone z E2:** poprawki stylu napisów w przepisie (zmieniałyby zatwierdzony styl, a nie propozycję: poczekają na zestawy zmian z `ReelOps@1` w E3), reguły klienta z §7 (zakazane szablony, limity) i animowane miniatury kart. Szablony `breaking`, glitch i wstrząs z przepisów Breaking news i Hype dojdą w E7 (F8).
 

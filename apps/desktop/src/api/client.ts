@@ -21,6 +21,8 @@ type ChartFull = components["schemas"]["ChartIn"];
 export type ChartIn = Pick<ChartFull, "coin_id" | "name" | "symbol"> & Partial<ChartFull>;
 export type GraphicItem = components["schemas"]["GraphicItem-Output"];
 export type CameraMove = components["schemas"]["CameraMove-Output"];
+export type Effect = components["schemas"]["EffectOut"];
+export type SuggestIn = Partial<components["schemas"]["SuggestIn"]>;
 export type GraphicDefaults = components["schemas"]["GraphicDefaults-Output"];
 export type AssetRole = "main" | "thumb" | "base" | "reveal" | "data";
 export type Brand = components["schemas"]["Brand-Output"];
@@ -127,7 +129,9 @@ export const api = {
   render: (id: string, target: "express" | "resolve") =>
     request<Job>("POST", `/api/reels/${id}/render`, { target }),
   reveal: (id: string) => request("POST", `/api/reels/${id}/reveal`),
-  suggestGraphics: (id: string) => request<Job>("POST", `/api/reels/${id}/suggest-graphics`),
+  suggestGraphics: (id: string, body?: SuggestIn) =>
+    request<Job>("POST", `/api/reels/${id}/suggest-graphics`, body),
+  effects: () => request<Effect[]>("GET", "/api/effects"),
   job: (id: string) => request<Job>("GET", `/api/jobs/${id}`),
   assets: (p: { client?: string; q?: string; kind?: string } = {}) => {
     const qs = new URLSearchParams(

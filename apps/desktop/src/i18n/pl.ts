@@ -21,6 +21,8 @@ export const pl = {
     suggestGraphics: "Zaproponuj grafiki (bieżąca rolka)",
     roughCut: "Wytnij pauzy i duble (bieżąca rolka)",
     cameraHere: "Zbliżenie kamery w miejscu odtwarzania (bieżąca rolka)",
+    reroll: "Przelosuj propozycje (bieżąca rolka)",
+    recipe: "Przepis: {name}",
     goSettings: "Przejdź do ustawień",
     renderExpress: "Renderuj MP4 (bieżąca rolka)",
     sendResolve: "Wyślij do Resolve (bieżąca rolka)",
@@ -165,6 +167,31 @@ export const pl = {
     starHint: "W tekście napisu otocz słowo *gwiazdkami*, żeby je wyróżnić. Bez gwiazdek Hub wybiera sam.",
   },
   editor: {
+    effects: {
+      title: "Efekty",
+      house: "Styl domowy",
+      houseHint: "Grafiki i kamera jak dotąd: liczby, ceny, coiny, akcenty, zbliżenia na mocnych słowach.",
+      reroll: "Przelosuj",
+      rerollHint:
+        "Nowe warianty propozycji (wejścia, strony kart, ruch) przy tej samej treści i czasach (skrót R)",
+      rerollStill: "Suwak stoi na „Spójny”: warianty się nie zmienią. Przesuń go w prawo.",
+      steady: "Spójny",
+      bold: "Odważny",
+      boldHint: "Spójny = zawsze styl domowy klienta, Odważny = szerokie losowanie wariantów. Dwuklik: 30%.",
+      recipeMin: "Ten przepis podnosi odwagę do {n}%.",
+      still: "Puste miejsce po",
+      stillHint:
+        "Tyle czasu bez zmiany obrazu (cięcie, grafika, kamera) to już „puste miejsce” na pasku pod filmem",
+      seconds: "{s} s",
+      variant: "Wariant nr {n} (Przelosuj daje kolejny)",
+    },
+    dynamics: {
+      hint: "Pomarańczowe: fragmenty bez zmiany obrazu dłuższe niż próg w „Efektach”. Kliknij, żeby przejść.",
+      every: "Zmiana obrazu średnio co {s} s",
+      gaps: "puste miejsca: {n}",
+      fill: "Wypełnij",
+      fillHint: "Zaproponuj zbliżenia i grafiki tylko w pustych miejscach (reszta zostaje)",
+    },
     camera: {
       title: "Kamera",
       add: "+ Zbliżenie",
