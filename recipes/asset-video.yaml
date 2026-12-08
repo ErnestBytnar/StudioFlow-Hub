@@ -1,0 +1,8 @@
+id: asset-video
+title: Klip do biblioteki
+steps:
+  - id: clip
+    title: Kopia klipu (H.264) i miniatura
+    capability: media.clip@1
+    inputs: { source: $params.source, max_seconds: $params.max_seconds }
+    weight: 1

@@ -3,7 +3,7 @@
  * the core reads it to check assistant changes and to describe the templates to the LLM. */
 
 import { t } from "../i18n";
-import { TEMPLATES } from "./engine";
+import { FROM_LIBRARY, TEMPLATES } from "./engine";
 import { ANIM_IN, ANIM_OUT, IDLE } from "./presets";
 
 /** Where each template lands by default (fractions of the 9:16 frame). */
@@ -24,6 +24,8 @@ export const PLACE: Record<string, [number, number]> = {
   breaking: [0.5, 0.2],
   chart_ta: [0.5, 0.64],
   fear_greed: [0.5, 0.62],
+  video_card: [0.5, 0.36],
+  broll: [0.5, 0.5],
 };
 
 export interface CatalogParam {
@@ -58,7 +60,7 @@ export interface Catalog {
 
 export function buildCatalog(): Catalog {
   const templates = Object.values(TEMPLATES)
-    .filter((tpl) => !["image", "chart", "chart_ta"].includes(tpl.id)) // need a library file
+    .filter((tpl) => !FROM_LIBRARY.includes(tpl.id)) // need a library file
     .map((tpl) => ({
       id: tpl.id,
       name: t(`motion.templates.${tpl.id}`),

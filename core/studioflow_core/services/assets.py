@@ -23,6 +23,9 @@ log = logging.getLogger(__name__)
 
 UPLOAD_LIMIT = 30 * 1024 * 1024
 UPLOAD_TYPES = {".png", ".jpg", ".jpeg", ".webp", ".gif", ".svg"}
+VIDEO_TYPES = {".mp4", ".mov", ".m4v", ".webm", ".mkv"}  # b-roll for video cards (ADR 0007 §8)
+VIDEO_LIMIT = 400 * 1024 * 1024
+CLIP_MAX_S = 60
 FILE_ROLES = ("main", "thumb", "base", "reveal", "data")  # data: chart prices (JSON) for the live chart
 
 
@@ -49,6 +52,7 @@ class AssetService:
         engine.when_done("asset-import", self._imported)
         engine.when_done("asset-chart", self._charted)
         engine.when_done("asset-market", self._marketed)
+        engine.when_done("asset-video", self._clipped)
         # Called after candles for a reel proposal arrive: (attach, asset id or None on failure).
         self.on_market: Callable[[dict[str, Any], str | None], None] | None = None
 
@@ -111,15 +115,29 @@ class AssetService:
 
     def upload(self, name: str, data: bytes, client: str = "", tags: str = "") -> dict[str, Any]:
         ext = Path(name).suffix.lower()
-        if ext not in UPLOAD_TYPES:
-            raise ValueError("Obsługiwane pliki: PNG, JPG, WebP, GIF, SVG")
-        if not data or len(data) > UPLOAD_LIMIT:
-            raise ValueError("Plik jest pusty albo większy niż 30 MB")
+        video = ext in VIDEO_TYPES
+        if ext not in UPLOAD_TYPES and not video:
+            raise ValueError("Obsługiwane pliki: PNG, JPG, WebP, GIF, SVG oraz klipy MP4, MOV, WebM, MKV")
+        if not data or len(data) > (VIDEO_LIMIT if video else UPLOAD_LIMIT):
+            raise ValueError("Plik jest pusty albo za duży (obraz do 30 MB, klip do 400 MB)")
         self.incoming.mkdir(parents=True, exist_ok=True)
         path = self.incoming / f"{uuid.uuid4()}{ext}"
         path.write_bytes(data)
         meta = {"name": Path(name).stem[:300] or "grafika", "client": client, "tags": tags, "kind": "image",
                 "provider": "plik", "license": "", "key": "", "url": ""}  # fmt: skip
+        if video:
+            job = self.engine.submit(
+                "asset-video",
+                title=f"Klip: {meta['name']}",
+                params={
+                    "source": str(path),
+                    "meta": {**meta, "kind": "video"},
+                    "incoming": str(path),
+                    "max_seconds": CLIP_MAX_S,
+                },
+                owner="assets",
+            )
+            return {"job": job}
         job = self.engine.submit(
             "asset-import",
             title=f"Grafika: {meta['name']}",
@@ -300,3 +318,29 @@ class AssetService:
         )
         if attach and self.on_market:
             self.on_market(attach, asset.id)
+
+    def _clipped(self, job: Job) -> None:
+        incoming = job.params.get("incoming")
+        try:
+            if job.status != "done" or not job.result:
+                return
+            meta = job.params.get("meta") or {}
+            res = job.result["steps"]["clip"]
+            self.create_from_files(
+                files=res["files"],
+                name=meta.get("name") or "klip",
+                kind="video",
+                width=res["width"],
+                height=res["height"],
+                client=meta.get("client") or "",
+                tags=meta.get("tags") or "",
+                source={
+                    "provider": "plik",
+                    "license": "",
+                    "duration_ms": res.get("duration_ms", 0),
+                    "cut": bool(res.get("cut")),
+                },
+            )
+        finally:
+            if incoming:
+                Path(incoming).unlink(missing_ok=True)

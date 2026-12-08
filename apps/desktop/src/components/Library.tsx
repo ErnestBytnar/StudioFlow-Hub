@@ -3,9 +3,10 @@ import { useVirtualizer } from "@tanstack/react-virtual";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { type Asset, type AssetJob, api, assetUrl, type ChartIn, type MarketIn } from "../api/client";
 import { t } from "../i18n";
+import { formatMs } from "../lib/time";
 import { type Coin, iconUrl, searchCoins, searchIcons } from "../lib/webSources";
 
-const KINDS = ["all", "icon", "logo", "chart", "image"] as const;
+const KINDS = ["all", "icon", "logo", "chart", "image", "video"] as const;
 const CELL = 132;
 const CHECKER =
   "bg-[conic-gradient(#1f2430_25%,#151922_0_50%,#1f2430_0_75%,#151922_0)] bg-[length:16px_16px]";
@@ -127,6 +128,11 @@ function AssetGrid({ assets, onPick }: { assets: Asset[]; onPick?: (a: Asset) =>
                     loading="lazy"
                     className="max-h-full max-w-full object-contain"
                   />
+                  {a.kind === "video" && (
+                    <span className="absolute bottom-6 left-1 rounded bg-bg-0/80 px-1 text-[10px] text-hi">
+                      ▶ {formatMs(Number(a.source.duration_ms ?? 0), false)}
+                    </span>
+                  )}
                 </button>
                 <span className="truncate text-xs text-mid" title={a.name}>
                   {a.name}
@@ -519,7 +525,7 @@ function FileImport({ client, onDone, onError }: Done) {
         ref={input}
         type="file"
         multiple
-        accept=".png,.jpg,.jpeg,.webp,.gif,.svg"
+        accept=".png,.jpg,.jpeg,.webp,.gif,.svg,.mp4,.mov,.m4v,.webm,.mkv"
         className="hidden"
         onChange={(e) => upload(e.target.files)}
       />

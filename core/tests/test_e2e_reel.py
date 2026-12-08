@@ -249,3 +249,23 @@ def test_handles_widening_hook_and_automatic_cut(client, tmp_path):
     cut_jobs = [j for j in client.get("/api/jobs").json() if j["recipe"] == "reel-roughcut"]
     assert cut_jobs and cut_jobs[0]["params"]["auto"] is True and cut_jobs[0]["params"]["retakes"] is False
     idle(client)
+
+
+@pytest.mark.skipif("ffmpeg" not in find_tools(), reason="tools not downloaded")
+def test_video_clip_goes_into_the_library(client, tmp_path):
+    src = make_test_video(tmp_path / "Przebitka ąę.mov", seconds=2)
+    res = client.post("/api/assets/upload?name=Przebitka%20%C4%85%C4%99.mov&tags=stock", content=src.read_bytes())
+    assert res.status_code == 200, res.text
+    end = time.monotonic() + 300
+    while not (assets := client.get("/api/assets?kind=video").json()) and time.monotonic() < end:
+        time.sleep(0.5)
+    assert assets, client.get("/api/jobs").json()
+    a = assets[0]
+    assert (a["name"], a["kind"], a["width"], a["height"]) == ("Przebitka ąę", "video", 1920, 1080)
+    assert abs(a["source"]["duration_ms"] - 2000) < 150 and not a["source"]["cut"]
+    assert client.get(f"/api/assets/{a['id']}/files/thumb").status_code == 200
+    main = client.get(f"/api/assets/{a['id']}/files/main")
+    assert main.status_code == 200 and main.content[4:8] == b"ftyp"
+    # The editor's <video> seeks with byte ranges.
+    part = client.get(f"/api/assets/{a['id']}/files/main", headers={"Range": "bytes=0-99"})
+    assert part.status_code == 206 and len(part.content) == 100

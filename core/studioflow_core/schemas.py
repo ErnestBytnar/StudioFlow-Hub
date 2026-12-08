@@ -359,7 +359,7 @@ class AssetOut(BaseModel):
     client: str
     name: str
     tags: str
-    kind: Literal["image", "icon", "logo", "chart"]
+    kind: Literal["image", "icon", "logo", "chart", "video"]
     width: int
     height: int
     layers: list[str] = Field(description="Dostępne pliki: main, thumb, base, reveal, data (notowania wykresu)")

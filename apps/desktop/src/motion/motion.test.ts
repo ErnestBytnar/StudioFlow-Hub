@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { clipBounds, resolveParams, TEMPLATE_IDS, templateOf } from "./engine";
 import { changeSign, countText, parseNumber, richWords } from "./format";
 import { ANIM_IN, ANIM_OUT, inLength, stateAt } from "./presets";
+import { cardRect, clipMs, videoCard } from "./templates/video";
 import { DEFAULT_BRAND, NO_ASSETS } from "./types";
 
 describe("numbers", () => {
@@ -129,5 +130,44 @@ describe("new templates (E7)", () => {
     expect(p.appear).toHaveLength(10);
     expect(p.fill).toHaveLength(3);
     expect(p.fill[0]).toBeGreaterThan(p.appear[9]);
+  });
+});
+
+describe("video clips", () => {
+  const frame = (p: Record<string, unknown>, t: number, video?: (id: string, ms: number) => null) => ({
+    t,
+    dur: 3000,
+    inMs: 0,
+    p: resolveParams(templateOf("video_card"), p),
+    brand: DEFAULT_BRAND,
+    assets: { ...NO_ASSETS, video },
+    assetId: "k",
+    px: 1,
+    animIn: "pop",
+    pulse: 0,
+  });
+
+  it("asks the source for clip time = start in the clip + graphic time", () => {
+    const asked: number[] = [];
+    const ctx = new Proxy({}, { get: () => () => undefined }) as unknown as CanvasRenderingContext2D;
+    const f = frame({ from_ms: 1500 }, 400, (_id, ms) => {
+      asked.push(ms);
+      return null;
+    });
+    expect(clipMs(f)).toBe(1900);
+    videoCard.draw(ctx, f, videoCard.size(ctx, f));
+    expect(asked).toEqual([1900]);
+  });
+
+  it("card height follows the aspect and the label; b-roll lands in a card inside the frame", () => {
+    const ctx = new Proxy({}, { get: () => () => undefined }) as unknown as CanvasRenderingContext2D;
+    expect(videoCard.size(ctx, frame({}, 0))).toEqual({ w: 900, h: 506.25 });
+    expect(videoCard.size(ctx, frame({ aspect: "1:1", label: "Reuters" }, 0))).toEqual({ w: 900, h: 976 });
+    for (const where of ["top", "middle", "bottom"]) {
+      const r = cardRect(where, 9 / 16);
+      expect(r.x).toBeGreaterThan(0);
+      expect(r.y).toBeGreaterThan(0);
+      expect(r.y + r.h).toBeLessThan(1920);
+    }
   });
 });

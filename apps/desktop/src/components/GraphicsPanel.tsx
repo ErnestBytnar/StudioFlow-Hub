@@ -4,9 +4,12 @@ import { type Asset, api, assetUrl, type Brand, type GraphicDefaults, type Graph
 import { t } from "../i18n";
 import { formatMs, parseClockMs } from "../lib/time";
 import { PLACE } from "../motion/catalog";
-import { brandOf, TEMPLATE_IDS, templateOf } from "../motion/engine";
+import { brandOf, FROM_LIBRARY, TEMPLATE_IDS, templateOf } from "../motion/engine";
 import { ANIM_IN, ANIM_OUT, IDLE } from "../motion/presets";
 import type { ParamSpec } from "../motion/types";
+
+/** A library clip can be shown in a card or full screen: the inspector switches between them. */
+const CLIP_TEMPLATES = ["video_card", "broll"];
 
 /** A new graphic of ``template`` at the playhead, with the template's defaults. */
 export function newGraphic(
@@ -65,6 +68,9 @@ export function graphicFromAsset(
       anim_in: "draw",
       end_ms: Math.min(lengthMs, Math.round(atMs) + 4500),
     });
+  }
+  if (asset.kind === "video") {
+    return newGraphic("video_card", d, atMs, lengthMs, { asset_id: asset.id });
   }
   if (asset.kind === "logo") {
     const m = /^(.*?)\s*\(([^)]+)\)\s*$/.exec(asset.name);
@@ -137,7 +143,7 @@ export function GraphicsPanel(p: Props) {
       </div>
       {picker && (
         <div className="mb-2 grid grid-cols-2 gap-1 rounded border border-line bg-bg-2 p-2">
-          {TEMPLATE_IDS.filter((id) => !["image", "chart", "chart_ta"].includes(id)).map((id) => (
+          {TEMPLATE_IDS.filter((id) => !FROM_LIBRARY.includes(id)).map((id) => (
             <button
               key={id}
               type="button"
@@ -389,7 +395,7 @@ function Inspector({
     const next = { start_ms: g.start_ms, end_ms: g.end_ms, [which]: v };
     if (next.end_ms - next.start_ms >= 200) onPatch({ [which]: v });
   };
-  const switchTemplate = (id: string) => {
+  const switchTemplate = (id: string, extra: Partial<GraphicItem> = {}) => {
     const next = templateOf(id);
     const keep = Object.fromEntries(
       next.params.map((s) => [s.key, params[s.key] !== undefined ? params[s.key] : s.default]),
@@ -401,6 +407,7 @@ function Inspector({
       anim_in: next.defaults.anim_in as GraphicItem["anim_in"],
       anim_out: next.defaults.anim_out as GraphicItem["anim_out"],
       rotation: next.defaults.rotation ?? 0,
+      ...extra,
     });
   };
   return (
@@ -444,6 +451,24 @@ function Inspector({
           ⧉
         </button>
       </div>
+      {CLIP_TEMPLATES.includes(g.template) && (
+        <Row label={t("motion.template")}>
+          <select
+            className="field w-40 py-0.5"
+            value={g.template}
+            onChange={(e) => {
+              const [x, y] = PLACE[e.target.value] ?? [0.5, 0.5];
+              switchTemplate(e.target.value, { x, y });
+            }}
+          >
+            {CLIP_TEMPLATES.map((id) => (
+              <option key={id} value={id}>
+                {t(`motion.templates.${id}`)}
+              </option>
+            ))}
+          </select>
+        </Row>
+      )}
       {!asset && (
         <Row label={t("motion.template")}>
           <select
@@ -451,7 +476,7 @@ function Inspector({
             value={g.template}
             onChange={(e) => switchTemplate(e.target.value)}
           >
-            {TEMPLATE_IDS.filter((id) => !["image", "chart", "chart_ta"].includes(id)).map((id) => (
+            {TEMPLATE_IDS.filter((id) => !FROM_LIBRARY.includes(id)).map((id) => (
               <option key={id} value={id}>
                 {t(`motion.templates.${id}`)}
               </option>

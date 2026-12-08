@@ -1,6 +1,6 @@
 # ADR 0007: Asystent montażu, wyzwalacze z treści i efekty „wow”
 
-- Status: **przyjęta, w realizacji** (2026-12-08). Kolejność wdrożenia w [`docs/plan-ulepszen.md`](../plan-ulepszen.md) §7. Zrobione: sesje E1 (kamera, błysk), E2 (przepisy, różnorodność, puste miejsca), E3 (`ReelOps@1`, zestawy zmian, asystent z parserem „Bez AI” i zapytaniem do AI, „Dopracuj z AI”) E7 (licznik, piktogramy, pasek PILNE, dekoracje słów), E5 (data nagrania, `sf.market`, szablon `chart_ta` z MACD/RSI) E6 (propozycje AT z wypowiedzi z samoczynnym pobieraniem świec, Fear & Greed) i E9 (przejścia na cięciach, glitch i wstrząs: wypalone w MP4, markery w Resolve); E4 (dźwięki) czeka na odpowiedź brata; szczegóły w §13.
+- Status: **przyjęta, w realizacji** (2026-12-08). Kolejność wdrożenia w [`docs/plan-ulepszen.md`](../plan-ulepszen.md) §7. Zrobione: sesje E1 (kamera, błysk), E2 (przepisy, różnorodność, puste miejsca), E3 (`ReelOps@1`, zestawy zmian, asystent z parserem „Bez AI” i zapytaniem do AI, „Dopracuj z AI”) E7 (licznik, piktogramy, pasek PILNE, dekoracje słów), E5 (data nagrania, `sf.market`, szablon `chart_ta` z MACD/RSI) E6 (propozycje AT z wypowiedzi z samoczynnym pobieraniem świec, Fear & Greed) i E9 (przejścia na cięciach, glitch i wstrząs: wypalone w MP4, markery w Resolve) i E10 (klipy wideo w bibliotece i w silniku: `video_card`, `broll` z przejściem do karty); E4 (dźwięki) czeka na odpowiedź brata; szczegóły w §13.
 - Data: 2026-12-08
 - Powiązane: [ADR 0002](0002-grafiki-v1.md) (biblioteka), [ADR 0003](0003-clip-radar-autopilot-llm.md) (LLM, koszty), [ADR 0004](0004-grafiki-v2-motion.md) (silnik motion), [ADR 0005](0005-napisy-kinetyczne.md) (napisy), [ADR 0006](0006-surowka-do-rolki.md) (cięcia, timemap)
 - Zastępuje zapowiadany osobny ADR o przebitkach (plan, Q5): źródła, licencje i wycinanie tła opisuje tu §9 i §11.
@@ -381,6 +381,21 @@ Dlatego:
 **Odstępstwa od projektu:** schemat `ReelOps@1` jest w rdzeniu, nie w SDK (SDK nie ma zależności od Pydantic, a operacje stosuje tylko rdzeń). Nie ma wtyczki `sf.assist`: prompt składa rdzeń z szablonu w `prompts/` (jak test AI), a LLM wołany jest przez możliwość `llm.structured@1`, więc niezmiennik „bez logiki AI w rdzeniu” zostaje. `assist.resolve@1` niepotrzebne: kotwice i parametry rozwiązuje deterministyczny kod zestawów zmian. „Zapisz jako przepis” zastąpiły zapisane polecenia (przepis z kilku poleceń wróci, gdy przepisy dostaną operacje, E8).
 
 **Odłożone z E3:** operacje `cut` (A7 z planu §5), `sfx` i `style` (w sesjach, które je wprowadzają), dane rynkowe w poleceniach („pokaż MACD”, `market.ohlc@1`), osobny prompt reżysera `reel-director@1` (na razie tryb w `reel-assist@1`) i zbiór 40 poleceń testowych od brata (dla-brata §8).
+
+**Sesja E10 (2026-12-09): wideo w silniku, karta wideo, przebitka na pełny ekran** [Z]
+
+- Biblioteka przyjmuje klipy (MP4, MOV, M4V, WebM, MKV, do 400 MB): rodzaj `video`, przepis `asset-video`, możliwość `media.clip@1` we wtyczce `sf.media` 1.2.0. Wtyczka robi kopię H.264 8-bit 4:2:0 bez dźwięku (dłuższy bok do 1920 px, do 60 s, `faststart`) i miniaturę. Długość i informacja o skróceniu trafiają do `source` zasobu. Kopia działa w każdej przeglądarce i dobrze się przewija; oryginał zostaje nietknięty.
+- Silnik: `AssetSource.video(id, ms)` zwraca klatkę klipu w czasie klipu (źródło zapętla klip). Szablon liczy czas klipu jako `from_ms` plus czas grafiki (`clipMs`).
+  - W podglądzie jest jeden wyciszony `<video>` na klip. Gdy edytor odtwarza (kolejne pytania o rosnący czas), element też gra i jest korygowany przy rozjeździe ponad 0,25 s. Gdy edytor stoi albo skacze, element przewija się dokładnie. Serwer obsługuje zakresy bajtów (206).
+  - W renderze `sf.motion` 1.1.0 wyciąga FFmpeg-iem tylko używany fragment klipu (`clip_spans`: od `from_ms` przez długość grafik, cały klip, gdy grafika wychodzi poza koniec i zapętla) jako JPEG z klatkażem rolki. Strona dociąga brakujące klatki i rysuje klatkę ponownie (pamięć podręczna do 240 klatek). Pliki z folderu klatek serwuje tylko `Server.dir_url`, bez wyjścia poza folder.
+  - Test: klip czerwony/niebieski z `from_ms` 500 daje kolejno czerwony, niebieski i znowu czerwony (zapętlenie).
+- Szablony (dodawane z biblioteki, nie z listy szablonów; `FROM_LIBRARY`):
+  - `video_card`: klip w zaokrąglonej karcie z ramką neon (akcent marki z poświatą), kartą albo bez ramki; proporcje 16:9, 1:1, 4:5, 9:16 (wycięcie środka); podpis na pastylce pod kartą (np. źródło); powolny najazd 2% przez 4 s;
+  - `broll`: klip na cały kadr (z lekkim odjazdem), opcjonalnie po `card_at_ms` maleje w 650 ms do karty z neonową ramką u góry, na środku albo na dole (styl MaxData „pełny ekran → karta”).
+  - Inspektor przełącza klip między kartą a przebitką.
+- Grafika z usuniętym klipem nie trafia do renderu (jak obraz). Do Resolve klipy idą jak inne grafiki: wyrenderowany ProRes 4444 nad obrazem.
+
+**Odłożone z E10:** `split` (E11, razem z przebitkami ze stocku), dźwięk klipu (zawsze wyciszony), przycinanie klipu w bibliotece (jest `from_ms`), propozycje przebitek z wypowiedzi (E11–E12).
 
 **Sesja E9 (2026-12-09): przejścia na cięciach, glitch i wstrząs** [Z]
 

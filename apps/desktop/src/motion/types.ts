@@ -64,6 +64,9 @@ export interface ImageLike {
 export interface AssetSource {
   image(id: string, role: AssetRole): ImageLike | null;
   data(id: string): unknown | null;
+  /** Frame of a library video clip at clip time ``ms`` (the source loops the clip); null while
+   * loading. Preview: a <video> element; render: frames extracted by FFmpeg (plugin sf.motion). */
+  video?(id: string, ms: number): ImageLike | null;
 }
 
 export const NO_ASSETS: AssetSource = { image: () => null, data: () => null };

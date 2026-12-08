@@ -15,6 +15,18 @@ interface Job {
   fps: number;
   /** asset id -> role -> URL (served by the plugin). */
   assets: Record<string, Partial<Record<AssetRole | "data", string>>>;
+  /** Library clips: asset id -> frames extracted by the plugin at the reel's frame rate. */
+  videos?: Record<string, VideoFrames>;
+}
+
+interface VideoFrames {
+  /** URL prefix; frame k is ``${base}${k:05d}.jpg``. */
+  base: string;
+  /** Clip time of frame 0 and the clip's length, ms (clip times loop over the length). */
+  first_ms: number;
+  length_ms: number;
+  fps: number;
+  count: number;
 }
 
 interface Bounds {
@@ -26,9 +38,42 @@ interface Bounds {
 
 const images = new Map<string, ImageLike>();
 const data = new Map<string, unknown>();
+const videos = new Map<string, VideoFrames>();
+/** Decoded clip frames, least recently used first (a few seconds of frames stay decoded). */
+const clipFrames = new Map<string, ImageLike>();
+const CLIP_CACHE = 240;
+/** Frames the last draw asked for and did not have yet: loaded, then the frame is drawn again. */
+const missing = new Map<string, string>();
+
+function videoFrame(id: string, ms: number): ImageLike | null {
+  const v = videos.get(id);
+  if (!v || v.count <= 0) return null;
+  const m = v.length_ms > 0 ? ms % v.length_ms : ms;
+  const k = Math.max(0, Math.min(v.count - 1, Math.round(((m - v.first_ms) * v.fps) / 1000)));
+  const key = `${id}/${k}`;
+  const im = clipFrames.get(key);
+  if (im) {
+    clipFrames.delete(key);
+    clipFrames.set(key, im);
+    return im;
+  }
+  missing.set(key, `${v.base}${String(k).padStart(5, "0")}.jpg`);
+  return null;
+}
+
+async function loadMissing(): Promise<void> {
+  const want = [...missing.entries()];
+  missing.clear();
+  await Promise.all(
+    want.map(([key, url]) => loadImage(url).then((im) => void (im && clipFrames.set(key, im)))),
+  );
+  while (clipFrames.size > CLIP_CACHE) clipFrames.delete(clipFrames.keys().next().value as string);
+}
+
 const source: AssetSource = {
   image: (id, role) => images.get(`${id}/${role}`) ?? null,
   data: (id) => data.get(id) ?? null,
+  video: videoFrame,
 };
 
 let job: Job | null = null;
@@ -54,6 +99,9 @@ async function load(j: Job): Promise<{ bounds: (Bounds | null)[] }> {
   brand = brandOf(j.brand);
   canvas.width = j.outW;
   canvas.height = j.outH;
+  videos.clear();
+  clipFrames.clear();
+  for (const [id, v] of Object.entries(j.videos ?? {})) videos.set(id, v);
   const waits: Promise<void>[] = [ensureFonts(brand)];
   for (const [id, roles] of Object.entries(j.assets)) {
     for (const [role, url] of Object.entries(roles)) {
@@ -146,12 +194,22 @@ async function frames(index: number, times: number[]): Promise<string[]> {
   const b = bounds[index];
   if (!b) return times.map(() => "");
   const out: (string | Promise<string>)[] = [];
-  for (const ms of times) {
-    const t0 = performance.now();
+  const paint = () => {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(b.x, b.y, b.w, b.h);
-    if (cap) drawCaptions(ctx, cap.chunks, ms, cap.style);
-    else drawItem(ctx, item, ms, opts());
+    if (cap) drawCaptions(ctx, cap.chunks, ms0, cap.style);
+    else drawItem(ctx, item, ms0, opts());
+  };
+  let ms0 = 0;
+  for (const ms of times) {
+    const t0 = performance.now();
+    ms0 = ms;
+    paint();
+    if (missing.size > 0) {
+      // A clip frame was not decoded yet: load it and draw the frame again.
+      await loadMissing();
+      paint();
+    }
     const t1 = performance.now();
     const px = ctx.getImageData(b.x, b.y, b.w, b.h).data;
     stats.draw += t1 - t0;

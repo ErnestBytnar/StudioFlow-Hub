@@ -4,7 +4,7 @@ from fractions import Fraction
 from pathlib import Path
 
 import pytest
-from motion_plugin import MotionPlugin, Server, frame_span
+from motion_plugin import MotionPlugin, Server, clip_spans, frame_span
 from studioflow_sdk.testing import RecordingContext, find_tools, invoke
 
 ENGINE = Path(__file__).resolve().parents[3] / "apps" / "desktop" / "dist" / "motion.html"
@@ -29,6 +29,24 @@ def test_server_serves_only_the_build_and_job_files(tmp_path):
     assert s.resolve("https://sf.render/motion.html") == (web / "motion.html").resolve()
     assert s.resolve("https://sf.render/../secret.txt") is None
     assert s.resolve("https://sf.render/sf-asset/7.png") is None
+    frames = tmp_path / "klatki ąę"
+    frames.mkdir()
+    (frames / "00000.jpg").write_bytes(b"jpg")
+    base = s.dir_url(frames)
+    assert s.resolve(base + "00000.jpg") == (frames / "00000.jpg").resolve()
+    assert s.resolve(base + "..%2F..%2Fsecret.txt") is None
+    assert s.resolve(base.replace("/0/", "/5/") + "00000.jpg") is None
+
+
+def test_clip_spans_cover_what_the_graphics_show():
+    items = [
+        {"asset_id": "a", "start_ms": 1000, "end_ms": 3000, "params": {"from_ms": 4000}},
+        {"asset_id": "a", "start_ms": 5000, "end_ms": 6000, "params": {}},
+        {"asset_id": "b", "start_ms": 0, "end_ms": 3000, "params": {"from_ms": 9000}},
+        {"asset_id": "gone", "start_ms": 0, "end_ms": 1000},
+    ]
+    spans = clip_spans(items, {"a": 20000, "b": 10000})
+    assert spans == {"a": (0, 6120), "b": (0, 10000)}  # b runs past its end and loops: whole clip
 
 
 @pytest.mark.skipif(not ENGINE.is_file(), reason="UI not built (pnpm run build)")
@@ -65,3 +83,38 @@ def test_renders_templates_to_prores_with_alpha(tmp_path):
     alpha = raw[3::4]
     assert max(alpha) > 200
     assert alpha[0] == 0
+
+
+@pytest.mark.skipif(not ENGINE.is_file(), reason="UI not built (pnpm run build)")
+def test_video_graphics_follow_clip_time_and_loop(tmp_path):
+    tools = find_tools()
+    if "ffmpeg" not in tools:
+        pytest.skip("no ffmpeg")
+    clip = tmp_path / "Przebitka ąę.mp4"
+    subprocess.run(
+        [tools["ffmpeg"], "-v", "error", "-y", "-filter_complex",
+         "color=c=red:s=320x180:r=25:d=1[a];color=c=blue:s=320x180:r=25:d=1[b];[a][b]concat=n=2",
+         "-c:v", "libx264", "-pix_fmt", "yuv420p", str(clip)], check=True, stdin=subprocess.DEVNULL,
+    )  # fmt: skip
+    items = [
+        {"id": "v1", "template": "broll", "asset_id": "clip", "files": {"main": str(clip)},
+         "params": {"from_ms": 500}, "start_ms": 0, "end_ms": 2000, "x": 0.5, "y": 0.5, "w": 1,
+         "anim_in": "none", "anim_out": "none", "idle": "none"},
+    ]  # fmt: skip
+    ctx = RecordingContext(tmp_path / "out", tools=tools)
+    out = invoke(MotionPlugin(), "motion.render@1", ctx, items=items, fps={"num": 25, "den": 1},
+                 out_w=1080, out_h=1920, engine=str(ENGINE), brand={})  # fmt: skip
+    path = out["clips"][0]["path"]
+
+    def centre(n: int) -> tuple[int, int, int]:
+        raw = subprocess.run(
+            [tools["ffmpeg"], "-v", "error", "-i", path, "-vf", rf"select=eq(n\,{n}),crop=8:8:536:956",
+             "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], capture_output=True, check=True,
+            stdin=subprocess.DEVNULL,
+        ).stdout  # fmt: skip
+        return raw[0], raw[1], raw[2]
+
+    # Clip time = 500 ms + graphic time, looping over the 2 s clip: red, blue, red again.
+    for n, colour in ((5, "red"), (30, "blue"), (45, "red")):
+        r, g, b = centre(n)
+        assert (r > 180 and b < 80) if colour == "red" else (b > 180 and r < 80), (n, r, g, b)

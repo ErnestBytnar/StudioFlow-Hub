@@ -24,6 +24,30 @@ ORIGIN = "https://sf.render"
 BATCH = 24  # frames per browser round trip (PNGs of a batch are encoded in parallel)
 _NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 ROLES = ("main", "base", "reveal", "data")
+VIDEO_EXT = {".mp4", ".mov", ".m4v", ".webm", ".mkv"}
+SHUTTER_MARGIN_MS = 120  # motion blur draws slightly earlier sub-frames
+
+
+def clip_spans(items: list[dict[str, Any]], lengths: dict[str, int]) -> dict[str, tuple[int, int]]:
+    """Clip time span (ms) to extract per video asset: every item's ``from_ms`` .. ``from_ms`` +
+    its length. A span that runs past the end loops (the engine wraps clip time), so the whole
+    clip is taken then."""
+    spans: dict[str, tuple[int, int]] = {}
+    for it in items:
+        aid = it.get("asset_id")
+        if not aid or aid not in lengths:
+            continue
+        length = lengths[aid]
+        start = max(0, int((it.get("params") or {}).get("from_ms") or 0))
+        if length > 0:
+            start %= length
+        end = start + int(it["end_ms"]) - int(it["start_ms"]) + SHUTTER_MARGIN_MS
+        lo, hi = spans.get(aid, (start, end))
+        lo, hi = min(lo, start), max(hi, end)
+        if length > 0 and hi > length:
+            lo, hi = 0, length
+        spans[aid] = (max(0, lo - SHUTTER_MARGIN_MS), hi)
+    return spans
 
 
 def _empty_png(w: int, h: int) -> bytes:
@@ -54,15 +78,30 @@ class Server:
         self.web_dir = web_dir.resolve()
         self.files: dict[str, Path] = {}
 
+        self.dirs: dict[str, Path] = {}
+
     def asset_url(self, path: str) -> str:
         key = str(len(self.files))
         self.files[key] = Path(path)
         return f"{ORIGIN}/sf-asset/{key}{Path(path).suffix}"
 
+    def dir_url(self, folder: Path) -> str:
+        """URL prefix of a folder of extracted clip frames (file names are appended)."""
+        key = str(len(self.dirs))
+        self.dirs[key] = folder.resolve()
+        return f"{ORIGIN}/sf-dir/{key}/"
+
     def resolve(self, url: str) -> Path | None:
         path = unquote(urlparse(url).path)
         if path.startswith("/sf-asset/"):
             return self.files.get(Path(path[len("/sf-asset/") :]).stem)
+        if path.startswith("/sf-dir/"):
+            key, _, name = path[len("/sf-dir/") :].partition("/")
+            folder = self.dirs.get(key)
+            if folder is None or not name or "/" in name or "\\" in name:
+                return None
+            f = (folder / name).resolve()
+            return f if f.is_relative_to(folder) else None
         p = (self.web_dir / path.lstrip("/")).resolve()
         return p if p.is_relative_to(self.web_dir) and p.is_file() else None
 
@@ -118,7 +157,12 @@ class MotionPlugin(Plugin):
         rate = Fraction(int(fps["num"]), int(fps["den"]))
         server = Server(page_file.parent)
         assets: dict[str, dict[str, str]] = {}
+        clips: dict[str, Path] = {}
         for it in items:
+            main = (it.get("files") or {}).get("main")
+            if it.get("asset_id") and main and Path(main).suffix.lower() in VIDEO_EXT and Path(main).is_file():
+                clips[it["asset_id"]] = Path(main)
+                continue
             if it.get("asset_id") and it.get("files"):
                 assets.setdefault(it["asset_id"], {})
                 for role in ROLES:
@@ -131,9 +175,10 @@ class MotionPlugin(Plugin):
                     if role in ROLES and Path(path).is_file():
                         assets.setdefault(aid, {})[role] = server.asset_url(path)
         job_items = [{k: v for k, v in it.items() if k not in ("files", "extra_files")} for it in items]
+        videos = self._clip_frames(ctx, clips, items, rate, server)
 
         ctx.progress(0.02, "Uruchamianie silnika grafik (Edge)")
-        clips = []
+        clips_out = []
         with sync_playwright() as pw:
             browser = launch(pw)
             try:
@@ -150,12 +195,13 @@ class MotionPlugin(Plugin):
                         "outH": int(out_h),
                         "fps": float(rate),
                         "assets": assets,
+                        "videos": videos,
                     },
                 )
                 for i, item in enumerate(items):
                     ctx.check_cancelled()
                     dest = ctx.output_path(f"m{i:02d}_{str(item['id'])[:8]}.mov")
-                    clips.append(
+                    clips_out.append(
                         self._render_item(ctx, page, i, item, info["bounds"][i], rate, out_w, out_h, dest, len(items))
                     )
                 st = page.evaluate("() => window.sfMotion.stats")
@@ -165,7 +211,48 @@ class MotionPlugin(Plugin):
                 )
             finally:
                 browser.close()
-        return {"clips": clips}
+        return {"clips": clips_out}
+
+    def _clip_frames(
+        self, ctx: Context, clips: dict[str, Path], items: list[dict[str, Any]], fps: Fraction, server: Server
+    ) -> dict[str, dict[str, Any]]:
+        """Frames of the library clips the graphics show, at the reel's frame rate (JPEG): only the
+        part of each clip the graphics use. The page loads them as it draws."""
+        if not clips:
+            return {}
+        lengths = {aid: self._length_ms(ctx, path) for aid, path in clips.items()}
+        out: dict[str, dict[str, Any]] = {}
+        for n, (aid, (lo, hi)) in enumerate(clip_spans(items, lengths).items()):
+            ctx.check_cancelled()
+            ctx.progress(0.01, f"Klatki klipu {n + 1}/{len(clips)}")
+            folder = ctx.output_path(f"clip_{n:02d}")
+            folder.mkdir(parents=True, exist_ok=True)
+            subprocess.run(
+                [ctx.tool("ffmpeg"), "-hide_banner", "-loglevel", "error", "-nostdin", "-y",
+                 "-ss", f"{lo / 1000:.3f}", "-i", str(clips[aid]), "-t", f"{(hi - lo) / 1000:.3f}",
+                 "-vf", f"fps={fps.numerator}/{fps.denominator}", "-q:v", "3", "-start_number", "0",
+                 str(folder / "%05d.jpg")],
+                check=True, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
+                creationflags=_NO_WINDOW,
+            )  # fmt: skip
+            count = len(list(folder.glob("*.jpg")))
+            if count == 0:
+                ctx.log(f"Klip {clips[aid].name}: brak klatek w zakresie {lo}-{hi} ms")
+                continue
+            out[aid] = {"base": server.dir_url(folder), "first_ms": lo, "length_ms": lengths[aid],
+                        "fps": float(fps), "count": count}  # fmt: skip
+        return out
+
+    @staticmethod
+    def _length_ms(ctx: Context, path: Path) -> int:
+        res = subprocess.run(
+            [ctx.tool("ffprobe"), "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(path)],
+            check=False, capture_output=True, text=True, stdin=subprocess.DEVNULL, creationflags=_NO_WINDOW,
+        )  # fmt: skip
+        try:
+            return int(float(res.stdout.strip()) * 1000)
+        except ValueError:
+            return 0
 
     def _render_item(
         self,

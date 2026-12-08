@@ -609,7 +609,7 @@ class ReelService:
                     files = self.assets.files(g.asset_id) if self.assets else {}
                 except NotFoundError:
                     log.warning("graphic %s: asset %s is gone", g.id, g.asset_id)
-                    if g.template == "image":
+                    if g.template in ("image", "video_card", "broll"):
                         continue
             end = min(g.end_ms, length) if length > 0 else g.end_ms
             if end <= g.start_ms:

@@ -1048,7 +1048,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "image" | "icon" | "logo" | "chart";
+            kind: "image" | "icon" | "logo" | "chart" | "video";
             /** Width */
             width: number;
             /** Height */

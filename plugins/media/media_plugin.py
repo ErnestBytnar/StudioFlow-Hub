@@ -108,3 +108,40 @@ class MediaPlugin(Plugin):
         if not dest.exists():
             raise PluginError("Nie udało się pobrać klatki (zbyt późny czas?)", code="no_frame")
         return {"path": str(dest)}
+
+    @capability("media.clip@1")
+    def clip(self, ctx: Context, source: str, max_seconds: int = 60) -> dict[str, Any]:
+        """A video clip for the graphics library (b-roll, video card): an H.264 copy that the
+        browser plays and seeks smoothly (at most 1920 px on the long side, 8-bit 4:2:0, no audio,
+        at most ``max_seconds``) and a thumbnail. The original is not changed."""
+        if not Path(source).is_file():
+            raise PluginError(f"Nie znaleziono pliku: {source}", code="not_found")
+        info = self.probe(ctx, source)
+        if not info.get("width"):
+            raise PluginError("W pliku nie ma obrazu wideo", code="no_video")
+        main = ctx.output_path("clip.mp4")
+        fit = (
+            "scale=w='min(iw,1920)':h='min(ih,1920)':force_original_aspect_ratio=decrease,"
+            "scale=trunc(iw/2)*2:trunc(ih/2)*2"
+        )
+        ctx.progress(0.1, "Kopia klipu do biblioteki")
+        run_tool(
+            ctx,
+            [ctx.tool("ffmpeg"), "-hide_banner", "-nostdin", "-y", "-i", source, "-t", str(int(max_seconds)),
+             "-vf", fit, "-an", "-c:v", "libx264", "-preset", "veryfast", "-crf", "19", "-pix_fmt", "yuv420p",
+             "-movflags", "+faststart", str(main)],
+            error_message="Nie udało się przygotować klipu",
+        )  # fmt: skip
+        out = self.probe(ctx, str(main))
+        duration = int(out.get("duration_ms") or 0)
+        thumb = ctx.output_path("thumb.png")
+        run_tool(
+            ctx,
+            [ctx.tool("ffmpeg"), "-hide_banner", "-nostdin", "-y", "-ss", f"{min(1.0, duration / 3000):.3f}",
+             "-i", str(main), "-frames:v", "1", "-vf", "scale='min(480,iw)':-2", str(thumb)],
+            error_message="Nie udało się zrobić miniatury",
+        )  # fmt: skip
+        ctx.progress(1.0, "Gotowe")
+        return {"files": {"main": str(main), "thumb": str(thumb)}, "width": int(out["width"]),
+                "height": int(out["height"]), "duration_ms": duration,
+                "cut": duration < int(info.get("duration_ms") or 0) - 500}  # fmt: skip
