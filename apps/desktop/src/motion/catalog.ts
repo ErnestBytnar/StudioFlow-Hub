@@ -24,6 +24,7 @@ export const PLACE: Record<string, [number, number]> = {
   pictograms: [0.5, 0.56],
   breaking: [0.5, 0.2],
   chart_ta: [0.5, 0.64],
+  ta_scene: [0.5, 0.64],
   fear_greed: [0.5, 0.62],
   video_card: [0.5, 0.36],
   broll: [0.5, 0.5],

@@ -34,10 +34,12 @@ CAMERA_REST_MS = 1500  # still picture between two moves
 SECONDS_PER_MOVE = 7
 
 DURATION = {"price_card": 3200, "big_number": 2100, "coin_badge": 2300, "word_stamp": 1500, "level_line": 3500,
-            "counter": 2600, "pictograms": 3600, "chart_ta": 6500, "fear_greed": 3800, "video_card": 3400,
+            "counter": 2600, "pictograms": 3600, "chart_ta": 6500, "ta_scene": 6500, "fear_greed": 3800,
+            "video_card": 3400,
             "split": 3200, "broll": 2600}  # fmt: skip
 PRIORITY = {"price_card": 3, "big_number": 3, "coin_badge": 2, "word_stamp": 1, "level_line": 4, "counter": 3,
-            "pictograms": 4, "chart_ta": 5, "fear_greed": 4, "video_card": 2, "split": 2, "broll": 2}  # fmt: skip
+            "pictograms": 4, "chart_ta": 5, "ta_scene": 5, "fear_greed": 4, "video_card": 2, "split": 2,
+            "broll": 2}  # fmt: skip
 BROLL_TEMPLATES = ("video_card", "split", "broll")
 WIDTH = {"price_card": 0.52, "coin_badge": 0.34, "big_number": 0.58, "word_stamp": 0.46, "level_line": 0.86,
          "counter": 0.72, "pictograms": 0.78}  # fmt: skip
@@ -311,6 +313,7 @@ HOUSE_TEMPLATES = (
     "ranking",
     "pictograms",
     "chart_ta",
+    "ta_scene",
     "fear_greed",
 )
 
@@ -329,6 +332,7 @@ VARIANTS: dict[str, dict[str, dict[str, float]]] = {
                 "idle": {"none": 1}},
     "pictograms": {"anim_in": {"fade": 3, "slide_up": 1}, "anim_out": {"fade": 1}, "idle": {"none": 1}},
     "chart_ta": {"anim_in": {"slide_up": 3, "pop": 1}, "anim_out": {"fade": 3, "slide_down": 1}, "idle": {"none": 1}},
+    "ta_scene": {"anim_in": {"slide_up": 3, "pop": 1}, "anim_out": {"fade": 3, "slide_down": 1}, "idle": {"none": 1}},
     "fear_greed": {"anim_in": {"pop": 3, "slide_up": 1}, "anim_out": {"fade": 3, "pop": 1}, "idle": {"none": 1}},
 }  # fmt: skip
 CARD_SIDES = {"left": 3, "right": 1}
@@ -538,6 +542,71 @@ def ta_talks(words: list[dict[str, Any]], numbers: list[Spoken]) -> list[TaTalk]
     return talks
 
 
+# Illustrative TA scenes (template ta_scene, motion/scenes.ts): what was said -> which picture.
+# Patterns go first; MACD and RSI alone default to the classic signal. The UI parser has the same
+# words for typed commands (lib/assist/parse.ts, sceneIn).
+SCENE_PATTERNS: list[tuple[str, str, str]] = [  # regex on the normalised words, bullish, bearish
+    (r"golden cross|zlot\w* krzyz", "golden_cross", "golden_cross"),
+    (r"death cross|krzyz\w* smierci", "death_cross", "death_cross"),
+    (r"dywergen|diverg", "rsi_bull_div", "rsi_bear_div"),
+    (r"odwrocon\w* glow|inverse head", "inv_head_shoulders", "inv_head_shoulders"),
+    (r"glow\w* (z|i) ramion|head and shoulders", "head_shoulders", "head_shoulders"),
+    (r"podwojn\w* (dn|dol)|double bottom", "double_bottom", "double_bottom"),
+    (r"podwojn\w* szczyt|double top", "double_top", "double_top"),
+    (r"(przebici|zlamani|wybici)\w* (w dol )?wsparci|breakdown", "breakdown", "breakdown"),
+    (r"wybici\w* (z )?(gor\w* )?opor|breakout|przebici\w* opor", "breakout", "breakout"),
+    (r"(odbici|odrzuceni)\w* od opor", "resistance_reject", "resistance_reject"),
+    (r"odbici\w* od wsparci", "support_bounce", "support_bounce"),
+]
+SCENE_PANEL = {"macd_bull_cross": "macd", "macd_bear_cross": "macd", "rsi_oversold": "rsi", "rsi_overbought": "rsi",
+               "rsi_bull_div": "rsi", "rsi_bear_div": "rsi"}  # fmt: skip
+BEARISH = re.compile(r"\b(od gory|niedzwiedz\w*|spadkow\w*|bear\w*|sprzedaz\w*|w dol)\b")
+
+
+def scene_of(text: str) -> tuple[str, bool] | None:
+    """The illustrative scene for words (normalised, space separated) and whether it is a pattern
+    a real chart would not show (divergence, crosses of averages, formations)."""
+    bear = bool(BEARISH.search(text))
+    for rx, bull_id, bear_id in SCENE_PATTERNS:
+        if re.search(rx, text):
+            return (bear_id if bear else bull_id), True
+    if re.search(r"\b(macd|makd|emacd)\b", text):
+        return ("macd_bear_cross" if bear else "macd_bull_cross"), False
+    if re.search(r"\b(rsi|eresaj|eresi)\b", text):
+        high = re.search(r"wykup|overbought|przegrz|powyzej 70|\b70\b", text)
+        return ("rsi_overbought" if high else "rsi_oversold"), False
+    return None
+
+
+def pattern_talks(words: list[dict[str, Any]]) -> list[tuple[int, str, str]]:
+    """Formations named without indicator words ("golden cross", "podwójne dno", "głowa z
+    ramionami"): (time, scene, what was said), at most one per 10 s."""
+    out: list[tuple[int, str, str]] = []
+    for i, w in enumerate(words):
+        at = int(w["start_ms"])
+        if out and at - out[-1][0] < TA_GAP_MS:
+            continue
+        window = words[i : i + 5]
+        found = scene_of(" ".join(norm(x["text"]) for x in window))
+        # the pattern has to start at this word, not later in the window
+        if found and found[1] and not scene_of(" ".join(norm(x["text"]) for x in window[1:])):
+            out.append((at, found[0], " ".join(x["text"] for x in window[:4])))
+    return out
+
+
+def fear_greed_said(words: list[dict[str, Any]], at_ms: int) -> int | None:
+    """An illustrative index value from the words around a Fear & Greed mention ("ekstremalny
+    strach", "bardzo wysoka chciwość"); None when nothing says how high it is."""
+    near = " ".join(norm(w["text"]) for w in words if at_ms - 4000 <= int(w["start_ms"]) <= at_ms + 8000)
+    near = re.sub(r"fear( and| i)? greed|strach\w* i chciwo\w*|indeks\w*", " ", near)
+    extreme = re.search(r"ekstrem|skrajn|bardzo|rekord", near)
+    if re.search(r"\b(nisk\w*|panik\w*|strach\w*|fear)\b", near):
+        return 9 if extreme else 27
+    if re.search(r"\b(wysok\w*|chciwo\w*|greed|euforr\w*)\b", near):
+        return 91 if extreme else 72
+    return None
+
+
 def sentiment_talk(words: list[dict[str, Any]]) -> tuple[int, str] | None:
     """The first mention of the Fear & Greed index: "fear and greed", "strach i chciwość",
     "indeks strachu"; (time, what was said)."""
@@ -619,13 +688,26 @@ def plan(
         mentions = [m for m in mentions if m[1].id not in listed]
     numbers = spoken_numbers(words)
     used: set[int] = set()
-    if "chart_ta" in allowed:
-        # Technical-analysis talk: real candles of that minute with the spoken levels (ADR 0007 §5).
+    if "chart_ta" in allowed or "ta_scene" in allowed:
+        # Technical-analysis talk: real candles of that minute with the spoken levels (ADR 0007 §5);
+        # an illustrative picture when there is no coin to chart or a pattern real candles would not show.
         for talk in ta_talks(words, numbers):
             before = [c for at, c, _ in mentions if at <= talk.start_ms]
             during = [c for at, c, _ in mentions if talk.start_ms < at <= talk.end_ms + 3000]
             coin = before[-1] if before else during[0] if during else None
-            if coin is None:
+            said_text = " ".join(norm(w["text"]) for w in words
+                                 if talk.start_ms - 2000 <= int(w["start_ms"]) <= talk.end_ms + 4000)  # fmt: skip
+            scene = scene_of(said_text)
+            if scene is not None and "ta_scene" in allowed and (coin is None or scene[1] or "chart_ta" not in allowed):
+                dur = min(TA_MAX_MS, max(6000, talk.end_ms - talk.start_ms + 3500))
+                said = " … ".join(dict.fromkeys(talk.words))
+                candidates.append(
+                    Plan("ta_scene", talk.start_ms, {"scene": scene[0], "title": "",
+                                                     "variant": 1 + (talk.start_ms // 1000) % 30, "volume": True},
+                         f"„{said}” – schemat poglądowy", None, talk.words[0], dur)
+                )  # fmt: skip
+                continue
+            if coin is None or "chart_ta" not in allowed:
                 continue  # no coin to chart
             indicator = "macd" if "macd" in talk.kinds else "rsi" if talk.kinds & {"rsi", "divergence"} else "none"
             levels = "\n".join(f"{round(n.value):d} {label}" if n.value >= 100 else f"{n.value:g} {label}"
@@ -639,12 +721,28 @@ def plan(
                      f"„{said}” – świece {coin.name} ({talk.interval})", coin, talk.words[0], dur,
                      {"symbol": coin.symbol, "coin_id": coin.id, "name": coin.name, "interval": talk.interval})
             )  # fmt: skip
-    if fear_greed is not None and "fear_greed" in allowed and (talk := sentiment_talk(words)):
+    if "ta_scene" in allowed:
+        taken = [c.at_ms for c in candidates if c.template in ("chart_ta", "ta_scene")]
+        for at, scene_id, said in pattern_talks(words):
+            if any(abs(at - t) < TA_GAP_MS for t in taken):
+                continue
+            candidates.append(
+                Plan("ta_scene", at, {"scene": scene_id, "title": "", "variant": 1 + (at // 1000) % 30,
+                                      "volume": True}, f"„{said}” – schemat poglądowy", None, said.split()[0], 6500)
+            )  # fmt: skip
+    if "fear_greed" in allowed and (talk := sentiment_talk(words)):
         at, said = talk
-        candidates.append(
-            Plan("fear_greed", at, {"value": fear_greed[0], "label": "FEAR & GREED", "date": fear_greed[1],
-                                    "source": True}, f"„{said}” – indeks z {fear_greed[1]}", None, said, 3800)
-        )  # fmt: skip
+        if fear_greed is not None:
+            candidates.append(
+                Plan("fear_greed", at, {"value": fear_greed[0], "label": "FEAR & GREED", "date": fear_greed[1],
+                                        "source": True}, f"„{said}” – indeks z {fear_greed[1]}", None, said, 3800)
+            )  # fmt: skip
+        elif (value := fear_greed_said(words, at)) is not None:
+            # No index for the recording day: the level the speaker describes, shown as such.
+            candidates.append(
+                Plan("fear_greed", at, {"value": value, "label": "FEAR & GREED", "date": "", "source": False},
+                     f"„{said}” – poziom z wypowiedzi (poglądowo)", None, said, 3800)
+            )  # fmt: skip
     if st.levels and "level_line" in allowed:
         # "opór na 85 tysiącach": a level line with the number instead of a big number.
         for w in words:
@@ -758,6 +856,8 @@ def plan(
         width = WIDTH.get(tpl, 0.6)
         if tpl == "chart_ta":
             x, y, width = ta_place(layout, str(p.params.get("indicator", "none")))
+        elif tpl == "ta_scene":
+            x, y, width = ta_place(layout, SCENE_PANEL.get(str(p.params.get("scene")), "none"))
         elif tpl == "fear_greed":
             x, y, width = free_place(layout, FG_ASPECT, 0.62)
         elif tpl == "video_card":
@@ -810,7 +910,7 @@ def plan(
 def _covers(a: Plan, b: Plan) -> bool:
     """A candle chart or b-roll over a part of the frame holds the screen: nothing else starts
     while it is shown."""
-    if a.template not in ("chart_ta", "split", "broll"):
+    if a.template not in ("chart_ta", "ta_scene", "split", "broll"):
         return False
     return a.at_ms - 600 <= b.at_ms < a.at_ms + (a.dur or DURATION.get(a.template, 6000))
 

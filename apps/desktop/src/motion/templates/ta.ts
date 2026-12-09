@@ -325,7 +325,7 @@ function drawCrown(ctx: Ctx2D, f: Frame, x: number, y: number, k: number): void 
   ctx.restore();
 }
 
-function drawMacd(
+export function drawMacd(
   ctx: Ctx2D,
   f: Frame,
   closes: number[],
@@ -335,11 +335,11 @@ function drawMacd(
   cw: number,
   y0: number,
   y1: number,
-): void {
+): ((v: number) => number) | null {
   const m = macd(closes);
   const idx = Array.from({ length: shown }, (_, i) => first + i);
   const vals = idx.flatMap((j) => [m.macd[j], m.signal[j], m.hist[j]]).filter((v): v is number => v !== null);
-  if (!vals.length) return;
+  if (!vals.length) return null;
   const amp = Math.max(...vals.map(Math.abs)) || 1;
   const mid = (y0 + y1) / 2;
   const Y = (v: number) => mid - (v / amp) * ((y1 - y0) / 2);
@@ -368,9 +368,10 @@ function drawMacd(
   line(m.macd, "#4DA3FF");
   line(m.signal, "#FF9F43");
   ctx.restore();
+  return Y;
 }
 
-function drawRsi(
+export function drawRsi(
   ctx: Ctx2D,
   f: Frame,
   closes: number[],
@@ -381,7 +382,7 @@ function drawRsi(
   x1: number,
   y0: number,
   y1: number,
-): void {
+): (v: number) => number {
   const r = rsi(closes);
   const Y = (v: number) => y1 - (v / 100) * (y1 - y0);
   ctx.save();
@@ -420,4 +421,5 @@ function drawRsi(
     ctx.fillText(String(Math.round(lastV)), x1, y0 - 24);
   }
   ctx.restore();
+  return Y;
 }

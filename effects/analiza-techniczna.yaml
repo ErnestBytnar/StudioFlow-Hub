@@ -8,7 +8,7 @@ graphics:
   per_graphic_s: 4.5
   min_gap_ms: 2600
   max_stamps: 1
-  templates: [chart_ta, fear_greed, level_line, price_card, big_number, coin_badge, word_stamp]
+  templates: [chart_ta, ta_scene, fear_greed, level_line, price_card, big_number, coin_badge, word_stamp]
   levels: true
 variants:
   price_card: {anim_in: {wipe: 3, slide_right: 2}, anim_out: {fade: 3, slide_left: 1}}

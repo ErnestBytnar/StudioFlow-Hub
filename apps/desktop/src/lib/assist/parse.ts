@@ -1,3 +1,5 @@
+import { SCENE_SPECS, type SceneId } from "../../motion/scenes";
+
 /** The assistant without AI (ADR 0007 §4): Polish editing commands -> ReelOps@1, in the UI,
  * instantly. Anything it does not understand goes to the AI request (job reel-assist). */
 
@@ -339,6 +341,40 @@ const HAND = /\b(odrecz\w*|recznie|reczn\w*|hand\w*|narysuj\w*|rysowan\w*|marker
 const ON_SCREEN =
   /\b(na ekranie|w kadrze|na obrazie|na obrazku|na wykres\w*|na cen\w*|wokol cen\w*|cene|cenie|ceny|na logo|na liczb\w*|na kurs\w*|na swiec\w*|tutaj|tu)\b/;
 
+// -- illustrative TA and the Fear & Greed dial ---------------------------------------------------
+
+/** "wykres macd od dołu", "rsi wyprzedanie", "golden cross", "podwójne dno" -> a ta_scene. */
+export function sceneIn(f: string): SceneId | null {
+  const bear = /\b(od gory|niedzwiedz\w*|spadkow\w*|bear\w*|sprzedaz\w*|w dol)\b/.test(f);
+  if (/golden cross|zlot\w* krzyz/.test(f)) return "golden_cross";
+  if (/death cross|krzyz\w* smierci/.test(f)) return "death_cross";
+  if (/dywergen|divergen/.test(f)) return bear ? "rsi_bear_div" : "rsi_bull_div";
+  if (/\b(macd|makd)\b/.test(f)) return bear ? "macd_bear_cross" : "macd_bull_cross";
+  if (/\brsi\b/.test(f))
+    return /wykup|overbought|przegrz|powyzej 70|\b70\b|wysok/.test(f) ? "rsi_overbought" : "rsi_oversold";
+  if (/odwrocon\w* glow|inverse head/.test(f)) return "inv_head_shoulders";
+  if (/glow\w* (z|i) ramion|head and shoulders/.test(f)) return "head_shoulders";
+  if (/podwojn\w* (dn|dol)|double bottom/.test(f)) return "double_bottom";
+  if (/podwojn\w* szczyt|double top/.test(f)) return "double_top";
+  if (/(przebici|zlamani|wybici)\w* (w dol )?wsparci|breakdown/.test(f)) return "breakdown";
+  if (/wybici\w*|breakout|przebici\w* opor/.test(f)) return "breakout";
+  if (/(odbici|odrzuceni)\w* (od )?opor/.test(f)) return "resistance_reject";
+  if (/odbici\w* od wsparci|test\w* wsparci/.test(f)) return "support_bounce";
+  return null;
+}
+
+/** "ekstremalnie niski fear and greed", "fear & greed 12", "chciwość" -> the dial's value. */
+export function fearGreedIn(f: string, rest: string): number | null {
+  if (!/\b(fear|greed|fng)\b|\bstrach|\bchciwo/.test(f)) return null;
+  const n = /(?:^|\s)(\d{1,3})(?:\s|$)/.exec(` ${rest} `);
+  if (n && Number(n[1]) <= 100) return Number(n[1]);
+  const said = f.replace(/fear\s*(and|&|i|n)?\s*greed|strach\w*\s*i\s*chciwo\w*|indeks\w*|wskaznik\w*/g, " ");
+  const extreme = /ekstrem|skrajn|bardzo|rekord|maksymaln/.test(said);
+  if (/nisk|panik|strach|fear|spad|dno/.test(said)) return extreme ? 9 : 27;
+  if (/wysok|chciwo|greed|euforr|hoss/.test(said)) return extreme ? 91 : 72;
+  return 50;
+}
+
 function markIn(f: string): string | null {
   for (const [re, shape] of MARK_SHAPES) if (re.test(f)) return shape;
   return null;
@@ -385,7 +421,7 @@ export function parseCommand(input: string, ctx: ParseCtx): Parsed {
   // "czerwona ramka na wykresie przez 3 s". The AI does not see the picture either, so it lands in
   // the middle, selected: the editor drags it onto the price on the preview.
   const shape = /^(usun|skasuj|wywal|wyrzuc|zdejmij)\b/.test(f) ? null : markIn(f);
-  const callout = /\bstrzalk\w* z (podpisem|napisem|tekstem)|\bcallout/.test(f);
+  const callout = /\bstrzalk\w* z (podpisem|napisem|tekstem)|\bcallout|golden cross|death cross/.test(f);
   const decor = decorIn(text, f);
   const decorFound = decor !== null && anchorMs({ phrase: decor.phrase }, ctx) !== null;
   if (
@@ -585,6 +621,26 @@ export function parseCommand(input: string, ctx: ParseCtx): Parsed {
     const w = when(text, ctx);
     const color = colorIn(f) ?? "white";
     return done(ctx, text, [{ op: "fx", kind: "flash", at: w.at, color }], "Błysk", w.at);
+  }
+
+  // Illustrative TA (made-up candles, no prices): "wykres macd od dołu", "golden cross tutaj".
+  const scene = sceneIn(f);
+  if (scene) {
+    const w = when(text, ctx);
+    const op: AssistOp = { op: "add_graphic", template: "ta_scene", params: { scene }, at: w.at };
+    if (w.durationMs) op.duration_ms = Math.min(120000, Math.max(200, w.durationMs));
+    return done(ctx, text, [op], `Schemat AT (poglądowy): ${SCENE_SPECS[scene].name}`, w.at, w.durationMs);
+  }
+  // The Fear & Greed dial with a value from the words: "ekstremalnie niski fear and greed".
+  {
+    const w = when(text, ctx);
+    const value = fearGreedIn(f, w.rest);
+    if (value !== null) {
+      const params = { value, label: "FEAR & GREED", date: "", source: false };
+      const op: AssistOp = { op: "add_graphic", template: "fear_greed", params, at: w.at };
+      if (w.durationMs) op.duration_ms = Math.min(120000, Math.max(200, w.durationMs));
+      return done(ctx, text, [op], `Fear & Greed ${value} (poglądowo)`, w.at, w.durationMs);
+    }
   }
 
   // Add a graphic: "dodaj linię wsparcia na 64k od 0:12", "pokaż cenę BTC 82 tysiące", "pieczątka UWAGA tutaj".

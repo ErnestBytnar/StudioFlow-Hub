@@ -548,3 +548,11 @@ Problem zgłoszony przez użytkownika: „narysuj hand drawn circle na cenę” 
 - Prompt `reel-assist@1`: AI nie widzi obrazu, więc rzeczy w kadrze zaznacza `draw_mark` bez x/y i mówi, że trzeba je przeciągnąć; `caption.decor` tylko dla wypowiedzianych słów.
 - Zestaw zmian ma `summary` (co zrobiono). Pasek propozycji pokazuje je zamiast samego polecenia, ma „◎ Pokaż” (przewija podgląd i zaznacza grafikę), a nowa propozycja pokazuje się sama.
 
+### Schematy AT poglądowo (2026-12-09)
+
+Prośba użytkownika: gdy w nagraniu mowa o MACD, RSI, formacjach albo poziomie Fear & Greed (albo montażysta wpisze np. „wykres macd od dołu”), pokazać obraz tego zjawiska, niekoniecznie na prawdziwych danych.
+
+- Szablon **`ta_scene`** (`motion/templates/scene.ts`) na przykładowych świecach z `motion/scenes.ts`: 16 scen (MACD od dołu/od góry, RSI wyprzedanie/wykupienie, bycza/niedźwiedzia dywergencja, golden/death cross, wybicie/przebicie, odbicie od wsparcia/oporu, podwójne dno/szczyt, (odwrócona) głowa z ramionami). Scena spadkowa to wzrostowa odbita w pionie. Świece są deterministyczne dla sceny i wariantu (`variant`), a zdarzenie jest **odczytywane ze wskaźników** (`ta.ts`), nie wpisane na sztywno; test sprawdza je dla 12 wariantów każdej sceny. Panele MACD/RSI rysuje ten sam kod co `chart_ta`. Na grafice: „SCHEMAT POGLĄDOWY”, bez cen na osi.
+- Parser „Bez AI”: `sceneIn` i `fearGreedIn` (`lib/assist/parse.ts`); prompt `reel-assist@1` zna sceny i skalę Fear & Greed.
+- Reżyser (`graphics.suggest@2`, wtyczka 2.8.0): mowa o MACD/RSI bez coina albo nazwana formacja (także bez słów o wskaźnikach: `pattern_talks`) daje `ta_scene`; z coinem i bez formacji zostaje wykres z prawdziwych świec. Fear & Greed bez indeksu z dnia nagrania: wartość z opisu („ekstremalnie nisko” = 9), bez daty i źródła. Przepis „Analiza techniczna” ma `ta_scene` na liście szablonów.
+

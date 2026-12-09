@@ -104,6 +104,65 @@
    ]
   },
   {
+   "id": "ta_scene",
+   "name": "Schemat AT (poglądowy: MACD, RSI, formacje)",
+   "hint": "Książkowy obraz wskaźnika na przykładowych świecach: przecięcie MACD, RSI w strefie, dywergencja, golden cross, wybicie, podwójne dno… Bez prawdziwych cen",
+   "place": [
+    0.5,
+    0.64
+   ],
+   "w": 0.86,
+   "duration_ms": 6500,
+   "anim_in": "slide_up",
+   "anim_out": "fade",
+   "params": [
+    {
+     "key": "scene",
+     "kind": "select",
+     "label": "Co pokazać",
+     "default": "macd_bull_cross",
+     "options": [
+      "macd_bull_cross",
+      "macd_bear_cross",
+      "rsi_oversold",
+      "rsi_overbought",
+      "rsi_bull_div",
+      "rsi_bear_div",
+      "golden_cross",
+      "death_cross",
+      "breakout",
+      "breakdown",
+      "support_bounce",
+      "resistance_reject",
+      "double_bottom",
+      "double_top",
+      "inv_head_shoulders",
+      "head_shoulders"
+     ]
+    },
+    {
+     "key": "title",
+     "kind": "text",
+     "label": "Tytuł",
+     "default": ""
+    },
+    {
+     "key": "variant",
+     "kind": "number",
+     "label": "Wariant (inny przebieg świec)",
+     "default": 1,
+     "min": 1,
+     "max": 30
+    },
+    {
+     "key": "volume",
+     "kind": "bool",
+     "label": "Wolumen",
+     "default": true
+    }
+   ]
+  },
+  {
    "id": "fear_greed",
    "name": "Fear & Greed (zegar)",
    "hint": "Indeks strachu i chciwości z dnia nagrania, wskazówka na skali",

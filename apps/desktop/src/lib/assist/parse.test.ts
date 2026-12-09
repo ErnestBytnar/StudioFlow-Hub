@@ -113,7 +113,7 @@ describe("assistant without AI", () => {
   it("shows what it will do and leaves the rest to AI", () => {
     const r = parseCommand("dodaj linię wsparcia na 64k od 0:12", ctx);
     expect(r.ok && r.summary).toBe("Linia poziomu WSPARCIE 64K · 0:12");
-    expect(parseCommand("pokaż MACD BTC, gdy o nim mówi", ctx).ok).toBe(false);
+    expect(parseCommand("zrób to bardziej dynamiczne w drugiej połowie", ctx).ok).toBe(false);
     expect(parseCommand("niech logo przeleci do rogu", ctx).ok).toBe(false);
     expect(parseCommand("usuń trzecią plakietkę", ctx)).toMatchObject({ ok: false });
     expect(parseCommand("podkreśl ethereum", ctx)).toEqual({
@@ -196,5 +196,40 @@ describe("new templates and caption decorations (E7)", () => {
     expect(op("usuń kółko z ATH")).toMatchObject({ op: "caption", decor: "" });
     const summary = parseCommand("kółko tutaj", ctx);
     expect(summary.ok && summary.summary).toContain("przeciągnij na podglądzie");
+  });
+
+  it("shows illustrative indicators and the Fear & Greed dial", () => {
+    const scene = (text: string) => (op(text).params as { scene: string }).scene;
+    expect(op("wykres macd od dołu")).toMatchObject({
+      op: "add_graphic",
+      template: "ta_scene",
+      at: { ms: 4200 },
+    });
+    expect(scene("wykres macd od dołu")).toBe("macd_bull_cross");
+    expect(scene("MACD przecina od góry na 0:05")).toBe("macd_bear_cross");
+    expect(scene("RSI wyprzedanie")).toBe("rsi_oversold");
+    expect(scene("rsi powyżej 70")).toBe("rsi_overbought");
+    expect(scene("bycza dywergencja")).toBe("rsi_bull_div");
+    expect(scene("niedźwiedzia dywergencja na rsi")).toBe("rsi_bear_div");
+    expect(scene("golden cross tutaj")).toBe("golden_cross");
+    expect(scene("krzyż śmierci")).toBe("death_cross");
+    expect(scene("wybicie oporu")).toBe("breakout");
+    expect(scene("przebicie wsparcia")).toBe("breakdown");
+    expect(scene("odbicie od wsparcia przez 4 s")).toBe("support_bounce");
+    expect(scene("podwójne dno")).toBe("double_bottom");
+    expect(scene("formacja głowa z ramionami")).toBe("head_shoulders");
+    expect(scene("odwrócona głowa z ramionami")).toBe("inv_head_shoulders");
+    expect(op("dodaj linię wsparcia na 64k od 0:12")).toMatchObject({ template: "level_line" });
+
+    const fg = (text: string) => (op(text).params as { value: number }).value;
+    expect(op("ekstremalnie niskie poziomy fear and greed")).toMatchObject({
+      template: "fear_greed",
+      params: { label: "FEAR & GREED", date: "", source: false },
+    });
+    expect(fg("ekstremalnie niskie poziomy fear and greed")).toBe(9);
+    expect(fg("fear and greed 12 na 0:03")).toBe(12);
+    expect(fg("indeks strachu i chciwości chciwość")).toBe(72);
+    expect(fg("skrajna chciwość")).toBe(91);
+    expect(fg("dodaj fear & greed")).toBe(50);
   });
 });

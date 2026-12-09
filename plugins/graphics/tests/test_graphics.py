@@ -311,3 +311,39 @@ def test_broll_proposals_for_spoken_topics_wait_for_a_clip():
     assert broll[0]["params"]["query"] == "stock market trading screen" and "przebitka" in broll[0]["note"]
     # The house style proposes no b-roll.
     assert not any(g.get("broll") for g in director.plan(said, coins(), LAYOUT, 20000))
+
+
+def test_indicator_talk_without_a_coin_becomes_an_illustrative_scene():
+    no_coin = words(("MACD", 500), ("przecina", 900), ("sygnał", 1300), ("od", 1600), ("dołu", 1800))
+    items = director.plan(no_coin, coins(), LAYOUT, 20000)
+    sc = next(g for g in items if g["template"] == "ta_scene")
+    assert sc["params"]["scene"] == "macd_bull_cross" and sc["params"]["title"] == ""
+    assert "poglądowy" in sc["note"] and 6000 <= sc["end_ms"] - sc["start_ms"] <= 9000
+    assert not any(g["template"] == "chart_ta" for g in items)
+    bear = words(("RSI", 500), ("wykupiony", 900), ("powyżej", 1300), ("70", 1600))
+    assert next(g for g in director.plan(bear, coins(), LAYOUT, 20000)
+                if g["template"] == "ta_scene")["params"]["scene"] == "rsi_overbought"  # fmt: skip
+
+
+def test_patterns_are_pictures_even_with_a_coin():
+    talk = words(("Bitcoin", 500), ("robi", 900), ("podwójne", 1300), ("dno", 1600), ("a", 4000),
+                 ("potem", 4300), ("golden", 15000), ("cross", 15300), ("na", 15600), ("średnich", 15900))  # fmt: skip
+    scenes = [g for g in director.plan(talk, coins(), LAYOUT, 30000) if g["template"] == "ta_scene"]
+    assert [g["params"]["scene"] for g in scenes] == ["double_bottom", "golden_cross"]
+    div = words(("Ethereum", 500), ("niedźwiedzia", 900), ("dywergencja", 1300), ("na", 1600), ("RSI", 1900))
+    assert next(g for g in director.plan(div, coins(), LAYOUT, 20000)
+                if g["template"] == "ta_scene")["params"]["scene"] == "rsi_bear_div"  # fmt: skip
+    assert director.scene_of("wybicie oporu") == ("breakout", True)
+    assert director.scene_of("odbicie od wsparcia") == ("support_bounce", True)
+    assert director.scene_of("glowa z ramionami") == ("head_shoulders", True)
+    assert director.scene_of("strach przed spadkami") is None
+
+
+def test_fear_and_greed_level_from_the_words_without_the_days_index():
+    talk = words(("Fear", 800), ("and", 1100), ("greed", 1300), ("na", 1600), ("ekstremalnie", 1900),
+                 ("niskich", 2300), ("poziomach", 2700))  # fmt: skip
+    g = next(g for g in director.plan(talk, coins(), LAYOUT, 20000) if g["template"] == "fear_greed")
+    assert g["params"] == {"value": 9, "label": "FEAR & GREED", "date": "", "source": False}
+    assert "poglądowo" in g["note"]
+    plain = words(("Indeks", 800), ("strachu", 1100), ("i", 1400), ("chciwości", 1600), ("pokazuje", 2000))
+    assert not any(g["template"] == "fear_greed" for g in director.plan(plain, coins(), LAYOUT, 20000))
