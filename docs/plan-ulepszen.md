@@ -411,7 +411,7 @@ Każda sesja kończy się widocznym efektem na rolce.
    - **E10 zrobione 2026-12-09** (ADR 0007 §13): klipy w bibliotece (`media.clip@1`), wideo w silniku (podgląd `<video>`, render z klatek), szablony `video_card` i `broll` (pełny ekran → karta).
    - **E11 zrobione 2026-12-09**: `sf.stock` (Pexels, Pixabay; warunki sprawdzone), zakładka „Przebitki”, szablon `split`.
    - **E12 zrobione 2026-12-09**: wycinanie tła (`sf.cutout`, BiRefNet-lite na CPU), obrys naklejki, propozycje przebitek ze słownika tematów z „Znajdź przebitkę”. Sesje E10–E12 zamknięte.
-   - **Uzupełnienia 2026-12-09**: efekty (whip, zoom, glitch, wstrząs) w zestawach zmian i poleceniach asystenta, hasła przebitek z asystenta AI, kolejne strony wyników stocku.
+   - **Uzupełnienia 2026-12-09**: efekty (whip, zoom, glitch, wstrząs) w zestawach zmian i poleceniach asystenta, hasła przebitek z asystenta AI, kolejne strony wyników stocku, podział ekranu przesuwający obraz prowadzącego.
 10. **Sesje E13–E14: tekst za postacią** (F12). Najpierw pomiar jakości maski i czasu CPU na materiale Marka.
 11. **Na końcu: R1, aktualizacja timeline'u w Resolve zamiast nowego** (§3, „C. Integracja z Resolve”). Komenda mostu „podmień warstwy SF”: szuka timeline'u po `sf:<id>`, wymienia tylko klipy Huba (napisy, grafiki, nakładki efektów, dźwięki SF), ścieżki brata zostawia, kopię zapasową robi przez `DuplicateTimeline`. Przed sesją test `DeleteClips`/`DuplicateTimeline` w v21 na mocku i u brata.
 

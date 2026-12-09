@@ -128,7 +128,24 @@ def shift_graphics(items: list[dict[str, Any]], delta_ms: int, length_ms: int | 
 
 
 FX_NAMES = {"whip": "Przejście: whip", "zoom": "Przejście: zoom", "flash": "Przejście: błysk",
-            "glitch": "Efekt: glitch", "shake": "Efekt: wstrząs"}  # fmt: skip
+            "glitch": "Efekt: glitch", "shake": "Efekt: wstrząs",
+            "slide": "Podział ekranu: przesuń obraz prowadzącego"}  # fmt: skip
+SPEAKER_EYES_Y = 0.4  # where the speaker's eyes sit in the camera picture (reel_otio.ZOOM_ANCHOR_Y)
+
+
+def split_slide(params: dict[str, Any]) -> float:
+    """How far a split screen moves the camera picture (fraction of the height, + = down): the
+    speaker's eyes go to the middle of the half left uncovered, the band uncovered by the move
+    stays under the split. Mirrored by ``splitSlide`` in the UI (lib/fx.ts)."""
+    ratio = min(0.75, max(0.25, float(params.get("ratio") or 0.5)))
+    if params.get("half") == "bottom":
+        offset = (1 - ratio) / 2 - SPEAKER_EYES_Y
+    else:
+        offset = (1 + ratio) / 2 - SPEAKER_EYES_Y
+    limit = 0.9 * ratio
+    return round(max(-limit, min(limit, offset)), 4)
+
+
 CHANGES_KEPT = 30  # change sets remembered per reel (with what they touched, for undo)
 HANDLE_MS = 10_000  # kept around a requested range by ingest.source@1 (widening needs no new download)
 HOOK_MS = 2400
@@ -587,13 +604,22 @@ class ReelService:
 
     @staticmethod
     def _render_fx(reel: ReelOut) -> list[dict[str, Any]]:
-        """Approved effects inside the reel."""
+        """Approved effects inside the reel, plus the picture slide under each split screen."""
         length = reel_length(reel.media)
         out = []
         for x in reel.fx:
             end = min(x.end_ms, length) if length > 0 else x.end_ms
             if x.approved and end > x.start_ms:
                 out.append({**x.model_dump(mode="json"), "end_ms": end})
+        for g in reel.graphics:
+            end = min(g.end_ms, length) if length > 0 else g.end_ms
+            params = g.params or {}
+            if g.template != "split" or not g.approved or not g.asset_id or params.get("shift") is False:
+                continue
+            offset = split_slide(params)
+            if offset and end > g.start_ms:
+                out.append({"id": f"slide-{g.id}", "kind": "slide", "start_ms": g.start_ms, "end_ms": end,
+                            "lead_ms": 0, "offset": offset, "approved": True, "note": ""})  # fmt: skip
         return sorted(out, key=lambda x: (x["start_ms"], x["id"]))
 
     def _render_graphics(self, reel: ReelOut) -> list[dict[str, Any]]:

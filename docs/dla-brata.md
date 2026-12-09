@@ -136,7 +136,9 @@ Zamiast samemu szukać fragmentów w 2-godzinnym streamie, wklej link w zakładc
   - Tematów polityki, wojny i konkretnych osób Hub nie proponuje: tam wybierz klip sam, uważając na prawa.
   - Temat spoza listy? Napisz asystentowi z AI np. „dodaj przebitkę przy pustych półkach” albo „dodaj 2 przebitki”: AI wymyśli hasło po angielsku i doda taką samą propozycję.
   - W zakładce „Przebitki” pod wynikami jest **„Więcej wyników”** (kolejna strona).
-  - **Podzielony ekran:** w inspektorze klipu (albo zdjęcia) wybierz szablon „Podzielony ekran”. Klip wjeżdża na górną albo dolną część kadru (ustawiasz, jaką część) z linią w kolorze akcentu. Uwaga: zasłania tę część obrazu prowadzącego, więc ustaw go tak, żeby twarz była w drugiej połowie.
+  - **Podzielony ekran:** w inspektorze klipu (albo zdjęcia) wybierz szablon „Podzielony ekran”. Klip wjeżdża na górną albo dolną część kadru (ustawiasz, jaką część) z linią w kolorze akcentu.
+    - Od 2026-12-09 obraz prowadzącego sam przesuwa się do drugiej połowy (twarz na jej środku), razem z wjazdem klipu. W MP4 i w podglądzie robi to Hub; w **Resolve** jest marker „Podział ekranu: przesuń obraz prowadzącego”, a przesunięcie (Tilt) ustawiasz sam.
+    - Jeśli twarz w Twoim kadrze jest gdzie indziej niż w górnej części, wyłącz w inspektorze „Przesuń obraz prowadzącego”.
 
 W polu „Klient” możesz przypisać grafikę do klienta (np. jego logo). Puste pole oznacza grafikę dla wszystkich.
 

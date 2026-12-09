@@ -208,6 +208,8 @@ export const split: Template = {
     { key: "ratio", kind: "number", default: 0.5, min: 0.25, max: 0.75, step: 0.05 },
     { key: "label", kind: "text", default: "" },
     { key: "divider", kind: "bool", default: true },
+    // The camera picture moves so the speaker sits in the other half (lib/fx.ts splitSlide).
+    { key: "shift", kind: "bool", default: true },
     { key: "from_ms", kind: "number", default: 0, min: 0, max: 600000, step: 100 },
     // Stock search phrase of a director proposal still waiting for its clip.
     { key: "query", kind: "text", default: "", hidden: true },

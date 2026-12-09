@@ -3,10 +3,14 @@
  * vectors in fx.test.ts and plugins/reel/tests/test_fx.py), so the preview moves like the MP4. */
 
 export type FxKind = "whip" | "zoom" | "flash" | "glitch" | "shake";
+/** "slide": the camera picture moved while a split screen covers part of it (derived from the
+ * split graphic, never stored or added by hand). */
+export type FxAnyKind = FxKind | "slide";
 
 export interface FxLike {
   id: string;
-  kind: FxKind;
+  kind: FxAnyKind;
+  offset?: number;
   start_ms: number;
   end_ms: number;
   lead_ms?: number;
@@ -16,12 +20,16 @@ export interface FxLike {
 
 export interface FxFrames {
   id: string;
-  kind: FxKind;
+  kind: FxAnyKind;
   start: number;
   frames: number;
   peak: number;
   strength: number;
   direction: "left" | "right";
+  /** slide: easing frames in and out, and the shift (fraction of the height, + = down). */
+  in?: number;
+  out?: number;
+  offset?: number;
 }
 
 export interface FxValues {
@@ -39,6 +47,47 @@ export const FX_ZOOM = 0.35;
 export const FX_SHAKE = 0.025;
 export const FX_GLITCH = 0.03;
 export const FX_RGB = 14;
+export const SLIDE_IN_MS = 420;
+export const SLIDE_OUT_MS = 294;
+const SPEAKER_EYES_Y = 0.4;
+
+export function easeInOutCubic(x: number): number {
+  const c = Math.min(1, Math.max(0, x));
+  return c < 0.5 ? 4 * c * c * c : 1 - (-2 * c + 2) ** 3 / 2;
+}
+
+/** How far a split screen moves the camera picture (fraction of the height, + = down): the
+ * speaker's eyes go to the middle of the uncovered half. Mirrors split_slide (core reels.py). */
+export function splitSlide(params: Record<string, unknown>): number {
+  const ratio = Math.min(0.75, Math.max(0.25, Number(params.ratio) || 0.5));
+  const offset =
+    params.half === "bottom" ? (1 - ratio) / 2 - SPEAKER_EYES_Y : (1 + ratio) / 2 - SPEAKER_EYES_Y;
+  const limit = 0.9 * ratio;
+  return Math.round(Math.max(-limit, Math.min(limit, offset)) * 10000) / 10000;
+}
+
+/** The slides of the approved split screens with a picture (as the core adds them to the render). */
+export function splitSlides(
+  graphics: readonly {
+    id: string;
+    template: string;
+    start_ms: number;
+    end_ms: number;
+    approved?: boolean;
+    asset_id?: string | null;
+    params?: Record<string, unknown> | null;
+  }[],
+): FxLike[] {
+  const out: FxLike[] = [];
+  for (const g of graphics) {
+    const params = g.params ?? {};
+    if (g.template !== "split" || g.approved === false || !g.asset_id || params.shift === false) continue;
+    const offset = splitSlide(params);
+    if (offset && g.end_ms > g.start_ms)
+      out.push({ id: `slide-${g.id}`, kind: "slide", start_ms: g.start_ms, end_ms: g.end_ms, offset });
+  }
+  return out;
+}
 /** Transition timing (lead before the cut, tail after it) for new effects; same as the director. */
 export const FX_TIMING: Record<FxKind, [number, number]> = {
   whip: [200, 240],
@@ -62,6 +111,22 @@ export function fxFrames(items: readonly FxLike[], fps: number): FxFrames[] {
   for (const x of items) {
     const start = fr(x.start_ms);
     const end = fr(x.end_ms);
+    if (x.kind === "slide") {
+      if (end <= start) continue;
+      out.push({
+        id: x.id,
+        kind: "slide",
+        start,
+        frames: end - start,
+        peak: start,
+        in: Math.max(1, fr(SLIDE_IN_MS)),
+        out: Math.max(1, fr(SLIDE_OUT_MS)),
+        offset: Math.max(-0.75, Math.min(0.75, x.offset ?? 0)),
+        strength: 1,
+        direction: "left",
+      });
+      continue;
+    }
     if (!FX_KINDS.includes(x.kind) || end <= start) continue;
     const peak = Math.min(end, Math.max(start, fr(x.start_ms + (x.lead_ms ?? 0))));
     out.push({
@@ -86,7 +151,13 @@ export function fxValues(fx: FxFrames, frame: number): FxValues | null {
   const u = (frame - s) / Math.max(1, c - s);
   const v = (frame - c) / Math.max(1, s + n - c);
   const out: FxValues = { dx: 0, dy: 0, zoom: 1, blur: 0, flash: 0, rgb: 0 };
-  if (fx.kind === "whip") {
+  if (fx.kind === "slide") {
+    const e = Math.min(
+      easeInOutCubic((frame - s) / (fx.in ?? 1)),
+      easeInOutCubic((s + n - frame) / (fx.out ?? 1)),
+    );
+    out.dy = (fx.offset ?? 0) * e;
+  } else if (fx.kind === "whip") {
     out.dx = before ? -a * u * u : a * (1 - v) * (1 - v);
     out.blur = FX_WHIP_BLUR * k;
   } else if (fx.kind === "zoom") {
@@ -106,14 +177,26 @@ export function fxValues(fx: FxFrames, frame: number): FxValues | null {
   return out;
 }
 
-/** The effect active at a reel time (the first one, effects do not overlap). */
+/** Shift of the camera picture by a split screen at a reel time (fraction of the height). */
+export function slideAt(items: readonly FxFrames[], ms: number, fps: number): number {
+  const frame = Math.floor((ms * fps) / 1000 + 1e-6);
+  for (const x of items) {
+    if (x.kind !== "slide") continue;
+    const v = fxValues(x, frame);
+    if (v) return v.dy;
+  }
+  return 0;
+}
+
+/** The effect active at a reel time (the first one, effects do not overlap; slides aside). */
 export function fxAt(
   items: readonly FxFrames[],
   ms: number,
   fps: number,
-): (FxValues & { kind: FxKind }) | null {
+): (FxValues & { kind: FxAnyKind }) | null {
   const frame = Math.floor((ms * fps) / 1000 + 1e-6);
   for (const x of items) {
+    if (x.kind === "slide") continue;
     const v = fxValues(x, frame);
     if (v) return { ...v, kind: x.kind };
   }

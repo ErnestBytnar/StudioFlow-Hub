@@ -505,6 +505,7 @@ export const pl = {
       ratio: "Wysokość (część kadru)",
       divider: "Linia podziału",
       query: "Hasło przebitki (stock)",
+      shift: "Przesuń obraz prowadzącego",
       outline: "Obrys (naklejka)",
     },
     opts: {

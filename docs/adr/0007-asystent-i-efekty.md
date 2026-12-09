@@ -382,7 +382,7 @@ Dlatego:
 
 **Odłożone z E3:** operacje `cut` (A7 z planu §5), `sfx` i `style` (w sesjach, które je wprowadzają), dane rynkowe w poleceniach („pokaż MACD”, `market.ohlc@1`), osobny prompt reżysera `reel-director@1` (na razie tryb w `reel-assist@1`) i zbiór 40 poleceń testowych od brata (dla-brata §8).
 
-**Uzupełnienia E9–E12 (2026-12-09): efekty w asystencie, przebitki z AI, kolejne strony stocku** [Z]
+**Uzupełnienia E9–E12 (2026-12-09): efekty w asystencie, przebitki z AI, kolejne strony stocku, prawdziwy podział** [Z]
 
 - `ReelOps@1`, operacja `fx`: oprócz `flash` (grafika błysku) także `whip`, `zoom`, `glitch`, `shake` z `strength` i `direction`. Zmiana zgodna wstecz (nowe pola opcjonalne), więc bez nowej wersji.
   - Trafiają do warstwy `fx` rolki jako propozycje zestawu zmian. Zestaw pamięta je jak grafiki (`before["fx"]`), więc zatwierdź, odrzuć i cofnij działają tak samo; `FxItem` dostał pole `change`.
@@ -391,6 +391,11 @@ Dlatego:
   - Prompt asystenta dostaje listę cięć i istniejących efektów; tryb reżysera stawia przejścia tylko na cięciach.
 - Hasła przebitek z AI: katalog szablonów dla asystenta zawiera teraz szablony klipów (`video_card`, `broll`, `split`) z polem `query` i znacznikiem `clip`. AI (domyślnie darmowy Gemini) dodaje je bez klipu, z angielskim hasłem do stocku, także dla tematów spoza słownika. Dalej to ta sama propozycja co z reżysera: „Znajdź przebitkę”, bez klipu nie idzie do renderu. Zamiast osobnego kroku LLM w „Zaproponuj”: polecenie asystenta („dodaj przebitki”, tryb „Dopracuj”) już ma transkrypt, kosztorys i zestawy zmian.
 - Zakładka „Przebitki”: przycisk „Więcej wyników” dokłada kolejną stronę (bez powtórek), dopóki strona wraca pełna.
+- Prawdziwy podział ekranu: obraz kamery przesuwa się w pionie tak, żeby oczy prowadzącego (40% wysokości kadru) były na środku odsłoniętej części.
+  - Przesunięcie to efekt `slide` w warstwie efektów. Nie jest zapisywany w rolce: rdzeń wylicza go przy renderze z zatwierdzonych podziałów z klipem (`split_slide`), a UI tak samo dla podglądu (`splitSlide`); te same liczby w testach obu stron.
+  - Krzywa: ten sam wjazd co karta (420 ms, wyjazd 294 ms, ease-in-out cubic), w `reel_otio.fx_values/fx_exprs` i `lib/fx.ts` ze wspólnymi wektorami. Przesunięcie jest ograniczone do 90% wysokości podziału, więc odsłonięty pas zawsze zostaje pod kartą.
+  - W MP4 wypalone przed innymi efektami (whip w czasie podziału działa na przesuniętym obrazie). W Resolve marker, Tilt ustawia montażysta (jak przy przejściach, §3).
+  - Parametr szablonu `shift` („Przesuń obraz prowadzącego”, domyślnie włączony) wyłącza przesunięcie, gdy twarz jest w innym miejscu kadru.
 
 **Sesja E12 (2026-12-09): wycinanie tła ze zdjęć, naklejki, propozycje przebitek z wypowiedzi** [Z]
 
@@ -447,7 +452,7 @@ Dlatego:
   - inspektor przełącza klip między kartą, pełnym ekranem i podziałem, a zdjęcie między obrazem i podziałem.
 - Test end-to-end na sztucznym dostawcy: wyszukanie, wybór, klip w bibliotece z autorem i licencją, a ponowny wybór zwraca ten sam zasób bez pobierania.
 
-**Odłożone z E11:** prawdziwy podział z przesunięciem obrazu kamery do drugiej połowy (dziś podział zasłania część kadru), podgląd klipu po najechaniu w wynikach; ~~kolejne strony wyników~~ (zrobione w uzupełnieniach).
+**Odłożone z E11:** ~~prawdziwy podział z przesunięciem obrazu kamery do drugiej połowy~~ (zrobione w uzupełnieniach), podgląd klipu po najechaniu w wynikach; ~~kolejne strony wyników~~ (zrobione w uzupełnieniach).
 
 **Sesja E10 (2026-12-09): wideo w silniku, karta wideo, przebitka na pełny ekran** [Z]
 

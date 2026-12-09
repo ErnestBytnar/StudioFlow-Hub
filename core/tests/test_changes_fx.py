@@ -63,3 +63,13 @@ def test_ai_b_roll_waits_for_a_clip_with_its_stock_phrase():
     (card,) = res.layers.graphics
     assert card["template"] == "video_card" and card["asset_id"] is None and not card["approved"]
     assert card["params"]["query"] == "empty supermarket shelves"
+
+
+def test_a_split_screen_moves_the_speaker_into_the_other_half():
+    from studioflow_core.services.reels import split_slide
+
+    # Same numbers as lib/fx.test.ts.
+    assert split_slide({"half": "top", "ratio": 0.5}) == 0.35
+    assert split_slide({"half": "bottom", "ratio": 0.5}) == -0.15
+    assert split_slide({"half": "top", "ratio": 0.25}) == 0.225
+    assert split_slide({"half": "bottom", "ratio": 0.75}) == -0.275

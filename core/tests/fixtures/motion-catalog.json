@@ -927,6 +927,12 @@
      "default": true
     },
     {
+     "key": "shift",
+     "kind": "bool",
+     "label": "Przesuń obraz prowadzącego",
+     "default": true
+    },
+    {
      "key": "from_ms",
      "kind": "number",
      "label": "Początek w klipie (ms)",

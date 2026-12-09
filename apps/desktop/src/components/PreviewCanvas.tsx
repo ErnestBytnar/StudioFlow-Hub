@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import type { CaptionChunk, GraphicItem, ReelSpec } from "../api/client";
 import { type CameraFrames, cameraAt } from "../lib/camera";
 import { gradeSlog3 } from "../lib/color";
-import { type FxFrames, type FxValues, fxAt } from "../lib/fx";
+import { type FxFrames, type FxValues, fxAt, slideAt } from "../lib/fx";
 import { fitCrop, slots, ZOOM_ROLES, zoomCrop } from "../lib/geometry";
 import { drawCaptions } from "../motion/captions";
 import { boxOf, brandOf, drawItem } from "../motion/engine";
@@ -171,6 +171,22 @@ export function PreviewCanvas({
           } catch {
             // a cross-origin source taints the canvas: show it ungraded
           }
+        }
+      }
+      const slide = slideAt(effects, ms, rate);
+      if (slide) {
+        // Split screen: the picture moves down or up; the band it uncovers stays under the split.
+        copy.current ??= document.createElement("canvas");
+        const c = copy.current;
+        if (c.width !== canvas.width || c.height !== canvas.height) {
+          c.width = canvas.width;
+          c.height = canvas.height;
+        }
+        const cc = c.getContext("2d");
+        if (cc) {
+          cc.clearRect(0, 0, c.width, c.height);
+          cc.drawImage(canvas, 0, 0);
+          ctx.drawImage(c, 0, Math.round(slide * canvas.height));
         }
       }
       const fxNow = fxAt(effects, ms, rate);

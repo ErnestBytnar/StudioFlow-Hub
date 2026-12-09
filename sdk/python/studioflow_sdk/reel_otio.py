@@ -133,6 +133,14 @@ FX_ZOOM = 0.35  # extra zoom of a zoom transition at strength 1
 FX_SHAKE = 0.025  # shake amplitude, fraction of the frame at strength 1
 FX_GLITCH = 0.03  # glitch jump, fraction of the width at strength 1
 FX_RGB = 14  # glitch colour split in pixels (1080 wide) at strength 1
+# "slide": the camera picture moved up or down while a split screen covers part of it (derived
+# from the split graphic, never stored). Same timing and easing as the split's wipe.
+SLIDE_IN_MS, SLIDE_OUT_MS = 420, 294
+
+
+def ease_in_out_cubic(x: float) -> float:
+    x = min(1.0, max(0.0, x))
+    return 4 * x * x * x if x < 0.5 else 1 - (-2 * x + 2) ** 3 / 2
 
 
 def fx_frames(items: list[dict[str, Any]], fps: Fraction) -> list[dict[str, Any]]:
@@ -147,7 +155,13 @@ def fx_frames(items: list[dict[str, Any]], fps: Fraction) -> list[dict[str, Any]
     for x in items:
         kind = str(x.get("kind") or "")
         start, end = fr(x["start_ms"]), fr(x["end_ms"])
-        if kind not in FX_KINDS or end <= start:
+        if kind not in (*FX_KINDS, "slide") or end <= start:
+            continue
+        if kind == "slide":
+            out.append({"id": str(x.get("id") or ""), "kind": kind, "start": start, "frames": end - start,
+                        "peak": start, "in": max(1, fr(SLIDE_IN_MS)), "out": max(1, fr(SLIDE_OUT_MS)),
+                        "offset": max(-0.75, min(0.75, float(x.get("offset") or 0.0))),
+                        "strength": 1.0, "direction": "left"})  # fmt: skip
             continue
         peak = min(end, max(start, fr(int(x["start_ms"]) + int(x.get("lead_ms") or 0))))
         out.append({"id": str(x.get("id") or ""), "kind": kind, "start": start, "frames": end - start, "peak": peak,
@@ -171,7 +185,10 @@ def fx_values(fx: dict[str, Any], frame: int) -> dict[str, float] | None:
     v = (frame - c) / max(1, s + n - c)
     out = {"dx": 0.0, "dy": 0.0, "zoom": 1.0, "blur": 0.0, "flash": 0.0, "rgb": 0.0}
     kind = fx["kind"]
-    if kind == "whip":
+    if kind == "slide":
+        e = min(ease_in_out_cubic((frame - s) / fx["in"]), ease_in_out_cubic((s + n - frame) / fx["out"]))
+        out["dy"] = fx["offset"] * e
+    elif kind == "whip":
         out["dx"] = -a * u * u if before else a * (1 - v) * (1 - v)
         out["blur"] = FX_WHIP_BLUR * k
     elif kind == "zoom":
@@ -202,6 +219,15 @@ def fx_exprs(fx: dict[str, Any], fps: Fraction) -> dict[str, str]:
     before = f"lt(t,{sec(c)})"
     j = f"floor((t-{sec(s)})*{float(fps):.6f}+0.5)"
     kind = fx["kind"]
+    if kind == "slide":
+
+        def ease(x: str) -> str:
+            c = f"clip({x},0,1)"
+            return f"if(lt({c},0.5),4*pow({c},3),1-pow(2-2*{c},3)/2)"
+
+        a_in = ease(f"(t-{sec(s)})/{sec(fx['in'])}")
+        a_out = ease(f"({sec(s + n)}-t)/{sec(fx['out'])}")
+        return {"dy": f"({fx['offset']:.6f}*min({a_in},{a_out}))"}
     if kind == "whip":
         return {"dx": f"if({before},{-a}*{u}*{u},{a}*(1-{v})*(1-{v}))"}
     if kind == "zoom":

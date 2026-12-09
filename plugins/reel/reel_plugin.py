@@ -87,6 +87,8 @@ def fx_graph(fx: list[dict[str, Any]], fps: Fraction, w: int, h: int, last: str)
     comes from ``reel_otio.fx_exprs``, the same curves as the preview (``lib/fx.ts``)."""
     graph: list[str] = []
     half = Fraction(1, 2) / fps
+    # A split screen's slide first: the other effects work on the moved picture.
+    fx = sorted(fx, key=lambda x: x["kind"] != "slide")
     for i, x in enumerate(fx):
         e = timeline.fx_exprs(x, fps)
         a, b = Fraction(x["start"]) / fps, Fraction(x["start"] + x["frames"]) / fps
@@ -95,7 +97,11 @@ def fx_graph(fx: list[dict[str, Any]], fps: Fraction, w: int, h: int, last: str)
         main, copy, out = f"fx{i}m", f"fx{i}c", f"fx{i}"
         graph.append(f"[{last}]split[{main}][{copy}]")
         kind, k = x["kind"], x["strength"]
-        if kind == "whip":
+        if kind == "slide":
+            # The moved copy over the picture; the band it uncovers stays under the split.
+            graph.append(f"[{copy}]{trim}[fx{i}x]")
+            graph.append(f"[{main}][fx{i}x]overlay=x=0:y='{h}*{e['dy']}':eof_action=pass:{on}[{out}]")
+        elif kind == "whip":
             blur = max(1, round(timeline.FX_WHIP_BLUR * k * w))
             d = e["dx"]
             graph.append(f"[{copy}]{trim},avgblur=sizeX={blur}:sizeY=1,split[fx{i}a][fx{i}b]")

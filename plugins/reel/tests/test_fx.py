@@ -9,6 +9,7 @@ from test_camera import TOOLS, _diff, _gray, _src, needs_ffmpeg
 
 # Shared with apps/desktop/src/lib/fx.test.ts: (effect in ms at 25 fps, reel frame, values).
 WHIP = {"id": "w", "kind": "whip", "start_ms": 1200, "end_ms": 1800, "lead_ms": 280, "strength": 1}
+SLIDE = {"id": "s", "kind": "slide", "start_ms": 1000, "end_ms": 4000, "offset": 0.35}
 FX_VECTORS = [
     (WHIP, 29, None),
     (WHIP, 30, {"dx": 0.0, "blur": 0.06}),
@@ -20,6 +21,14 @@ FX_VECTORS = [
     ({**WHIP, "kind": "flash", "direction": "right"}, 36, {"flash": 0.771429}),
     ({**WHIP, "kind": "shake", "lead_ms": 0}, 32, {"dx": -0.013258, "dy": -0.014853}),
     ({**WHIP, "kind": "glitch", "lead_ms": 0}, 33, {"dx": -0.024, "rgb": 14}),
+    (SLIDE, 24, None),
+    (SLIDE, 25, {"dy": 0.0}),
+    (SLIDE, 28, {"dy": 0.0378}),
+    (SLIDE, 33, {"dy": 0.3388}),
+    (SLIDE, 60, {"dy": 0.35}),
+    (SLIDE, 95, {"dy": 0.317347}),
+    (SLIDE, 98, {"dy": 0.032653}),
+    (SLIDE, 100, None),
 ]
 
 
@@ -46,7 +55,8 @@ def _expr(e: str, t: float) -> float:
     import math
 
     env = {"t": t, "lt": lambda a, b: float(a < b), "floor": math.floor, "sin": math.sin, "cos": math.cos,
-           "mod": lambda a, b: a % b, "if": None}  # fmt: skip
+           "mod": lambda a, b: a % b, "if": None, "pow": pow, "min": min,
+           "clip": lambda x, a, b: min(max(x, a), b)}  # fmt: skip
     src = e.replace("if(", "iff(")
     env["iff"] = lambda c, a, b: a if c else b
     return eval(src, {"__builtins__": {}}, env)  # noqa: S307 - our own expression strings
@@ -87,3 +97,22 @@ def test_transitions_are_burnt_in_only_on_their_frames(tmp_path: Path):
     assert _diff(_gray(out["path"], "select='eq(n,17)'"), ref) < 8
     # Whip just before the cut: the picture is shifted and blurred, clearly not the plain frame.
     assert _diff(_gray(out["path"], "select='eq(n,35)'"), _gray(str(src), "select='eq(n,35)'")) > 12
+
+
+@needs_ffmpeg
+def test_split_slide_moves_the_whole_picture_down(tmp_path: Path):
+    src = _src(tmp_path / "Łódź podział" / "ujęcie 1.mp4")
+    media = {"width": 1080, "height": 1920, "fps": {"num": 25, "den": 1}, "duration_ms": 3000, "has_audio": True}
+    plugin = ReelPlugin()
+    slide = {**SLIDE, "start_ms": 400, "end_ms": 2600, "offset": 0.25}
+    comp = invoke(
+        plugin, "reel.compose@1", RecordingContext(tmp_path / "compose", tools=TOOLS), title="Podział",
+        source_path=str(src), media=media, in_ms=0, out_ms=3000, spec={"layout": "full"}, fx=[slide],
+    )  # fmt: skip
+    out = invoke(plugin, "reel.render@1", RecordingContext(tmp_path / "render", tools=TOOLS),
+                 otio_path=comp["otio_path"], encoder="libx264")  # fmt: skip
+    assert _diff(_gray(out["path"], "select='eq(n,5)'"), _gray(str(src), "select='eq(n,5)'")) < 6
+    # Held: the lower part of the frame is the source's top part, 480 px (a quarter) lower.
+    got = _gray(out["path"], "select='eq(n,35)',crop=1080:1440:0:480")
+    ref = _gray(str(src), "select='eq(n,35)',crop=1080:1440:0:0")
+    assert _diff(got, ref) < 8

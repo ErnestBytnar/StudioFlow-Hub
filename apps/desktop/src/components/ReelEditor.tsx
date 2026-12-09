@@ -17,7 +17,7 @@ import { t } from "../i18n";
 import { cameraFrames } from "../lib/camera";
 import { chunkText, editChunkText } from "../lib/captions";
 import { stillGaps } from "../lib/dynamics";
-import { fxFrames } from "../lib/fx";
+import { fxFrames, splitSlides } from "../lib/fx";
 import { defaultRegion, slots } from "../lib/geometry";
 import { formatMs, parseClockMs } from "../lib/time";
 import { type CutMedia, piecesOf, pieceZoom, reelLength, skipTo, toReel, toSource } from "../lib/timemap";
@@ -199,7 +199,7 @@ function Editor({ reel }: { reel: Reel }) {
   );
   const fps = media.probe.fps ? media.probe.fps.num / media.probe.fps.den : 25;
   const cameraPreview = useMemo(() => cameraFrames(camera, fps), [camera, fps]);
-  const fxPreview = useMemo(() => fxFrames(fx, fps), [fx, fps]);
+  const fxPreview = useMemo(() => fxFrames([...splitSlides(graphics), ...fx], fps), [graphics, fx, fps]);
   const [selectedGfx, setSelectedGfx] = useState<string | null>(null);
   const [libraryOpen, setLibraryOpen] = useState(false);
   /** A b-roll proposal waiting for its clip: the next library pick fills it. */
