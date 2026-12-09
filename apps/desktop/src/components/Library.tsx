@@ -359,9 +359,15 @@ function StockSearch({ client, onDone, onError, initial }: Done & { initial?: st
   const [orientation, setOrientation] = useState<"" | "vertical" | "horizontal">("");
   const [jobId, setJobId] = useState<string | null>(null);
   const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [page, setPage] = useState(1);
+  /** Results of every page loaded so far (the next page is appended). */
+  const [hits, setHits] = useState<StockHit[]>([]);
   const search = useMutation({
-    mutationFn: () => api.stockSearch({ query: q.trim(), kind, orientation }),
-    onSuccess: (j) => setJobId(j.id),
+    mutationFn: (pg: number) => api.stockSearch({ query: q.trim(), kind, orientation, page: pg }),
+    onSuccess: (j, pg) => {
+      setPage(pg);
+      setJobId(j.id);
+    },
     onError: (e: Error) => onError(e),
   });
   // A proposal's phrase is searched right away.
@@ -369,7 +375,7 @@ function StockSearch({ client, onDone, onError, initial }: Done & { initial?: st
   useEffect(() => {
     if (initial && !started.current) {
       started.current = true;
-      search.mutate();
+      search.mutate(1);
     }
   }, [initial, search]);
   const { data: job } = useQuery({
@@ -384,6 +390,18 @@ function StockSearch({ client, onDone, onError, initial }: Done & { initial?: st
     null;
   const busy =
     search.isPending || (!!jobId && !!job && !["done", "failed", "cancelled"].includes(job.status));
+  const merged = useRef<string | null>(null);
+  useEffect(() => {
+    if (!res || !jobId || merged.current === jobId) return;
+    merged.current = jobId;
+    setHits((prev) => {
+      const base = page === 1 ? [] : prev;
+      const seen = new Set(base.map((h) => `${h.provider}:${h.id}`));
+      return [...base, ...res.results.filter((h) => !seen.has(`${h.provider}:${h.id}`))];
+    });
+  }, [res, jobId, page]);
+  // Another page is worth asking for while a page still came back full enough.
+  const more = !!res && res.results.length >= 10 && page < 10;
   const pick = (h: StockHit) => {
     setPicked((s) => new Set(s).add(`${h.provider}:${h.id}`));
     api
@@ -419,7 +437,7 @@ function StockSearch({ client, onDone, onError, initial }: Done & { initial?: st
         className="flex flex-wrap gap-2"
         onSubmit={(e) => {
           e.preventDefault();
-          if (q.trim()) search.mutate();
+          if (q.trim()) search.mutate(1);
         }}
       >
         <input
@@ -458,9 +476,11 @@ function StockSearch({ client, onDone, onError, initial }: Done & { initial?: st
             .join(" ")}
         </p>
       )}
-      {res && res.results.length === 0 && <p className="text-xs text-lo">{t("library.noResults")}</p>}
+      {res && page === 1 && res.results.length === 0 && (
+        <p className="text-xs text-lo">{t("library.noResults")}</p>
+      )}
       <div className="grid max-h-72 grid-cols-4 gap-1 overflow-auto">
-        {res?.results.map((h) => {
+        {hits.map((h) => {
           const key = `${h.provider}:${h.id}`;
           return (
             <button
@@ -483,6 +503,16 @@ function StockSearch({ client, onDone, onError, initial }: Done & { initial?: st
           );
         })}
       </div>
+      {more && (
+        <button
+          type="button"
+          className="btn w-full text-xs"
+          disabled={busy}
+          onClick={() => search.mutate(page + 1)}
+        >
+          {busy ? t("library.stock.searching") : t("library.stock.more")}
+        </button>
+      )}
       <p className="text-xs text-lo">
         {t("library.stock.credit")}{" "}
         <a className="underline" href="https://www.pexels.com" target="_blank" rel="noreferrer">

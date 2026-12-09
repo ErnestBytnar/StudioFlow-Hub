@@ -136,6 +136,7 @@ class FxItem(BaseModel):
     direction: Literal["left", "right"] = "left"
     approved: bool = True  # False = proposed automatically (shown in the AI colour)
     note: str = ""
+    change: str = ""  # id of the change set that proposed it (ReelOps)
 
 
 class EffectOut(BaseModel):
@@ -612,10 +613,15 @@ class OpCamera(BaseModel):
 
 
 class OpFx(BaseModel):
+    """``flash``: a white or coloured flash (graphic). ``whip``/``zoom``: a transition on the
+    nearest cut (within 1.5 s); ``glitch``/``shake``: a picture effect at the anchor (reel.fx)."""
+
     op: Literal["fx"]
-    kind: Literal["flash"] = "flash"
+    kind: Literal["flash", "whip", "zoom", "glitch", "shake"] = "flash"
     at: Anchor = Field(default_factory=Anchor)
     color: Literal["white", "accent", "up", "down"] = "white"
+    strength: float = Field(default=1.0, ge=0.1, le=2.0)
+    direction: Literal["left", "right"] = "left"
 
 
 class OpCaption(BaseModel):

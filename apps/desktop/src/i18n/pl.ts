@@ -504,6 +504,7 @@ export const pl = {
       half: "Część kadru dla klipu",
       ratio: "Wysokość (część kadru)",
       divider: "Linia podziału",
+      query: "Hasło przebitki (stock)",
       outline: "Obrys (naklejka)",
     },
     opts: {
@@ -611,6 +612,7 @@ export const pl = {
       horizontal: "Poziome",
       search: "Szukaj",
       searching: "Szukam…",
+      more: "Więcej wyników",
       noKey: "{provider}: brak klucza (Ustawienia → Przebitki).",
       failed: "{provider}: {error}.",
       by: "Autor: {author} ({provider})",

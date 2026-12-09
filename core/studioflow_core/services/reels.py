@@ -879,6 +879,7 @@ class ReelService:
         layers = change_ops.Layers(
             [g.model_dump() for g in reel.graphics], [c.model_dump() for c in reel.camera],
             [c.model_dump() for c in reel.captions or []], reel_length(reel.media),
+            [x.model_dump() for x in reel.fx], [p.reel_in for p in media_pieces(reel.media)[1:]],
         )  # fmt: skip
         res = change_ops.apply(layers, req.ops, self.catalog(), change_id, recipes=set(self.effects))
         if not res.items and not res.recipes:
@@ -891,6 +892,7 @@ class ReelService:
             if r is None:
                 raise NotFoundError(reel_id)
             r.graphics, r.camera, r.captions = res.layers.graphics, res.layers.camera, res.layers.captions
+            r.fx = res.layers.fx
             r.changes = [*(r.changes or []), record][-CHANGES_KEPT:]
             out = self._publish(r)
         for recipe in res.recipes:
@@ -911,12 +913,15 @@ class ReelService:
                 change = next((c for c in sets if c["id"] == change_id), None)
                 if change is None:
                     raise NotFoundError(change_id)
-            layers = change_ops.Layers(list(r.graphics or []), list(r.camera or []), list(r.captions or []), 0)
+            layers = change_ops.Layers(
+                list(r.graphics or []), list(r.camera or []), list(r.captions or []), 0, list(r.fx or [])
+            )
             if action == "approve":
                 layers, status = change_ops.approve(layers, change), "approved"
             else:
                 layers, status = change_ops.reject(layers, change), "rejected"
             r.graphics, r.camera, r.captions = layers.graphics, layers.camera, layers.captions
+            r.fx = layers.fx
             r.changes = [{**c, "status": status} if c["id"] == change["id"] else c for c in sets]
             return self._publish(r)
 
@@ -949,6 +954,8 @@ class ReelService:
             captions=[c.model_dump() for c in reel.captions or []],
             graphics=[g.model_dump() for g in reel.graphics], camera=[c.model_dump() for c in reel.camera],
             command=command, playhead_ms=req.clock_ms, director=req.mode == "director",
+            fx=[x.model_dump() for x in reel.fx],
+            seams=[p.reel_in for p in media_pieces(reel.media)[1:]] if reel.media else [],
         )  # fmt: skip
 
     def assist_estimate(self, reel_id: str, req: AssistIn) -> AiCost:

@@ -3,7 +3,7 @@
  * the core reads it to check assistant changes and to describe the templates to the LLM. */
 
 import { t } from "../i18n";
-import { FROM_LIBRARY, TEMPLATES } from "./engine";
+import { CLIP_TEMPLATES, FROM_LIBRARY, TEMPLATES } from "./engine";
 import { ANIM_IN, ANIM_OUT, IDLE } from "./presets";
 
 /** Where each template lands by default (fractions of the 9:16 frame). */
@@ -49,6 +49,8 @@ export interface CatalogTemplate {
   anim_in: string;
   anim_out: string;
   params: CatalogParam[];
+  /** Shows a clip: added without one, it waits for a stock clip found by `query`. */
+  clip?: boolean;
 }
 
 export interface Catalog {
@@ -61,7 +63,8 @@ export interface Catalog {
 
 export function buildCatalog(): Catalog {
   const templates = Object.values(TEMPLATES)
-    .filter((tpl) => !FROM_LIBRARY.includes(tpl.id)) // need a library file
+    // Library templates need a file; clip ones may wait for it (b-roll proposals).
+    .filter((tpl) => !FROM_LIBRARY.includes(tpl.id) || CLIP_TEMPLATES.includes(tpl.id))
     .map((tpl) => ({
       id: tpl.id,
       name: t(`motion.templates.${tpl.id}`),
@@ -72,7 +75,7 @@ export function buildCatalog(): Catalog {
       anim_in: tpl.defaults.anim_in,
       anim_out: tpl.defaults.anim_out,
       params: tpl.params
-        .filter((p) => !p.hidden && p.kind !== "asset")
+        .filter((p) => (!p.hidden || p.key === "query") && p.kind !== "asset")
         .map((p) => ({
           key: p.key,
           kind: p.kind,
@@ -82,6 +85,7 @@ export function buildCatalog(): Catalog {
           ...(p.min !== undefined ? { min: p.min } : {}),
           ...(p.max !== undefined ? { max: p.max } : {}),
         })),
+      ...(CLIP_TEMPLATES.includes(tpl.id) ? { clip: true } : {}),
     }));
   return { version: 1, templates, anim_in: ANIM_IN, anim_out: ANIM_OUT, idle: IDLE };
 }

@@ -4,13 +4,12 @@ import { type Asset, api, assetUrl, type Brand, type GraphicDefaults, type Graph
 import { t } from "../i18n";
 import { formatMs, parseClockMs } from "../lib/time";
 import { PLACE } from "../motion/catalog";
-import { brandOf, FROM_LIBRARY, TEMPLATE_IDS, templateOf } from "../motion/engine";
+import { brandOf, CLIP_TEMPLATES, FROM_LIBRARY, TEMPLATE_IDS, templateOf } from "../motion/engine";
 import { ANIM_IN, ANIM_OUT, IDLE } from "../motion/presets";
 import type { ParamSpec } from "../motion/types";
 
 /** A library clip shows in a card, full screen or half of the frame; a picture as itself or in
  * half of the frame. The inspector switches between them. */
-const CLIP_TEMPLATES = ["video_card", "broll", "split"];
 const PICTURE_TEMPLATES = ["image", "split"];
 
 /** A new graphic of ``template`` at the playhead, with the template's defaults. */

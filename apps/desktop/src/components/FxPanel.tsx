@@ -28,6 +28,7 @@ export function newFxItem(kind: FxKind, atMs: number, seams: number[], lengthMs:
     direction: "left",
     approved: true,
     note: "",
+    change: "",
   };
 }
 

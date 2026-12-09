@@ -382,6 +382,16 @@ Dlatego:
 
 **Odłożone z E3:** operacje `cut` (A7 z planu §5), `sfx` i `style` (w sesjach, które je wprowadzają), dane rynkowe w poleceniach („pokaż MACD”, `market.ohlc@1`), osobny prompt reżysera `reel-director@1` (na razie tryb w `reel-assist@1`) i zbiór 40 poleceń testowych od brata (dla-brata §8).
 
+**Uzupełnienia E9–E12 (2026-12-09): efekty w asystencie, przebitki z AI, kolejne strony stocku** [Z]
+
+- `ReelOps@1`, operacja `fx`: oprócz `flash` (grafika błysku) także `whip`, `zoom`, `glitch`, `shake` z `strength` i `direction`. Zmiana zgodna wstecz (nowe pola opcjonalne), więc bez nowej wersji.
+  - Trafiają do warstwy `fx` rolki jako propozycje zestawu zmian. Zestaw pamięta je jak grafiki (`before["fx"]`), więc zatwierdź, odrzuć i cofnij działają tak samo; `FxItem` dostał pole `change`.
+  - Przejście (`whip`, `zoom`) rdzeń przyciąga do najbliższego cięcia surówki (najdalej 1,5 s). Bez cięcia w pobliżu operacja kończy się błędem z wyjaśnieniem. Glitch blisko cięcia (0,4 s) też staje na cięciu. Efekt nachodzący na inny jest odrzucany.
+  - Parser „Bez AI”: „whip na cięciu”, „przejście zoom w 0:14”, „przejście w prawo”, „glitch tutaj”, „mocny wstrząs na słowie krach” (mocny/delikatny zmienia siłę).
+  - Prompt asystenta dostaje listę cięć i istniejących efektów; tryb reżysera stawia przejścia tylko na cięciach.
+- Hasła przebitek z AI: katalog szablonów dla asystenta zawiera teraz szablony klipów (`video_card`, `broll`, `split`) z polem `query` i znacznikiem `clip`. AI (domyślnie darmowy Gemini) dodaje je bez klipu, z angielskim hasłem do stocku, także dla tematów spoza słownika. Dalej to ta sama propozycja co z reżysera: „Znajdź przebitkę”, bez klipu nie idzie do renderu. Zamiast osobnego kroku LLM w „Zaproponuj”: polecenie asystenta („dodaj przebitki”, tryb „Dopracuj”) już ma transkrypt, kosztorys i zestawy zmian.
+- Zakładka „Przebitki”: przycisk „Więcej wyników” dokłada kolejną stronę (bez powtórek), dopóki strona wraca pełna.
+
 **Sesja E12 (2026-12-09): wycinanie tła ze zdjęć, naklejki, propozycje przebitek z wypowiedzi** [Z]
 
 - Model sprawdzony 2026-12-09: **BiRefNet-general-lite** (repozytorium BiRefNet na licencji MIT; plik ONNX z wydań rembg, MIT, ten sam co sesja `birefnet-general-lite` w rembg).
@@ -402,7 +412,7 @@ Dlatego:
   - rdzeń jej nie zatwierdza (autopilot pomija), a przebitka bez klipu nie trafia do renderu;
   - w inspektorze „Znajdź przebitkę: „…”” otwiera bibliotekę na zakładce „Przebitki” z wyszukanym hasłem. Wybrany klip (po pobraniu) wypełnia propozycję i ją zatwierdza; zdjęcie trafia do podziału albo staje się obrazem w miejscu karty.
 
-**Odłożone z E12:** hasła przebitek z LLM (darmowy Gemini) dla tematów spoza słownika, wycinanie postaci z wideo (`vision.matte@1`, E13–E14), ręczna poprawka maski.
+**Odłożone z E12:** ~~hasła przebitek z LLM~~ (zrobione w uzupełnieniach), wycinanie postaci z wideo (`vision.matte@1`, E13–E14), ręczna poprawka maski.
 
 **Sesja E11 (2026-12-09): przebitki ze stocku (Pexels, Pixabay), podzielony ekran** [Z]
 
@@ -437,7 +447,7 @@ Dlatego:
   - inspektor przełącza klip między kartą, pełnym ekranem i podziałem, a zdjęcie między obrazem i podziałem.
 - Test end-to-end na sztucznym dostawcy: wyszukanie, wybór, klip w bibliotece z autorem i licencją, a ponowny wybór zwraca ten sam zasób bez pobierania.
 
-**Odłożone z E11:** prawdziwy podział z przesunięciem obrazu kamery do drugiej połowy (dziś podział zasłania część kadru), podgląd klipu po najechaniu w wynikach, kolejne strony wyników.
+**Odłożone z E11:** prawdziwy podział z przesunięciem obrazu kamery do drugiej połowy (dziś podział zasłania część kadru), podgląd klipu po najechaniu w wynikach; ~~kolejne strony wyników~~ (zrobione w uzupełnieniach).
 
 **Sesja E10 (2026-12-09): wideo w silniku, karta wideo, przebitka na pełny ekran** [Z]
 
@@ -470,7 +480,7 @@ Dlatego:
 - Rdzeń przyjmuje propozycje efektów jak ruchy kamery (niezatwierdzone zastępowane, zatwierdzone zostają, bez nakładania); do renderu idą tylko zatwierdzone.
 - UI: sekcja „Przejścia i efekty” (rodzaj, „+ Dodaj” w miejscu odtwarzania z przyciąganiem przejścia do najbliższego cięcia w promieniu 1,5 s, siła 50/100/150%, kierunek whipa, zatwierdzanie, usuwanie), skrót `T` (whip na najbliższym cięciu), paleta `Ctrl+K`. Podgląd rysuje efekty na kanwie z tej samej krzywej (rozmycie whipa izotropowe, kolorowe duchy zamiast `rgbashift`: przybliżenie, ruch i czas jak w MP4).
 
-**Odłożone z E9:** efekty w zestawach zmian `ReelOps@1` i polecenia asystenta („daj whip na cięciu”), nakładka „płynnie” w Resolve (wypalony klip na ścieżce nad warstwą, §3), dźwięki przejść (z E4), efekty jako zmiana obrazu w mierniku pustych miejsc (wstrząs i glitch poza cięciami).
+**Odłożone z E9:** ~~efekty w zestawach zmian `ReelOps@1` i polecenia asystenta~~ (zrobione w uzupełnieniach), nakładka „płynnie” w Resolve (wypalony klip na ścieżce nad warstwą, §3), dźwięki przejść (z E4), efekty jako zmiana obrazu w mierniku pustych miejsc (wstrząs i glitch poza cięciami).
 
 **Sesja E6 (2026-12-09): propozycje AT z wypowiedzi, Fear & Greed** [Z]
 

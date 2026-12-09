@@ -1864,6 +1864,11 @@ export interface components {
              * @default
              */
             note: string;
+            /**
+             * Change
+             * @default
+             */
+            change: string;
         };
         /**
          * FxItem
@@ -1909,6 +1914,11 @@ export interface components {
              * @default
              */
             note: string;
+            /**
+             * Change
+             * @default
+             */
+            change: string;
         };
         /**
          * GraphicDefaults
@@ -2373,7 +2383,11 @@ export interface components {
             /** Anim Out */
             anim_out?: ("none" | "fade" | "pop" | "slide_up" | "slide_down" | "slide_left" | "slide_right" | "zoom_blur" | "wipe") | null;
         };
-        /** OpFx */
+        /**
+         * OpFx
+         * @description ``flash``: a white or coloured flash (graphic). ``whip``/``zoom``: a transition on the
+         *     nearest cut (within 1.5 s); ``glitch``/``shake``: a picture effect at the anchor (reel.fx).
+         */
         OpFx: {
             /**
              * @description discriminator enum property added by openapi-typescript
@@ -2383,9 +2397,9 @@ export interface components {
             /**
              * Kind
              * @default flash
-             * @constant
+             * @enum {string}
              */
-            kind: "flash";
+            kind: "flash" | "whip" | "zoom" | "glitch" | "shake";
             at?: components["schemas"]["Anchor"];
             /**
              * Color
@@ -2393,6 +2407,17 @@ export interface components {
              * @enum {string}
              */
             color: "white" | "accent" | "up" | "down";
+            /**
+             * Strength
+             * @default 1
+             */
+            strength: number;
+            /**
+             * Direction
+             * @default left
+             * @enum {string}
+             */
+            direction: "left" | "right";
         };
         /** OpRecipe */
         OpRecipe: {

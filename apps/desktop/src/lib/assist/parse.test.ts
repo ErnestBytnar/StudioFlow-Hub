@@ -86,6 +86,17 @@ describe("assistant without AI", () => {
     expect(op("przybliż o 30% gdy mówi o ATH")).toMatchObject({ zoom: 1.3, at: { phrase: "ATH" } });
     expect(op("powolny najazd na początku")).toMatchObject({ kind: "push", at: { edge: "start" } });
     expect(op("błysk na 0:12")).toMatchObject({ op: "fx", kind: "flash", at: { ms: 12000 }, color: "white" });
+    expect(op("whip na cięciu w 0:14")).toMatchObject({ op: "fx", kind: "whip", at: { ms: 14000 } });
+    expect(op("przejście zoom w 0:14")).toMatchObject({ op: "fx", kind: "zoom" });
+    expect(op("przejście w prawo")).toMatchObject({ op: "fx", kind: "whip", direction: "right" });
+    expect(op("glitch tutaj")).toMatchObject({ op: "fx", kind: "glitch" });
+    expect(op("mocny wstrząs na 0:05")).toMatchObject({
+      op: "fx",
+      kind: "shake",
+      strength: 1.4,
+      at: { ms: 5000 },
+    });
+    expect(op("zoom na wykres przez 3 s")).toMatchObject({ op: "camera" });
   });
 
   it("edits, removes and emphasises", () => {

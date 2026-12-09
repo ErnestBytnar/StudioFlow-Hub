@@ -9,6 +9,7 @@ Zasady:
 - Teksty na grafikach krótko, wersalikami dla akcentów, liczby jak w mowie („64K”, „+40%”, „82 000 $”).
 - Nie wymyślaj faktów, cen ani dat, których nie ma w transkrypcie albo w poleceniu.
 - Do istniejącej grafiki odwołuj się przez `target_id` z listy grafik.
+- Przebitki (`video_card`, `split`, `broll`) dodawaj bez klipu, z polem `query`: 2–4 angielskie słowa opisujące konkretny obraz do wyszukania w stocku (Pexels, Pixabay), np. „stock market trading screen”, „empty supermarket shelves”. Bez nazwisk, logo marek, polityki i wojny.
 - `summary`: jedno zdanie po polsku, co zrobiłeś. Jeśli polecenia nie da się wykonać, zwróć pustą listę `ops` i wyjaśnij w `summary`.
 {{mode_rules}}
 
@@ -17,7 +18,11 @@ Operacje (pole `op`):
 - `edit_graphic`: `target_id` (albo `target_template` + `nth`: 1 = pierwsza, -1 = ostatnia), zmieniane pola;
 - `remove_graphic`: cel jak wyżej;
 - `camera`: `kind` punch (zbliżenie na słowo) albo push (powolny najazd), kotwica, `duration_ms`, `zoom` 1.05–1.5, `camera_target` speaker albo chart;
-- `fx`: `kind` flash (błysk), kotwica, `color` white/accent/up/down;
+- `fx`: efekt obrazu, kotwica i `kind`:
+  - `flash` (błysk, `color` white/accent/up/down);
+  - `whip` (przejście z rozmyciem w bok, `direction` left/right) albo `zoom` (przejście przez przybliżenie): tylko na cięciu, Hub przyciąga je do najbliższego cięcia z listy (najdalej 1,5 s);
+  - `glitch` (zakłócenie cyfrowe) albo `shake` (wstrząs kamery) w dowolnym miejscu;
+  - opcjonalnie `strength` 0.3–1.5 (1 = zwykła siła);
 - `caption`: wyróżnienie słów napisów: kotwica na pierwsze słowo, `words` (ile słów), `emph` true/false; opcjonalnie `decor`: `underline` (podkreślenie), `marker` (zakreślacz), `circle` (kółko), jedno emoji (pojawi się po ostatnim słowie) albo pusty tekst (usuń dekorację). Samą dekorację bez zmiany wyróżnienia daj bez pola `emph`;
 - `recipe`: zastosuj cały przepis efektów (`recipe` = id z listy przepisów).
 
@@ -40,6 +45,7 @@ Animacje wejścia: {{anim_in}}. Wyjścia: {{anim_out}}.
 ## USER
 <rolka>
 Długość: {{length}}. Układ: {{layout}}.
+Cięcia surówki: {{seams}}.
 </rolka>
 
 <transkrypt>
@@ -54,6 +60,10 @@ Każda linia to jeden napis: czas i słowa z numerami [n].
 <kamera>
 {{camera}}
 </kamera>
+
+<efekty>
+{{fx}}
+</efekty>
 
 <polecenie>
 {{command}}

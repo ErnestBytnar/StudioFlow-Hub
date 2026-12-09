@@ -42,6 +42,9 @@ export const TEMPLATES: Record<string, Template> = Object.fromEntries(
 export const TEMPLATE_IDS = Object.keys(TEMPLATES);
 /** Templates drawn from a library file: added from the library, not from the template list. */
 export const FROM_LIBRARY: readonly string[] = ["image", "chart", "chart_ta", "video_card", "broll", "split"];
+/** Templates showing a video clip. Proposed without one (b-roll), they wait for the editor to
+ * pick a stock clip by the `query` phrase; they are never rendered empty. */
+export const CLIP_TEMPLATES: readonly string[] = ["video_card", "broll", "split"];
 
 export const templateOf = (id: string | undefined | null): Template => TEMPLATES[id ?? ""] ?? image;
 

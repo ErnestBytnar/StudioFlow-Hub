@@ -31,7 +31,12 @@ LEAD_MS = 120  # a graphic on a word is fully in when the word starts
 TAIL_MS = 150
 PUNCH = {"zoom": 1.18, "ease_in_ms": 260, "ease_out_ms": 420, "duration_ms": 1600}
 PUSH = {"zoom": 1.08, "ease_out_ms": 400, "duration_ms": 2400}
-KINDS = ("graphics", "camera", "captions")
+KINDS = ("graphics", "camera", "captions", "fx")
+# Picture effects (ADR 0007 §3): (lead to the peak, tail after it) in ms, as in lib/fx.ts.
+FX_TIMING = {"whip": (200, 240), "zoom": (240, 280), "glitch": (80, 200), "shake": (0, 420)}
+FX_NAMES = {"whip": "Przejście whip", "zoom": "Przejście zoom", "glitch": "Glitch", "shake": "Wstrząs"}
+SEAM_SNAP_MS = 1500  # a transition goes on the nearest cut this close
+GLITCH_SNAP_MS = 400
 
 
 class OpError(ValueError):
@@ -47,6 +52,8 @@ class Layers:
     camera: list[dict[str, Any]]
     captions: list[dict[str, Any]]
     length_ms: int
+    fx: list[dict[str, Any]] = field(default_factory=list)
+    seams: list[int] = field(default_factory=list)  # cuts of the rough cut, reel ms
 
 
 @dataclass
@@ -165,7 +172,8 @@ def apply(
 ) -> Applied:
     """Apply ``ops`` to a copy of ``layers``. A bad op is skipped with an error; the rest goes on."""
     res = Applied(Layers(copy.deepcopy(layers.graphics), copy.deepcopy(layers.camera),
-                         copy.deepcopy(layers.captions), layers.length_ms))  # fmt: skip
+                         copy.deepcopy(layers.captions), layers.length_ms, copy.deepcopy(layers.fx),
+                         list(layers.seams)))  # fmt: skip
     lay = res.layers
     words = words_of(lay.captions)
     templates = {t["id"]: t for t in (catalog or {}).get("templates", [])}
@@ -239,6 +247,29 @@ def apply(
                         "change": change_id}  # fmt: skip
                 touch("camera", move["id"], None)
                 lay.camera.append(move)
+            elif isinstance(op, OpFx) and op.kind != "flash":
+                at, _ = resolve(op.at, words, length)
+                lead, tail = FX_TIMING[op.kind]
+                peak = at
+                near = sorted(lay.seams, key=lambda s: abs(s - at))
+                if op.kind in ("whip", "zoom"):
+                    if not near or abs(near[0] - at) > SEAM_SNAP_MS:
+                        raise OpError(f"{FX_NAMES[op.kind]} potrzebuje cięcia najdalej 1,5 s od {clock(at)}")
+                    peak = near[0]
+                elif op.kind == "glitch" and near and abs(near[0] - at) <= GLITCH_SNAP_MS:
+                    peak = near[0]
+                start, end = max(0, peak - lead), peak + tail
+                if length and end > length - TAIL_MS:
+                    raise OpError("Za mało miejsca do końca rolki")
+                if any(x["start_ms"] < end and start < x["end_ms"] for x in lay.fx):
+                    raise OpError(f"Przy {clock(peak)} jest już efekt")
+                on_cut = " na cięciu" if peak in lay.seams else ""
+                item = {"id": str(uuid.uuid4()), "kind": op.kind, "start_ms": start, "end_ms": end,
+                        "lead_ms": peak - start, "strength": op.strength, "direction": op.direction,
+                        "approved": False, "change": change_id,
+                        "note": f"{FX_NAMES[op.kind]}{on_cut} · {clock(peak)}"}  # fmt: skip
+                touch("fx", item["id"], None)
+                lay.fx.append(item)
             elif isinstance(op, OpFx):
                 at, _ = resolve(op.at, words, length)
                 start, end = span(at - 60, 320)
@@ -272,11 +303,12 @@ def apply(
             res.errors.append(f"{n}. {exc}")
     lay.graphics.sort(key=lambda g: (g["start_ms"], g["id"]))
     lay.camera.sort(key=lambda c: (c["start_ms"], c["id"]))
+    lay.fx.sort(key=lambda x: (x["start_ms"], x["id"]))
     return res
 
 
 def approve(layers: Layers, change: dict[str, Any]) -> Layers:
-    for kind in ("graphics", "camera"):
+    for kind in ("graphics", "camera", "fx"):
         for item in getattr(layers, kind):
             if item.get("change") == change["id"] and item["id"] in change["before"].get(kind, {}):
                 item["approved"] = True

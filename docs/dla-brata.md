@@ -134,6 +134,8 @@ Zamiast samemu szukać fragmentów w 2-godzinnym streamie, wklej link w zakładc
   - Taka propozycja nie ma jeszcze klipu. Zaznacz ją i kliknij **„Znajdź przebitkę”**: biblioteka otworzy się z wyszukanym hasłem. Kliknięty klip wypełni propozycję i ją zatwierdzi.
   - Bez klipu propozycja nie trafi do renderu. Autopilot ich nie dodaje.
   - Tematów polityki, wojny i konkretnych osób Hub nie proponuje: tam wybierz klip sam, uważając na prawa.
+  - Temat spoza listy? Napisz asystentowi z AI np. „dodaj przebitkę przy pustych półkach” albo „dodaj 2 przebitki”: AI wymyśli hasło po angielsku i doda taką samą propozycję.
+  - W zakładce „Przebitki” pod wynikami jest **„Więcej wyników”** (kolejna strona).
   - **Podzielony ekran:** w inspektorze klipu (albo zdjęcia) wybierz szablon „Podzielony ekran”. Klip wjeżdża na górną albo dolną część kadru (ustawiasz, jaką część) z linią w kolorze akcentu. Uwaga: zasłania tę część obrazu prowadzącego, więc ustaw go tak, żeby twarz była w drugiej połowie.
 
 W polu „Klient” możesz przypisać grafikę do klienta (np. jego logo). Puste pole oznacza grafikę dla wszystkich.
@@ -244,6 +246,7 @@ W edytorze rolki, pod „Kamerą”, jest sekcja **„Przejścia i efekty”**:
 - Przepisy **Hype** (błysk, whip, zoom i wstrząs na liczbach) i **Breaking news** (glitch, błysk) proponują przejścia same po „Zaproponuj”, ale tylko w rolce z cięciami (np. po „Wytnij pauzy” w surówce). Propozycje są fioletowe, do renderu idą zatwierdzone.
 - W **MP4** efekty są wypalone. Grafiki i napisy się nie ruszają, czas rolki się nie zmienia.
 - W **Resolve** Hub ich nie wstawia, bo Resolve ma lepsze przejścia. Na timeline'ie są markery w kolorze **Sand** („Przejście: whip” itd.): wstaw tam swoje przejście albo efekt.
+- Efekty da się też dodać **asystentem**, także bez AI: „whip na cięciu”, „przejście zoom w 0:14”, „przejście w prawo”, „glitch tutaj”, „mocny wstrząs na słowie krach”. Przejście staje na najbliższym cięciu (najdalej 1,5 s od wskazanego miejsca; dalej Hub odpowie, że nie ma cięcia). Jak każdą zmianę asystenta zatwierdzasz ją (A), odrzucasz (X) albo cofasz.
 
 ## 5. Praca z Resolve
 

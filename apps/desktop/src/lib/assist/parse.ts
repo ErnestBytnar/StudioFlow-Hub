@@ -469,6 +469,31 @@ export function parseCommand(input: string, ctx: ParseCtx): Parsed {
     );
   }
 
+  // Picture effects: "whip na cięciu", "przejście zoom w 0:14", "glitch tutaj", "mocny wstrząs na słowie krach".
+  // A transition goes on the nearest cut (the core snaps it; no cut within 1.5 s = an error there).
+  const fxWord = /\b(przejsci\w*|whip\w*|glitch\w*|zaklocen\w*|wstrzas\w*|trzesieni\w*|shake)\b/.exec(f);
+  if (fxWord && !/\bdodaj\b.*\bgrafik/.test(f)) {
+    const w = when(text, ctx);
+    const kind = /glitch|zaklocen/.test(fxWord[1])
+      ? "glitch"
+      : /wstrzas|trzesien|shake/.test(fxWord[1])
+        ? "shake"
+        : /\b(zoom\w*|przybliz\w*|zbliz\w*)\b/.test(f)
+          ? "zoom"
+          : "whip";
+    const op: AssistOp = { op: "fx", kind, at: w.at };
+    if (kind === "whip" && /\bw prawo\b/.test(f)) op.direction = "right";
+    if (/\b(mocn\w*|siln\w*|ostr\w*)\b/.test(f)) op.strength = 1.4;
+    else if (/\b(delikatn\w*|lekk\w*|subteln\w*|slab\w*)\b/.test(f)) op.strength = 0.6;
+    const names: Record<string, string> = {
+      whip: "Przejście whip na cięciu",
+      zoom: "Przejście zoom na cięciu",
+      glitch: "Glitch",
+      shake: "Wstrząs",
+    };
+    return done(ctx, text, [op], names[kind], w.at);
+  }
+
   // Camera: "zoom na wykres przez 3 s", "przybliż o 30% gdy mówi o ATH", "powolny najazd na początku".
   if (/\b(zoom\w*|przybliz\w*|zblizeni\w*|najazd\w*|najedz\w*|powieksz\w*|punch)\b/.test(f)) {
     const w = when(text, ctx);

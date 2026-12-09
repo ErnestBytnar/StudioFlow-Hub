@@ -31,6 +31,7 @@ _OP = {
         "anim_in": {"type": "string"}, "anim_out": {"type": "string"},
         "target_id": {"type": "string"}, "target_template": {"type": "string"}, "nth": {"type": "integer"},
         "kind": {"type": "string"}, "zoom": {"type": "number"},
+        "strength": {"type": "number"}, "direction": {"type": "string", "enum": ["left", "right"]},
         "camera_target": {"type": "string", "enum": ["speaker", "chart"]},
         "color": {"type": "string"}, "words": {"type": "integer"}, "emph": {"type": "boolean"},
         "decor": {"type": "string"},
@@ -47,8 +48,10 @@ SCHEMA: dict[str, Any] = {
 DIRECTOR_RULES = """
 Tryb reżysera: montażysta prosi o dopracowanie całej rolki. Ułóż komplet: grafiki na najmocniejszych
 momentach (liczby, ceny, coiny, ostrzeżenia), zbliżenia kamery na akcentach, 1–3 błyski, wyróżnienia
-kluczowych słów. Trzymaj rytm: mniej więcej jedna zmiana obrazu co 2–4 s, nic w ostatniej sekundzie,
-nie dubluj grafik, które już są. Styl ma pasować do przepisu i klienta."""
+kluczowych słów; przejścia (whip, zoom) tylko na cięciach z listy, bez efektu
+na każdym cięciu; 1–2 przebitki (video_card albo split z `query`) przy tematach, które dobrze pokazać
+obrazem, jeśli rolka ich jeszcze nie ma. Trzymaj rytm: mniej więcej jedna zmiana obrazu co 2–4 s,
+nic w ostatniej sekundzie, nie dubluj grafik, które już są. Styl ma pasować do przepisu i klienta."""
 
 
 def _value(v: str) -> str | int | float | bool:
@@ -99,7 +102,13 @@ def catalog_text(catalog: dict[str, Any]) -> str:
                 params.append(f"{p['key']} ({p['label']}: liczba {p.get('min', '')}–{p.get('max', '')})")
             else:
                 params.append(f"{p['key']} ({p['label']}: {p['kind']})")
-        lines.append(f"- {t['id']}: {t['name']}. {t['hint']} Czas {t['duration_ms']} ms. Pola: {', '.join(params)}")
+        clip = (
+            " Przebitka: dodaj bez klipu, z polem query; Hub pokaże ją jako propozycję czekającą na klip."
+            if t.get("clip")
+            else ""
+        )
+        lines.append(f"- {t['id']}: {t['name']}. {t['hint']} Czas {t['duration_ms']} ms. Pola: {', '.join(params)}"
+                     f".{clip}")  # fmt: skip
     return "\n".join(lines)
 
 
@@ -127,6 +136,8 @@ def render(
     graphics: list[dict[str, Any]],
     camera: list[dict[str, Any]],
     command: str,
+    fx: list[dict[str, Any]] | None = None,
+    seams: list[int] | None = None,
     playhead_ms: int | None,
     director: bool,
 ) -> dict[str, str]:
@@ -141,6 +152,7 @@ def render(
     cams = [f"- {clock(c['start_ms'])}–{clock(c['end_ms'])} zoom {c.get('zoom')} na {c.get('target', 'speaker')}"
             for c in camera]  # fmt: skip
     rec = [f"- {r['id']}: {r['name']}. {r.get('description', '')}" for r in recipes.values()]
+    effects = [f"- {clock(x['start_ms'] + x.get('lead_ms', 0))} {x['kind']}" for x in fx or []]
     values = {
         "catalog": catalog_text(catalog),
         "recipes": "\n".join(rec) or "(brak)",
@@ -154,6 +166,8 @@ def render(
         "words": words_text(captions) or "(brak słów)",
         "graphics": "\n".join(gfx) or "(brak)",
         "camera": "\n".join(cams) or "(brak)",
+        "fx": "\n".join(effects) or "(brak)",
+        "seams": ", ".join(clock(s) for s in seams or []) or "(brak cięć: rolka z jednego kawałka)",
         "command": command.strip(),
     }
     text = template.read_text(encoding="utf-8")
