@@ -86,10 +86,12 @@ class Hub:
     def start(self) -> None:
         self.engine.start()
         self.storage.start()
+        self.radar.start()
         if self.tools.missing():
             self.engine.submit("tools.install", title="Pobieranie narzędzi (FFmpeg, yt-dlp)", params={})
 
     def stop(self) -> None:
+        self.radar.stop()
         self.storage.stop()
         self.engine.stop()
 

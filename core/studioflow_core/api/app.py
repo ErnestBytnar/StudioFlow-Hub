@@ -190,6 +190,12 @@ def create_app(hub: Hub) -> FastAPI:
     def radar_retry(radar_id: str) -> RadarOut:
         return hub.radar.retry(radar_id)
 
+    @app.delete("/api/radars/{radar_id}/ai-retry", dependencies=secured, tags=["radar"])
+    @errors
+    def radar_cancel_retry(radar_id: str) -> RadarOut:
+        """Stop trying the busy AI again by itself (the moments found so far stay)."""
+        return hub.radar.cancel_retry(radar_id)
+
     @app.post("/api/radars/{radar_id}/moments/{moment_id}/{action}", dependencies=secured, tags=["radar"])
     @errors
     def radar_moment(radar_id: str, moment_id: str, action: Literal["accept", "reject", "restore"]) -> RadarOut:

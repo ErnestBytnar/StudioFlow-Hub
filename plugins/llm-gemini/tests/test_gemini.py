@@ -59,10 +59,12 @@ def test_interactions_request_and_parsing(server, tmp_path):
     assert b["response_format"] == {"type": "text", "mime_type": "application/json", "schema": SCHEMA}
 
 
-def test_free_limit_message(server, tmp_path):
+def test_free_limit_message(server, tmp_path, monkeypatch):
+    monkeypatch.setattr(gemini_plugin, "FINAL_WAIT_S", 0)
     server["status"] = 429
-    with pytest.raises(PluginError, match="darmowy limit"):
+    with pytest.raises(PluginError, match="minutowy darmowy limit") as err:
         _run(tmp_path, "limit")
+    assert err.value.code == "rate_limit"
 
 
 def test_video_by_link_in_parts_and_without_fps(monkeypatch, tmp_path):
@@ -175,3 +177,99 @@ def test_overloaded_model_is_retried_then_falls_back(monkeypatch, tmp_path):
     srv.shutdown()
     assert models == ["gemini-4-hydrogen"] * 3 + ["gemini-3.8-flash"]
     assert json.loads(Path(out["result_path"]).read_text(encoding="utf-8")) == {"a": 5}
+
+
+def test_daily_quota_is_told_apart_and_not_retried(monkeypatch, tmp_path):
+    calls: list = []
+
+    class H(BaseHTTPRequestHandler):
+        def do_POST(self):
+            calls.append(json.loads(self.rfile.read(int(self.headers["Content-Length"])))["model"])
+            self.send_response(429)
+            self.end_headers()
+            self.wfile.write(
+                b'{"error": {"details": [{"quotaId": "GenerateRequestsPerDayPerProjectPerModel-FreeTier"}]}}'
+            )
+
+        def log_message(self, *a):
+            pass
+
+    srv = HTTPServer(("127.0.0.1", 0), H)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    monkeypatch.setattr(gemini_plugin, "URL", f"http://127.0.0.1:{srv.server_port}/v1beta/interactions")
+    monkeypatch.setenv("SF_SECRET_GEMINI_API_KEY", "g-key")
+    with pytest.raises(PluginError, match="dzienny") as err:
+        _run(tmp_path, "daily")
+    srv.shutdown()
+    assert err.value.code == "daily_limit" and calls == gemini_plugin.model_chain("gemini-4-hydrogen")
+
+
+CLIPS = [{"label": f"K{n}", "start_ms": n * 60_000, "end_ms": n * 60_000 + 45_000, "text": f"s{n} [0:0{n}:00] tekst"}
+         for n in range(1, 4)]  # fmt: skip
+
+
+def _clip_server(monkeypatch, fail: set, bodies: list, multi_ok: bool = True):
+    """Answers each request with the labels it saw; 503 for requests holding a clip in ``fail``."""
+
+    class H(BaseHTTPRequestHandler):
+        def do_POST(self):
+            body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            bodies.append(body)
+            labels = [b["text"].split()[1] for b in body["input"][1:] if b["type"] == "text"]
+            code = 503 if fail & set(labels) else 400 if not multi_ok and len(labels) > 1 else 200
+            answer = {"clips": [{"label": x} for x in labels]}
+            reply = {**RESPONSE, "steps": [{"type": "model_output",
+                                            "content": [{"type": "text", "text": json.dumps(answer)}]}]}  # fmt: skip
+            self.send_response(code)
+            self.end_headers()
+            self.wfile.write(json.dumps(reply if code == 200 else {"error": "x"}).encode())
+
+        def log_message(self, *a):
+            pass
+
+    srv = HTTPServer(("127.0.0.1", 0), H)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    monkeypatch.setattr(gemini_plugin, "URL", f"http://127.0.0.1:{srv.server_port}/v1beta/interactions")
+    monkeypatch.setattr(gemini_plugin, "RETRY_DELAYS_S", ())
+    monkeypatch.setattr(gemini_plugin, "FINAL_WAIT_S", 0)
+    monkeypatch.setenv("SF_SECRET_GEMINI_API_KEY", "g-key")
+    return srv
+
+
+def _clips_run(tmp_path: Path, name: str = "clips"):
+    p = tmp_path / "judge.json"
+    p.write_text(json.dumps({"system": "S", "user": "Oceń"}), encoding="utf-8")
+    return invoke(gemini_plugin.GeminiPlugin(), "llm.video@1", RecordingContext(tmp_path / name),
+                  video_url="https://youtu.be/abc", prompt_path=str(p), schema=SCHEMA, clips=CLIPS,
+                  per_request=2, fps=1.0)  # fmt: skip
+
+
+def test_clips_are_watched_a_few_per_request_and_resume_after_a_busy_stop(monkeypatch, tmp_path):
+    bodies: list = []
+    fail = {"K3"}
+    srv = _clip_server(monkeypatch, fail, bodies)
+    with pytest.raises(PluginError) as err:
+        _clips_run(tmp_path)
+    assert err.value.code == "overloaded"
+    first = bodies[0]["input"]
+    assert first[0] == {"type": "text", "text": "S\n\nOceń"}
+    assert first[1]["text"].startswith("### K1 (od 0:01:00 do 0:01:45)") and "tekst" in first[1]["text"]
+    assert first[2]["processing"] == {"type": "static", "start_offset": "60s", "end_offset": "105s", "fps": 1.0}
+    assert [b["type"] for b in first] == ["text", "text", "video", "text", "video"]
+    # Gemini is free again: only the clip that was not answered is asked for.
+    fail.clear()
+    bodies.clear()
+    out = _clips_run(tmp_path)
+    srv.shutdown()
+    assert len(bodies) == 1 and bodies[0]["input"][1]["text"].startswith("### K3")
+    answers = json.loads(Path(out["result_path"]).read_text(encoding="utf-8"))["answers"]
+    assert [a["labels"] for a in answers] == [["K1", "K2"], ["K3"]]
+
+
+def test_clips_go_one_by_one_when_several_videos_are_refused(monkeypatch, tmp_path):
+    bodies: list = []
+    srv = _clip_server(monkeypatch, set(), bodies, multi_ok=False)
+    out = _clips_run(tmp_path, "single")
+    srv.shutdown()
+    answers = json.loads(Path(out["result_path"]).read_text(encoding="utf-8"))["answers"]
+    assert [a["labels"] for a in answers] == [["K1"], ["K2"], ["K3"]]

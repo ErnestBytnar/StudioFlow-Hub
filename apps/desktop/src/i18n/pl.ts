@@ -53,9 +53,22 @@ export const pl = {
     delivers: { express: "MP4 (render ekspresowy)", resolve: "Wyślij do Resolve", none: "Tylko przygotuj" },
     minScore: "Próg oceny",
     graphics: "Dodaj grafiki",
-    geminiWatch: "Gemini ogląda film (obraz i dźwięk)",
+    geminiJudge: "Gemini ogląda najlepsze fragmenty (zalecane)",
+    geminiJudgeHint:
+      "Za darmo z kluczem Gemini, tylko publiczne filmy z YouTube. Po wstępnym wyborze Gemini ogląda 9–18 kandydatów (obraz i dźwięk), ocenia hook, puentę, emocje i obraz, i poprawia granice. Wysyła do Google tylko link i transkrypt fragmentów.",
+    geminiWatch: "Gemini ogląda też cały film",
     geminiWatchHint:
-      "Za darmo z kluczem Gemini, tylko publiczne filmy z YouTube, do 8 h wideo dziennie. Lepiej trafia w momenty, w których liczy się obraz (wykres, reakcja). Wysyła do Google tylko link.",
+      "Wolniej i częściej „przeciążony”. Przydaje się, gdy nagranie nie ma napisów ani czatu, a radar nie wie, co transkrybować.",
+    tryNow: "Spróbuj teraz",
+    stopRetry: "Nie ponawiaj",
+    judge: {
+      title: "Ocena Gemini po obejrzeniu fragmentu",
+      hook: "hook",
+      standalone: "samodzielny",
+      payoff: "puenta",
+      emotion: "emocje",
+      visual: "obraz",
+    },
     preferAsr: "Transkrybuj Whisperem (zamiast napisów YouTube)",
     preferAsrHint: "Wolniej, ale dokładniej, gdy automatyczne napisy są słabe.",
     create: "Szukaj momentów",
@@ -85,6 +98,7 @@ export const pl = {
       ai: "Ocena",
       aiUsed: "AI: {provider}",
       aiNone: "tylko sygnały (bez AI)",
+      judged: "Gemini obejrzał {n} fragm.",
     },
     cost: {
       title: "Ocena AI jest płatna",

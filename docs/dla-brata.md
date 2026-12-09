@@ -71,11 +71,16 @@ Zamiast samemu szukać fragmentów w 2-godzinnym streamie, wklej link w zakładc
 
 1. **Radar → „Znajdź momenty na rolki”:** wklej link do VOD albo zapisu livestreamu (albo wybierz plik z dysku) i wybierz format klienta.
    - **Ile rolek** chcesz z tego nagrania oraz **min. i maks. długość** w sekundach (np. 20–45 s).
-   - **„Gemini ogląda film”** (tylko linki do publicznych filmów YouTube): Gemini za darmo „ogląda” nagranie i sam wskazuje ciekawe miejsca, także takie, gdzie liczy się obraz (wykres, reakcja). Do Google trafia tylko link. Limit darmowy: 8 h filmów dziennie.
+   - **„Gemini ogląda najlepsze fragmenty”** (domyślnie włączone; tylko linki do publicznych filmów YouTube, za darmo): po wstępnym wyborze z tekstu i czatu Gemini **ogląda** 9–18 kandydatów (obraz i dźwięk) i ocenia każdy: hook, czy jest zrozumiały bez kontekstu, puenta, emocje, obraz. Poprawia też start i koniec. To jego ocena decyduje o kolejności. Pod momentem widać te oceny na fioletowo, a w statusie „Gemini obejrzał N fragm.”.
+   - **„Gemini ogląda też cały film”** (domyślnie wyłączone): wolniejsze i częściej „przeciążone”. Włącz tylko, gdy nagranie nie ma ani napisów, ani czatu.
+   - Radar uczy się **gustu klienta**: momenty, które zaakceptowałeś albo z których zrobiłeś rolkę, i te odrzucone, idą jako przykłady do następnych radarów tego samego klienta. Odrzucaj więc śmiało to, co nietrafione.
    - „Transkrybuj Whisperem” zaznacz tylko wtedy, gdy automatyczne napisy YouTube są słabe. Zwykle Hub bierze napisy z YouTube i jest dużo szybciej.
    - Gdy film nie ma napisów (np. zaraz po zakończeniu streamu), Hub nie transkrybuje całości, tylko fragmenty, w których coś się dzieje (czat, głos, wskazania Gemini). Status radaru pokazuje, ile minut przeszło przez transkrypcję.
 2. Kliknij **„Szukaj momentów”**. Hub pobiera sam dźwięk, napisy i zapis czatu (to ok. minuty dla godzinnego streamu) i szuka miejsc, gdzie czat wybucha, głos jest mocniejszy, padają mocne słowa i liczby.
-3. **Ocena AI** (jeśli AI jest niedostępne – brak klucza, wyczerpany darmowy limit, przeciążony Google – radar i tak pokaże momenty z samych sygnałów, z żółtą informacją dlaczego; kliknij później „Oceń ponownie”):
+3. **Ocena AI** (jeśli AI jest niedostępne – brak klucza, wyczerpany darmowy limit, przeciążony Google – radar i tak pokaże momenty z tego, co ma, z żółtą informacją dlaczego):
+   - **Gemini przeciążony albo limit na minutę:** nic nie musisz robić. Hub sam spróbuje ponownie (po 3, 5, 10, 15, 30… min, do 8 razy) i napisze, o której. To, co Gemini już ocenił, nie jest wysyłane drugi raz. Możesz kliknąć **„Spróbuj teraz”** albo **„Nie ponawiaj”**. Hub może być w tym czasie otwarty i robić co innego; po ponownym uruchomieniu Huba ponawianie trwa dalej.
+   - **Wyczerpany dzienny limit:** Hub spróbuje sam następnego dnia ok. 9:10 (wtedy Google odnawia limit).
+   - Autopilot rusza dopiero po pełnej ocenie, nie z oceny „na pół gwizdka”.
    - przy darmowym dostawcy (Gemini, Ollama, Bez AI) rusza sama;
    - przy Claude Hub najpierw pokazuje koszt i czeka na **„Uruchom ocenę AI”**.
 4. **Lista momentów:** każdy ma ocenę 0–100, czas, tytuł, tekst hooka na ekran, uzasadnienie i tagi (np. „czat ×4,3”).
@@ -354,6 +359,7 @@ Po pierwszych dniach pracy daj znać:
 - [ ] Jak długo trwa render z nowymi napisami (log: „Animacje grafik i napisów”) przy otwartym Resolve.
 - [ ] **Nowe szablony grafik:** które wyglądają profesjonalnie, a które trzeba poprawić? Ustaw w „Styl grafik” kolory i czcionki każdego klienta i zapisz format. Odeślij po jednej wyrenderowanej rolce na klienta.
 - [ ] Ile trwa krok „Animacje grafik” w logu renderu (linia „Silnik: … klatek”) i czy przy otwartym Resolve komputer nie zwalnia.
+- [ ] **Radar z Gemini-sędzią:** zrób radar z linku YouTube (opcja „Gemini ogląda najlepsze fragmenty” włączona). Czy w statusie jest „Gemini obejrzał N fragm.”? Czy kolejność jest lepsza niż wcześniej? Jeśli Gemini był przeciążony: czy Hub sam dokończył ocenę później (o której)?
 - [ ] **Radar:** czy najwyżej ocenione momenty to naprawdę te, które byś wyciął? Zapisz 2–3 przykłady trafionych i nietrafionych (link + czas). Z tego nauczymy Radar gustu każdego klienta.
 - [ ] Którego dostawcy AI używasz (Gemini, Claude, Ollama) i czy różnica w jakości momentów jest widoczna.
 - [ ] Czy rolki z **autopilota** nadają się do publikacji po drobnych poprawkach. Co poprawiasz najczęściej?

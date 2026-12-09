@@ -195,6 +195,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/radars/{radar_id}/ai-retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Radar Cancel Retry
+         * @description Stop trying the busy AI again by itself (the moments found so far stay).
+         */
+        delete: operations["radar_cancel_retry_api_radars__radar_id__ai_retry_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/radars/{radar_id}/moments/{moment_id}/{action}": {
         parameters: {
             query?: never;
@@ -2510,7 +2530,8 @@ export interface components {
              *       "min_score": 60,
              *       "graphics": true,
              *       "prefer_asr": false,
-             *       "watch": false
+             *       "watch": false,
+             *       "judge": true
              *     }
              */
             options: components["schemas"]["RadarOptions-Input"];
@@ -2554,6 +2575,10 @@ export interface components {
              * @default
              */
             text: string;
+            /** Judge */
+            judge: {
+                [key: string]: number;
+            } | null;
             /**
              * Status
              * @default new
@@ -2613,10 +2638,16 @@ export interface components {
             prefer_asr: boolean;
             /**
              * Watch
-             * @description Gemini ogląda film z linku YouTube (obraz i dźwięk, za darmo)
+             * @description Gemini ogląda cały film z linku YouTube (wolniej, częściej zajęty)
              * @default false
              */
             watch: boolean;
+            /**
+             * Judge
+             * @description Gemini ogląda najlepsze fragmenty z linku YouTube i ocenia je (za darmo)
+             * @default true
+             */
+            judge: boolean;
         };
         /** RadarOptions */
         "RadarOptions-Output": {
@@ -2668,10 +2699,16 @@ export interface components {
             prefer_asr: boolean;
             /**
              * Watch
-             * @description Gemini ogląda film z linku YouTube (obraz i dźwięk, za darmo)
+             * @description Gemini ogląda cały film z linku YouTube (wolniej, częściej zajęty)
              * @default false
              */
             watch: boolean;
+            /**
+             * Judge
+             * @description Gemini ogląda najlepsze fragmenty z linku YouTube i ocenia je (za darmo)
+             * @default true
+             */
+            judge: boolean;
         };
         /** RadarOut */
         RadarOut: {
@@ -3656,6 +3693,39 @@ export interface operations {
         };
     };
     radar_retry_api_radars__radar_id__retry_post: {
+        parameters: {
+            query?: {
+                token?: string | null;
+            };
+            header?: never;
+            path: {
+                radar_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RadarOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    radar_cancel_retry_api_radars__radar_id__ai_retry_delete: {
         parameters: {
             query?: {
                 token?: string | null;

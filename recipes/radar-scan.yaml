@@ -75,4 +75,5 @@ steps:
       client: $params.client
       language: $params.language
       video_result_path: $steps.watch.result_path
+      taste: $params.taste
     weight: 1

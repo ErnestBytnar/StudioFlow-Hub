@@ -1,4 +1,5 @@
 import json
+import os
 import re
 import subprocess
 from pathlib import Path
@@ -34,6 +35,11 @@ class FakeRadar(Plugin):
 
     @capability("llm.structured@1")
     def structured(self, ctx, prompt_path, schema, max_output_tokens=32000, task="", nonce=None):
+        busy = os.environ.get("SF_FAKE_BUSY")
+        if task == "radar" and busy and Path(busy).exists():
+            raise PluginError(
+                "Gemini: wszystkie darmowe modele przeciążone. Spróbuj za kilka minut.", code="overloaded"
+            )
         prompt = json.loads(Path(prompt_path).read_text(encoding="utf-8"))
         ids = [int(i) for i in re.findall(r"^s(\d+) \[", prompt["user"], flags=re.M)]
         if task == "test":
@@ -92,10 +98,22 @@ class FakeRadar(Plugin):
         }
 
     @capability("llm.video@1")
-    def video(self, ctx, video_url, prompt_path, schema, parts=None, fps=0.5, nonce=None):
+    def video(self, ctx, video_url, prompt_path, schema, parts=None, fps=0.5, nonce=None, clips=None, per_request=4):
         if "private" in video_url:
             raise PluginError("Film prywatny – Gemini go nie obejrzy", code="api_error")
         dest = ctx.output_path("result.json")
+        if clips:  # the judge: K2 is what it liked best
+            verdicts = []
+            for c in clips:
+                ids = [int(i) for i in re.findall(r"^s(\d+) ", c["text"], flags=re.M)]
+                best = c["label"] == "K2"
+                verdicts.append({"label": c["label"], "score": 99 if best else 45, "hook": 9, "standalone": 8,
+                                 "payoff": 8, "emotion": 7, "visual": 9 if best else 4, "start_id": ids[0],
+                                 "end_id": ids[-1], "title": f"Gemini: {c['label']}", "hook_text": "PATRZ",
+                                 "reason": "widać wykres"})  # fmt: skip
+            answers = [{"labels": [c["label"] for c in clips], "text": json.dumps({"clips": verdicts})}]
+            dest.write_text(json.dumps({"answers": answers}), "utf-8")
+            return {"result_path": str(dest), "provider": "gemini", "model": "fake", "usage": {}}
         answer = {"moments": [{"start": "0:00:10", "end": "0:00:30", "score": 90, "why": "widać wykres"}]}
         dest.write_text(json.dumps({"parts": [{"start_ms": 0, "end_ms": None, "text": json.dumps(answer)}]}), "utf-8")
         return {"result_path": str(dest), "provider": "gemini", "model": "fake", "usage": {}}

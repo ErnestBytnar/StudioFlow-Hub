@@ -32,15 +32,22 @@ const defaults: Required<RadarOptions> = {
   graphics: true,
   prefer_asr: false,
   watch: false,
+  judge: true,
 };
 
 function loadOptions(): Required<RadarOptions> {
   try {
-    return { ...defaults, ...JSON.parse(localStorage.getItem(OPTIONS_KEY) ?? "{}") };
+    const saved = JSON.parse(localStorage.getItem(OPTIONS_KEY) ?? "{}");
+    // Saved before the judge existed: watching the whole film was the only way, the judge replaces it.
+    if (!("judge" in saved)) saved.watch = false;
+    return { ...defaults, ...saved };
   } catch {
     return defaults;
   }
 }
+
+/** What Gemini scored after watching a moment (0–10 each). */
+const JUDGE_KEYS = ["hook", "standalone", "payoff", "emotion", "visual"] as const;
 
 function upsert(qc: ReturnType<typeof useQueryClient>, radar: Radar) {
   qc.setQueryData<Radar[]>(["radars"], (old = []) =>
@@ -230,6 +237,20 @@ function NewRadarForm() {
           <input
             type="checkbox"
             className="mt-1"
+            checked={opts.judge}
+            onChange={(e) => set({ judge: e.target.checked })}
+          />
+          <span>
+            {t("radar.geminiJudge")}
+            <span className="block text-xs text-lo">{t("radar.geminiJudgeHint")}</span>
+          </span>
+        </label>
+      )}
+      {kind === "url" && (
+        <label className="flex items-start gap-2 text-sm">
+          <input
+            type="checkbox"
+            className="mt-1"
             checked={opts.watch}
             onChange={(e) => set({ watch: e.target.checked })}
           />
@@ -353,6 +374,15 @@ function MomentCard({ radar, m, reel }: { radar: Radar; m: RadarMoment; reel?: R
             {Math.round((m.end_ms - m.start_ms) / 1000)} s
           </div>
           {m.reason && <p className={`mt-1 text-sm ${proposed ? "text-ai/80" : "text-mid"}`}>{m.reason}</p>}
+          {m.judge && (
+            <div className="mt-1 flex flex-wrap gap-x-2 text-xs text-ai/80" title={t("radar.judge.title")}>
+              {JUDGE_KEYS.map((k) => (
+                <span key={k}>
+                  {t(`radar.judge.${k}`)} {m.judge?.[k] ?? "–"}/10
+                </span>
+              ))}
+            </div>
+          )}
           <div className="mt-1 flex flex-wrap gap-1">
             {m.tags.map((tag) => (
               <span key={tag} className="rounded bg-bg-3 px-1.5 py-0.5 text-xs text-mid">
@@ -426,6 +456,15 @@ function RadarDetail({ radar }: { radar: Radar }) {
   const retry = useMutation({ mutationFn: () => api.retryRadar(radar.id), onSuccess: (r) => upsert(qc, r) });
   const again = useMutation({
     mutationFn: () => api.rankRadar(radar.id, { confirm_cost: true, again: true }),
+    onSuccess: (r) => upsert(qc, r),
+  });
+  // A busy free AI: try now (what was already answered is kept) or stop the automatic tries.
+  const tryNow = useMutation({
+    mutationFn: () => api.rankRadar(radar.id, { confirm_cost: true, again: false }),
+    onSuccess: (r) => upsert(qc, r),
+  });
+  const stopRetry = useMutation({
+    mutationFn: () => api.cancelRadarRetry(radar.id),
     onSuccess: (r) => upsert(qc, r),
   });
   const remove = useMutation({
@@ -508,6 +547,7 @@ function RadarDetail({ radar }: { radar: Radar }) {
                   {radar.used_ai
                     ? t("radar.info.aiUsed", { provider: est?.provider ?? "" })
                     : t("radar.info.aiNone")}
+                  {Number(scan.judged ?? 0) > 0 && ` · ${t("radar.info.judged", { n: Number(scan.judged) })}`}
                 </dd>
               </>
             )}
@@ -522,6 +562,26 @@ function RadarDetail({ radar }: { radar: Radar }) {
             className={`flex items-center gap-3 rounded border p-2 text-sm ${radar.status === "done" ? "border-warn/50 text-warn" : "border-err/50 text-err"}`}
           >
             <span className="flex-1">{radar.error}</span>
+            {radar.status === "done" && Boolean((scan.ai_retry as { at?: string } | undefined)?.at) && (
+              <>
+                <button
+                  type="button"
+                  className="btn"
+                  disabled={tryNow.isPending}
+                  onClick={() => tryNow.mutate()}
+                >
+                  {t("radar.tryNow")}
+                </button>
+                <button
+                  type="button"
+                  className="btn"
+                  disabled={stopRetry.isPending}
+                  onClick={() => stopRetry.mutate()}
+                >
+                  {t("radar.stopRetry")}
+                </button>
+              </>
+            )}
             {(radar.status === "failed" || radar.status === "scanned") && (
               <button
                 type="button"

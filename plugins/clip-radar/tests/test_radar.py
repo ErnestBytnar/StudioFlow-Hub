@@ -167,3 +167,67 @@ def test_read_out_ad_ranks_below_the_same_signal_without_it():
     talk, ad = wins[(0, 1)], wins[(2, 3)]
     assert "reklama / sponsor?" in ad.tags and "reklama / sponsor?" not in talk.tags
     assert ad.score < talk.score * 0.5
+
+
+JUDGE_TEMPLATE = TEMPLATE.parent / "radar-judge@1.md"
+
+
+def test_short_list_then_the_judge_leads_the_ranking(media, tmp_path: Path):
+    tools, audio, transcript, chat, template = media
+    plugin = RadarPlugin()
+    out = invoke(plugin, "moments.signals@1", RecordingContext(tmp_path / "sig", tools=tools),
+                 transcript_path=str(transcript), audio_path=str(audio), prompt_template=str(template),
+                 chat_path=str(chat), duration_ms=360_000, min_s=20, max_s=40, count=2,
+                 taste="WYBRANE: „Nikt wam nie powie”")  # fmt: skip
+    prompt = json.loads(Path(out["prompt_path"]).read_text(encoding="utf-8"))
+    assert "WYBRANE: „Nikt wam nie powie”" in prompt["user"]
+    answer = tmp_path / "answer.json"
+    answer.write_text(json.dumps({"moments": [
+        {"start_id": 40, "end_id": 44, "score": 88, "title": "Tekstowy faworyt", "hook": "H", "reason": "r"},
+    ]}), encoding="utf-8")  # fmt: skip
+    url = "https://www.youtube.com/watch?v=abc"
+    sl = invoke(plugin, "moments.shortlist@1", RecordingContext(tmp_path / "sl", tools=tools),
+                signals_path=out["signals_path"], prompt_template=str(JUDGE_TEMPLATE), result_path=str(answer),
+                video_url=url, count=2, client="Klein", taste="(brak)")  # fmt: skip
+    items = json.loads(Path(sl["shortlist_path"]).read_text(encoding="utf-8"))["items"]
+    clips = sl["clips"]
+    # The text ranking's pick first, then signal candidates; at least 9, never overlapping much.
+    assert sl["count"] == len(items) == len(clips) >= 9 and items[0]["source"] == "ai" and items[0]["i"] == 40
+    assert [c["label"] for c in clips[:3]] == ["K1", "K2", "K3"]
+    k1 = clips[0]
+    assert k1["text"].splitlines()[0].startswith("s38 [0:03:48]") and k1["start_ms"] < 240_000 < k1["end_ms"]
+    judge_prompt = json.loads(Path(sl["prompt_path"]).read_text(encoding="utf-8"))
+    assert "Klein" in judge_prompt["system"] and "od 20 do 40 sekund" in judge_prompt["system"]
+    # A file (no link): the same short list, nothing to watch.
+    no_link = invoke(plugin, "moments.shortlist@1", RecordingContext(tmp_path / "sl2", tools=tools),
+                     signals_path=out["signals_path"], prompt_template=str(JUDGE_TEMPLATE),
+                     result_path=str(answer), count=2)  # fmt: skip
+    assert no_link["clips"] == [] and no_link["count"] == sl["count"]
+
+    # Gemini watched them: K2 (a signal candidate) wins, K1 is cut to the edges it chose,
+    # an answer outside the schema is skipped, the clip it was about keeps its old score.
+    k2 = items[1]
+    verdicts = {"answers": [
+        {"labels": ["K1", "K2"], "text": json.dumps({"clips": [
+            {"label": "K1", "score": 40, "hook": 3, "standalone": 6, "payoff": 4, "emotion": 3, "visual": 4,
+             "start_id": 41, "end_id": 43, "title": "Słabszy", "hook_text": "", "reason": "nudne"},
+            {"label": "k2", "score": 97, "hook": 10, "standalone": 9, "payoff": 9, "emotion": 12, "visual": 8,
+             "start_id": k2["i"], "end_id": k2["j"], "title": "Gemini to widział", "hook_text": "PATRZ",
+             "reason": "reakcja i wykres"},
+        ]})},
+        {"labels": ["K3"], "text": "to nie jest JSON"},
+    ]}  # fmt: skip
+    judge = tmp_path / "judge.json"
+    judge.write_text(json.dumps(verdicts), encoding="utf-8")
+    fin = invoke(plugin, "moments.finalize@1", RecordingContext(tmp_path / "fin", tools=tools),
+                 signals_path=out["signals_path"], count=2, result_path=str(answer),
+                 shortlist_path=sl["shortlist_path"], judge_path=str(judge))  # fmt: skip
+    m = fin["moments"]
+    assert fin["used_ai"] and fin["judged"] == 2
+    assert m[0]["title"] == "Gemini to widział" and m[0]["hook"] == "PATRZ" and m[0]["judge"]["emotion"] == 10
+    assert "obejrzane przez Gemini" in m[0]["tags"] and m[0]["score"] >= 80
+    weak = next(x for x in m if x["title"] == "Słabszy")
+    assert weak["start_ms"] == 41 * 6000 - 200 and weak["judge"]["score"] == 40
+    # 65 % what Gemini saw, 20 % the text ranking, 15 % local signals (local_score is rounded)
+    assert abs(weak["score"] - (0.65 * 40 + 0.20 * 88 + 0.15 * weak["local_score"])) <= 1
+    assert all(x["judge"] is None for x in m if x["title"] not in ("Gemini to widział", "Słabszy"))

@@ -502,7 +502,10 @@ class RadarOptions(BaseModel):
     min_score: int = Field(default=60, ge=0, le=100)
     graphics: bool = Field(default=True, description="Autopilot dodaje i zatwierdza propozycje grafik")
     prefer_asr: bool = Field(default=False, description="Transkrypcja Whisperem zamiast napisów YouTube")
-    watch: bool = Field(default=False, description="Gemini ogląda film z linku YouTube (obraz i dźwięk, za darmo)")
+    watch: bool = Field(default=False, description="Gemini ogląda cały film z linku YouTube (wolniej, częściej zajęty)")
+    judge: bool = Field(
+        default=True, description="Gemini ogląda najlepsze fragmenty z linku YouTube i ocenia je (za darmo)"
+    )
 
 
 class RadarCreate(BaseModel):
@@ -524,6 +527,8 @@ class RadarMoment(BaseModel):
     reason: str = ""
     tags: list[str] = []
     text: str = ""
+    # Gemini's verdict after watching the clip: score 0-100, hook/standalone/payoff/emotion/visual 0-10
+    judge: dict[str, int] | None = None
     status: Literal["new", "accepted", "rejected"] = "new"
     reel_id: str | None = None
 

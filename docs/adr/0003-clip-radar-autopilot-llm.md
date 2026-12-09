@@ -77,6 +77,24 @@ Po teście na 84-minutowym filmie bez napisów (transkrypcja całości na CPU tr
 3. Sygnały: zdania z reklamą lub kodem rabatowym („sponsor”, „link w opisie”, „kod rabatowy”…) obniżają ocenę okna (×(1 − 1,2 × udział), min. ×0,3) i dają tag „reklama / sponsor?”, który widzi też LLM.
 4. Format może mieć `auto_cut` ([ADR 0006](0006-surowka-do-rolki.md)): autopilot czeka na cięcie i dopiero potem planuje grafiki.
 
+## Uzupełnienie 3 (2026-12-09): dwa etapy (Gemini sędzią) i cierpliwe ponawianie, tylko za darmo
+
+Problem: darmowy Gemini przy dużym ruchu prawie stale zwraca 503, a oglądanie całego filmu to wiele długich zapytań. Jednocześnie sam tekst i czat nie wystarczają, żeby trafiać w naprawdę dobre momenty. Decyzja użytkownika: bez płatnych modeli.
+
+1. **Ranking w dwóch etapach** (`radar-rank`):
+   - etap 1 bez zmian: LLM czyta cały transkrypt (tekst, tanio), sygnały dają kandydatów;
+   - nowa możliwość `moments.shortlist@1` (sf.radar 1.3.0, lokalnie): krótka lista 9–18 kandydatów (wybór AI tekstowego + najlepsze okna sygnałów, bez nakładania się), każdy z ±2 zdaniami kontekstu (najwyżej maks. długość + 30 s);
+   - etap 2, „sędzia”: `llm.video@1` z polem `clips` (Gemini 1.3.0) ogląda tylko te fragmenty z linku YouTube, po 4 w jednym zapytaniu, 1 kl./s. Prompt `radar-judge@1`. Ocenia hook, samodzielność, puentę, emocje i obraz (0–10) i całość (0–100), poprawia granice w obrębie kontekstu, pisze tytuł i hook;
+   - ocena końcowa ocenionego momentu: 0,65 × sędzia + 0,20 × AI tekstowe + 0,15 × sygnały. Moment ma pole `judge` (oceny cząstkowe); UI pokazuje je na fioletowo;
+   - sędzia tylko dla linków YouTube i dostawcy innego niż „Bez AI” (opcja `RadarOptions.judge`, domyślnie włączona). Oglądanie całego filmu (`watch`) zostaje jako opcja, domyślnie wyłączona.
+2. **Gust klienta**: rdzeń składa do promptów (tekstowego i sędziego) przykłady momentów tego klienta, które montażysta wcześniej wybrał (zaakceptowane albo z rolką) i odrzucił (po 6, najnowsze).
+3. **Cierpliwość wtyczki Gemini**: każda odpowiedź (część filmu, grupa fragmentów) jest zapamiętywana w katalogu roboczym kroku, więc ponowienie nie pyta drugi raz o to, co już przyszło. Grupa odrzucona błędem 400 idzie z mniejszym fps, a potem po jednym fragmencie. 429 jest rozróżniany: limit minutowy (`rate_limit`, ponawiany) i dzienny (`daily_limit`, bez ponawiania tego samego dnia).
+4. **Ponawianie w tle przez rdzeń** (nie w jobie, żeby nie zajmować jednego z dwóch workerów):
+   - gdy krok AI padnie z `overloaded`/`rate_limit`, radar kończy się momentami z tego, co jest, a rdzeń zapisuje `scan.ai_retry` (czas, próba) i sam uruchamia ocenę ponownie po 3, 5, 10, 15, 30, 30, 60, 60 min; przy `daily_limit` następnego dnia o 9:10 (reset limitu Google);
+   - stan jest w bazie, więc przeżywa restart; wątek sprawdza co 20 s; ponawia tylko darmową ocenę;
+   - „Spróbuj teraz” i „Nie ponawiaj” (`DELETE /api/radars/{id}/ai-retry`) w UI. Autopilot rusza dopiero po ocenie bez błędów AI.
+5. Odrzucone: Groq (darmowy plan obcięty do 10 zapytań/min i 100 dziennie, tylko tekst), Claude (płatny, nie przyjmuje wideo).
+
 ## Konsekwencje
 
 - Zweryfikowane na prawdziwym 65-minutowym polskim livestreamie (2026-12-06), w trybie „Bez AI”:

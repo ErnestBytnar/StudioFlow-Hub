@@ -28,6 +28,11 @@ Kandydaci z lokalnej analizy (zakres zdań, czas, co się działo):
 {{client}}
 </klient>
 
+<gust_klienta>
+Fragmenty, które montażysta tego klienta wcześniej wybrał albo odrzucił. Trzymaj się tego gustu.
+{{taste}}
+</gust_klienta>
+
 Wybierz do {{count}} najlepszych, nienachodzących na siebie fragmentów na rolki. Każdy fragment to ciągły zakres zdań od `start_id` do `end_id` (numery z transkryptu, bez litery „s”), trwający od {{min_s}} do {{max_s}} sekund. Możesz wybrać fragmenty spoza listy kandydatów, jeśli treść jest lepsza.
 
 Dla każdego podaj:

@@ -1,5 +1,9 @@
 id: radar-rank
 title: Clip Radar – wybór najlepszych momentów
+# Two stages (ADR 0003, uzupełnienie 3): the text ranking reads the whole transcript; then Gemini
+# watches only a short list of candidates (YouTube link, free tier) and its verdict leads.
+# Both AI steps are optional: a busy or exhausted Gemini leaves the ranking to what is left, and the
+# core schedules another try by itself.
 steps:
   - id: llm
     title: Ocena momentów przez AI
@@ -13,6 +17,34 @@ steps:
       nonce: $params.nonce
     settings: $params.llm_settings
     weight: 5
+  - id: shortlist
+    title: Krótka lista kandydatów
+    capability: moments.shortlist@1
+    when: $params.judge
+    inputs:
+      signals_path: $params.signals_path
+      prompt_template: $params.judge_template
+      result_path: $steps.llm.result_path
+      video_url: $params.url
+      count: $params.count
+      client: $params.client
+      language: $params.language
+      taste: $params.taste
+    weight: 0.2
+  - id: judge
+    title: Gemini ogląda najlepsze fragmenty
+    capability: llm.video@1
+    when: $steps.shortlist.clips
+    optional: true # busy, daily limit, private video: the ranking goes on without it
+    inputs:
+      video_url: $params.url
+      prompt_path: $steps.shortlist.prompt_path
+      schema: $steps.shortlist.schema
+      clips: $steps.shortlist.clips
+      fps: 1.0
+      nonce: $params.nonce
+    settings: $params.video_settings
+    weight: 6
   - id: finalize
     title: Ranking i dopasowanie do zdań
     capability: moments.finalize@1
@@ -20,4 +52,6 @@ steps:
       signals_path: $params.signals_path
       count: $params.count
       result_path: $steps.llm.result_path
+      shortlist_path: $steps.shortlist.shortlist_path
+      judge_path: $steps.judge.result_path
     weight: 0.3

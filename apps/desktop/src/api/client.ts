@@ -141,6 +141,7 @@ export const api = {
   rankRadar: (id: string, p: { confirm_cost: boolean; again: boolean }) =>
     request<Radar>("POST", `/api/radars/${id}/rank`, p),
   retryRadar: (id: string) => request<Radar>("POST", `/api/radars/${id}/retry`),
+  cancelRadarRetry: (id: string) => request<Radar>("DELETE", `/api/radars/${id}/ai-retry`),
   momentAction: (id: string, momentId: string, action: MomentAction) =>
     request<Radar>("POST", `/api/radars/${id}/moments/${momentId}/${action}`),
   deleteRadar: (id: string) => request("DELETE", `/api/radars/${id}`),

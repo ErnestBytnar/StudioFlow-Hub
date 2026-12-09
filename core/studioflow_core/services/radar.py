@@ -7,8 +7,9 @@ their own and go through graphics proposals and render without anyone clicking.
 from __future__ import annotations
 
 import logging
+import threading
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -36,6 +37,31 @@ from studioflow_core.services.system import ensure_space
 log = logging.getLogger(__name__)
 PROMPT = "radar-moments@1.md"
 VIDEO_PROMPT = "radar-video@1.md"
+JUDGE_PROMPT = "radar-judge@1.md"
+# A busy free AI (Gemini 503, a minute limit): the radar shows what it has and tries again by itself,
+# without holding a job worker while it waits. Minutes before each next try.
+RETRY_MIN = (3, 5, 10, 15, 30, 30, 60, 60)
+RETRY_CODES = {"overloaded", "rate_limit"}
+DAILY_RESET = (9, 10)  # the free daily quota resets at midnight Pacific time, 9:00 in Poland
+TICK_S = 20
+TASTE_EXAMPLES = 6  # accepted and as many rejected moments of the same client, newest first
+
+
+def is_youtube(url: str) -> bool:
+    return "youtube." in url or "youtu.be" in url
+
+
+def next_retry(code: str, attempt: int, now: datetime) -> datetime | None:
+    """When to try the AI again after ``attempt`` tries (None: give up)."""
+    if attempt >= len(RETRY_MIN):
+        return None
+    if code == "daily_limit":
+        local = now.astimezone()
+        at = local.replace(hour=DAILY_RESET[0], minute=DAILY_RESET[1], second=0, microsecond=0)
+        return at if at > local else at + timedelta(days=1)
+    if code in RETRY_CODES:
+        return now + timedelta(minutes=RETRY_MIN[attempt])
+    return None
 
 
 def clock(ms: int) -> str:
@@ -78,6 +104,75 @@ class RadarService:
         self.data_dir, self.prompts_dir = data_dir, prompts_dir
         engine.when_done("radar-scan", self._scanned)
         engine.when_done("radar-rank", self._ranked)
+        self._stop = threading.Event()
+        self._thread: threading.Thread | None = None
+
+    # -- the AI retry clock ------------------------------------------------------------------
+    def start(self) -> None:
+        self._stop.clear()
+        self._thread = threading.Thread(target=self._loop, name="radar-retry", daemon=True)
+        self._thread.start()
+
+    def stop(self) -> None:
+        self._stop.set()
+
+    def _loop(self) -> None:
+        while not self._stop.wait(TICK_S):
+            try:
+                self.retry_due()
+            except Exception:
+                log.exception("radar retry tick failed")
+
+    def retry_due(self, now: datetime | None = None) -> list[str]:
+        """Radars whose AI try is due go to ranking again (state in the database: survives restarts)."""
+        now = now or datetime.now(UTC)
+        due = []
+        for r in self.list():
+            at = (r.scan.get("ai_retry") or {}).get("at")
+            if at and r.status not in ("scanning", "ranking") and datetime.fromisoformat(at) <= now:
+                due.append(r.id)
+        for radar_id in due:
+            try:
+                if not self.estimate(self.get(radar_id)).free:
+                    raise ConflictError("płatne AI nie jest ponawiane samo")
+                self.rank(radar_id, confirm_cost=True, retry=True)
+            except (BudgetError, ConflictError, NotFoundError) as exc:
+                log.info("radar %s: no AI retry (%s)", radar_id, exc)
+                self.cancel_retry(radar_id)
+        return due
+
+    def cancel_retry(self, radar_id: str) -> RadarOut:
+        r = self.get(radar_id)
+        scan = {k: v for k, v in r.scan.items() if k != "ai_retry"}
+        out = self._update(radar_id, scan=scan)
+        assert out is not None
+        return out
+
+    def taste(self, client: str, exclude: str = "") -> str:
+        """Moments the editor accepted or rejected before for this client: examples for the prompts."""
+        if not client:
+            return ""
+        chosen: list[str] = []
+        dropped: list[str] = []
+        with self.db.session() as s:
+            radars = s.scalars(select(Radar).where(Radar.client == client).order_by(Radar.created_at.desc()).limit(30))
+            for r in radars:
+                if r.id == exclude:
+                    continue
+                for m in r.moments or []:
+                    line = f"- „{m.get('title', '')}”: {str(m.get('text', ''))[:220]}"
+                    if (m.get("status") == "accepted" or m.get("reel_id")) and len(chosen) < TASTE_EXAMPLES:
+                        chosen.append(line)
+                    elif m.get("status") == "rejected" and len(dropped) < TASTE_EXAMPLES:
+                        dropped.append(line)
+        if not chosen and not dropped:
+            return ""
+        parts = []
+        if chosen:
+            parts.append("WYBRANE:\n" + "\n".join(chosen))
+        if dropped:
+            parts.append("ODRZUCONE:\n" + "\n".join(dropped))
+        return "\n".join(parts)
 
     # -- queries ---------------------------------------------------------------------------
     def list(self) -> list[RadarOut]:
@@ -175,6 +270,7 @@ class RadarService:
                 "watch": watch,
                 "video_template": str(self.prompts_dir / VIDEO_PROMPT),
                 "video_settings": {"model": self.settings.get().gemini_model},
+                "taste": self.taste(r.client, exclude=r.id),
             },
         )
         self._update(radar_id, status="scanning", error=None, scan={"job": job["id"]})
@@ -195,7 +291,8 @@ class RadarService:
         return self.ai.cost(provider, model, int(r.scan.get("est_input_tokens", 0)),
                             int(r.scan.get("est_output_tokens", 0)), estimate=True)  # fmt: skip
 
-    def rank(self, radar_id: str, *, confirm_cost: bool = False, again: bool = False) -> RadarOut:
+    def rank(self, radar_id: str, *, confirm_cost: bool = False, again: bool = False, retry: bool = False) -> RadarOut:
+        """``retry``: started by the retry clock (keeps counting tries); a manual run starts afresh."""
         r = self.get(radar_id)
         if r.status in ("scanning", "ranking"):
             raise ConflictError("Radar właśnie pracuje")
@@ -205,23 +302,37 @@ class RadarService:
         if not est.free and not confirm_cost:
             raise ConflictError("Płatny krok AI: potwierdź koszt")
         self.ai.check_budget(est)
+        url = str(r.scan.get("url") or r.source.get("url") or "")
+        use_ai = est.provider != "none"
         job = self.engine.submit(
             "radar-rank",
             title=f"Radar – wybór momentów: {r.title}",
             owner=f"radar:{r.id}",
             params={
                 "radar_id": r.id,
-                "use_ai": est.provider != "none",
+                "use_ai": use_ai,
                 "prompt_path": r.scan["prompt_path"],
                 "schema": r.scan["schema"],
                 "signals_path": r.scan["signals_path"],
                 "count": r.options.count,
                 "llm_settings": self.ai.llm_settings(),
                 "nonce": datetime.now(UTC).isoformat() if again else None,
+                # second stage: Gemini (free) watches the short list of a YouTube video
+                "judge": use_ai and r.options.judge and is_youtube(url),
+                "url": url,
+                "judge_template": str(self.prompts_dir / JUDGE_PROMPT),
+                "video_settings": {"model": self.settings.get().gemini_model},
+                "client": r.client,
+                "language": r.source.get("language") or "pl",
+                "taste": self.taste(r.client, exclude=r.id),
             },
         )
-        out = self._update(radar_id, status="ranking", error=None, estimate=est.model_dump(),
-                           scan={**r.scan, "rank_job": job["id"]})  # fmt: skip
+        scan = {**r.scan, "rank_job": job["id"]}
+        if retry and scan.get("ai_retry"):
+            scan["ai_retry"] = {**scan["ai_retry"], "at": None}  # this try is running
+        else:
+            scan.pop("ai_retry", None)
+        out = self._update(radar_id, status="ranking", error=None, estimate=est.model_dump(), scan=scan)
         assert out is not None
         return out
 
@@ -333,13 +444,31 @@ class RadarService:
         # moments that already became reels never disappear from the list after re-ranking
         moments += [m.model_dump() for m in r.moments if m.reel_id and m.id not in new_ids]
         moments.sort(key=lambda m: -int(m["score"]))
-        llm_error = (job.result["steps"].get("llm") or {}).get("error")
+        steps = job.result["steps"]
+        failed = {k: steps[k] for k in ("llm", "judge") if isinstance(steps.get(k), dict) and steps[k].get("error")}
         note = None
-        if llm_error:
-            # the AI step is optional: no key, a free daily limit, no connection -> moments from signals only
-            note = f"AI niedostępne ({llm_error}). Momenty wybrane tylko z sygnałów; popraw i kliknij „Oceń ponownie”."
-        out = self._update(radar_id, status="done", moments=moments, used_ai=bool(fin.get("used_ai")), error=note)
-        if out is not None and out.options.autopilot and not llm_error:  # no reels from a degraded ranking
+        scan = {k: v for k, v in r.scan.items() if k != "ai_retry"}
+        scan["judged"] = int(fin.get("judged") or 0)
+        if failed:
+            # the AI steps are optional: no key, a free limit, a busy Gemini -> what is left ranks
+            first = next(iter(failed.values()))
+            codes = [str(x.get("code") or "") for x in failed.values()]
+            code = next((c for c in codes if c in RETRY_CODES), next((c for c in codes if c == "daily_limit"), ""))
+            what = ("Momenty z oceny tekstu, bez oglądania." if "llm" not in failed
+                    else "Momenty wybrane tylko z sygnałów.")  # fmt: skip
+            note = f"AI niedostępne ({first['error']}). {what}"
+            attempt = int((r.scan.get("ai_retry") or {}).get("attempt") or 0)
+            at = next_retry(code, attempt, datetime.now(UTC)) if self.estimate(r).free else None
+            if at is not None:
+                scan["ai_retry"] = {"at": at.isoformat(), "attempt": attempt + 1, "of": len(RETRY_MIN), "code": code}
+                note += f" Spróbuję sam o {at.astimezone().strftime('%H:%M')} (próba {attempt + 1} z {len(RETRY_MIN)})."
+            elif code:
+                note += " Ponawianie się skończyło: kliknij „Oceń ponownie”, gdy Gemini będzie wolny."
+            else:
+                note += " Popraw i kliknij „Oceń ponownie”."
+        out = self._update(radar_id, status="done", moments=moments, used_ai=bool(fin.get("used_ai")), error=note,
+                           scan=scan)  # fmt: skip
+        if out is not None and out.options.autopilot and not failed:  # no reels from a degraded ranking
             self._autopilot(out)
 
     def _autopilot(self, r: RadarOut) -> None:

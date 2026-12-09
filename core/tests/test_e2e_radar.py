@@ -144,3 +144,65 @@ def test_optional_step_failure_does_not_fail_the_job(client, tmp_path):
             assert "prywatny" in done["steps"][0]["error"]
         else:
             assert done["status"] == "failed" and "prywatny" in done["error"]["message"]
+
+
+def test_next_retry_waits_longer_each_time_and_for_the_daily_reset():
+    from datetime import UTC, datetime
+
+    from studioflow_core.services.radar import RETRY_MIN, next_retry
+
+    now = datetime(2026, 12, 9, 13, 0, tzinfo=UTC)
+    assert next_retry("overloaded", 0, now) == datetime(2026, 12, 9, 13, 3, tzinfo=UTC)
+    assert next_retry("rate_limit", 3, now) == datetime(2026, 12, 9, 13, 15, tzinfo=UTC)
+    assert next_retry("overloaded", len(RETRY_MIN), now) is None
+    assert next_retry("missing_api_key", 0, now) is None
+    daily = next_retry("daily_limit", 0, now)
+    assert daily is not None and daily > now
+    local = daily.astimezone()
+    assert (local.hour, local.minute) == (9, 10) and (daily - now).total_seconds() <= 24 * 3600
+
+
+@pytest.mark.skipif("ffmpeg" not in find_tools(), reason="tools not downloaded")
+def test_busy_free_ai_is_tried_again_and_gemini_judges_the_short_list(client, tmp_path, monkeypatch):
+    hub = client.hub  # type: ignore[attr-defined]
+    busy = tmp_path / "gemini-busy.flag"
+    busy.write_text("503", encoding="utf-8")
+    monkeypatch.setenv("SF_FAKE_BUSY", str(busy))
+    hub.router.preferences["llm.video@1"] = "test.fake-radar"
+    settings = client.get("/api/settings").json()
+    assert client.put("/api/settings", json={**settings, "ai_provider": "gemini"}).status_code == 200
+    hub.router.preferences["llm.structured@1"] = "test.fake-radar"  # free Gemini, played by the fake
+    src = make_test_video(tmp_path / "Stream Kraków" / "live ą.mp4", seconds=40, size="640x360")
+    res = client.post("/api/radars", json={"source": {"kind": "file", "path": str(src)},
+                                           "options": {"count": 1, "min_s": 8, "max_s": 20}})  # fmt: skip
+    rid = res.json()["id"]
+    radar = wait(lambda: client.get(f"/api/radars/{rid}").json(), lambda r: r["status"] in ("done", "failed"),
+                 "radar", 300, client)  # fmt: skip
+    # Busy Gemini: moments from the signals now, another try planned (no job waits meanwhile).
+    assert radar["status"] == "done" and radar["moments"] and not radar["used_ai"]
+    assert "przeciążone" in radar["error"] and "Spróbuję sam o" in radar["error"] and "próba 1 z 8" in radar["error"]
+    retry = radar["scan"]["ai_retry"]
+    assert retry["attempt"] == 1 and retry["code"] == "overloaded" and retry["at"]
+    assert not [j for j in client.get("/api/jobs").json() if j["status"] in ("queued", "running")]
+    # Not due yet: nothing happens.
+    assert hub.radar.retry_due() == []
+
+    # Gemini is free again and the recording turns out to be on YouTube: the retry also judges.
+    busy.unlink()
+    hub.radar._update(rid, scan={**radar["scan"], "url": "https://www.youtube.com/watch?v=abc"})
+    from datetime import UTC, datetime, timedelta
+
+    assert hub.radar.retry_due(datetime.now(UTC) + timedelta(hours=1)) == [rid]
+    radar = wait(lambda: client.get(f"/api/radars/{rid}").json(), lambda r: r["status"] in ("done", "failed"),
+                 "retry", 300, client)  # fmt: skip
+    assert radar["status"] == "done" and radar["used_ai"] and radar["error"] is None, radar["error"]
+    assert "ai_retry" not in radar["scan"] and radar["scan"]["judged"] >= 1
+    best = radar["moments"][0]
+    assert best["title"] == "Gemini: K2" and best["judge"]["visual"] == 9 and "obejrzane przez Gemini" in best["tags"]
+    rank = next(j for j in client.get("/api/jobs").json() if j["id"] == radar["scan"]["rank_job"])
+    assert [s["status"] for s in rank["steps"]] == ["done", "done", "done", "done"]
+
+    # Stopping a planned retry by hand.
+    hub.radar._update(rid, scan={**radar["scan"], "ai_retry": {"at": "2030-01-01T00:00:00+00:00", "attempt": 2}})
+    stopped = client.delete(f"/api/radars/{rid}/ai-retry")
+    assert stopped.status_code == 200 and "ai_retry" not in stopped.json()["scan"]
