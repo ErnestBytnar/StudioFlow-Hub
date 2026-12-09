@@ -316,6 +316,34 @@ function decorIn(text: string, f: string): { decor: string; phrase: string } | n
   return null;
 }
 
+// -- hand-drawn marks over the picture -------------------------------------------------------------
+
+const MARK_SHAPES: [RegExp, string][] = [
+  [/\b(kolk|kolo\b|kolem\b|okreg|okrag|obwodk|elips|owal|circle|kolecz)/, "circle"],
+  [/\b(ramk|prostokat|kwadrat|obramuj|obramowan|box\b|rectangle|frame\b)/, "rect"],
+  [/\b(podkresleni|kresk\w* pod|underline)/, "underline"],
+  [/\b(strzalk|arrow)/, "arrow"],
+  [/\b(krzyzyk|iks\b|cross\b|skresl)/, "cross"],
+  [/\b(ptaszek|ptaszk|haczyk|check|tick\b)/, "check"],
+];
+const MARK_NAMES: Record<string, string> = {
+  circle: "kółko",
+  rect: "ramka",
+  underline: "podkreślenie",
+  arrow: "strzałka",
+  cross: "krzyżyk",
+  check: "ptaszek",
+};
+// Drawn by hand, or about something in the picture (not a word of the captions).
+const HAND = /\b(odrecz\w*|recznie|reczn\w*|hand\w*|narysuj\w*|rysowan\w*|markerem|flamastr\w*|drawn|draw)\b/;
+const ON_SCREEN =
+  /\b(na ekranie|w kadrze|na obrazie|na obrazku|na wykres\w*|na cen\w*|wokol cen\w*|cene|cenie|ceny|na logo|na liczb\w*|na kurs\w*|na swiec\w*|tutaj|tu)\b/;
+
+function markIn(f: string): string | null {
+  for (const [re, shape] of MARK_SHAPES) if (re.test(f)) return shape;
+  return null;
+}
+
 // -- the parser ------------------------------------------------------------------------------------
 
 function label(ctx: ParseCtx, id: string) {
@@ -353,9 +381,47 @@ export function parseCommand(input: string, ctx: ParseCtx): Parsed {
     if (r) return done(ctx, text, [{ op: "recipe", recipe: r.id }], `Przepis: ${r.name}`);
   }
 
+  // A hand-drawn mark over the picture: "narysuj kółko na cenie", "hand drawn circle tutaj",
+  // "czerwona ramka na wykresie przez 3 s". The AI does not see the picture either, so it lands in
+  // the middle, selected: the editor drags it onto the price on the preview.
+  const shape = /^(usun|skasuj|wywal|wyrzuc|zdejmij)\b/.test(f) ? null : markIn(f);
+  const callout = /\bstrzalk\w* z (podpisem|napisem|tekstem)|\bcallout/.test(f);
+  const decor = decorIn(text, f);
+  const decorFound = decor !== null && anchorMs({ phrase: decor.phrase }, ctx) !== null;
+  if (
+    shape &&
+    !callout &&
+    (HAND.test(f) || ON_SCREEN.test(f) || !decorFound) &&
+    !(shape === "arrow" && !HAND.test(f))
+  ) {
+    const w = when(text, ctx);
+    const params: Record<string, string | number | boolean> = { shape };
+    const color = colorIn(f);
+    if (color) params.color = color;
+    if (/\b(grub\w*|mocn\w*|gruba)\b/.test(f)) params.thickness = 18;
+    else if (/\b(ciensk\w*|cienk\w*|delikatn\w*)\b/.test(f)) params.thickness = 7;
+    const op: AssistOp = {
+      op: "add_graphic",
+      template: "draw_mark",
+      params,
+      at: w.at,
+      note: "Przesuń na podglądzie",
+    };
+    if (/\b(mal\w*|maleńk\w*|malutk\w*|small)\b/.test(f)) op.w = 0.26;
+    else if (/\b(duz\w*|wielk\w*|big)\b/.test(f)) op.w = 0.65;
+    if (w.durationMs) op.duration_ms = Math.min(120000, Math.max(200, w.durationMs));
+    return done(
+      ctx,
+      text,
+      [op],
+      `Odręczne ${MARK_NAMES[shape]} (przeciągnij na podglądzie)`,
+      w.at,
+      w.durationMs,
+    );
+  }
+
   // Word decorations in captions: "zakreśl ATH", "zakreśl ATH kółkiem", "podkreśl linią spadki",
   // "dodaj 🔥 po ATH", "usuń kółko z ATH".
-  const decor = decorIn(text, f);
   if (decor) {
     const at: Anchor = { phrase: decor.phrase };
     if (anchorMs(at, ctx) === null) return { ok: false, reason: `Nie ma w rolce słów „${decor.phrase}”` };

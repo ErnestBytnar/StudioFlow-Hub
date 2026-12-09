@@ -355,6 +355,13 @@ function Editor({ reel }: { reel: Reel }) {
     const v = videoRef.current;
     if (v) v.currentTime = toSource(ms, pieces) / 1000;
   };
+  // A proposal (assistant, AI): jump to it and select its graphic, ready to drag on the preview.
+  const seekRef = useRef(seek);
+  seekRef.current = seek;
+  const showChange = useCallback((ms: number, graphicId: string | null) => {
+    seekRef.current(ms);
+    if (graphicId) setSelectedGfx(graphicId);
+  }, []);
 
   // --- actions --------------------------------------------------------------------
   const setReelId = useUi((s) => s.openReel);
@@ -458,7 +465,7 @@ function Editor({ reel }: { reel: Reel }) {
             </SourceStage>
             <DynamicsBar reelId={reel.id} lengthMs={lengthMs} dynamics={dynamics} onSeek={seek} />
             <AssistBar reel={reel} clockMs={clock} lengthMs={lengthMs} onSeek={seek} />
-            <ChangesBar reel={reel} />
+            <ChangesBar reel={reel} onShow={showChange} />
             {!videoOk && <p className="mt-1 text-xs text-warn">{t("editor.noVideo")}</p>}
             {videoOk && (
               <div className="mt-2 flex items-center gap-3">

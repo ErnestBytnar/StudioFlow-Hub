@@ -3,7 +3,7 @@
 import { type State, stateAt } from "./presets";
 import { chart, coinBadge, image, priceCard } from "./templates/cards";
 import { ranking, tierList } from "./templates/lists";
-import { callout, flash, levelLine, progressBar } from "./templates/marks";
+import { callout, drawMark, flash, levelLine, progressBar } from "./templates/marks";
 import { breaking } from "./templates/news";
 import { fearGreed } from "./templates/sentiment";
 import { counter, pictograms } from "./templates/stats";
@@ -22,6 +22,7 @@ export const TEMPLATES: Record<string, Template> = Object.fromEntries(
     fearGreed,
     coinBadge,
     callout,
+    drawMark,
     levelLine,
     hookTitle,
     wordStamp,

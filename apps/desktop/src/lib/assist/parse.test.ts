@@ -162,4 +162,39 @@ describe("new templates and caption decorations (E7)", () => {
     expect(op("usuń kółko z ATH")).toMatchObject({ at: { phrase: "ATH" }, decor: "" });
     expect(op("podkreśl ATH")).toMatchObject({ emph: true }); // still the key-word emphasis
   });
+
+  it("draws a hand-drawn mark over the picture, not on a caption word", () => {
+    // "na" and "wsparcie" are spoken words: the old rules circled the caption word instead.
+    const words = [...ctx.words, { text: "cenę", start_ms: 9000, end_ms: 9400 }];
+    const c = { ...ctx, words };
+    const r = parseCommand("narysuj kółko na cenę", c);
+    expect(r.ok && r.ops[0]).toMatchObject({
+      op: "add_graphic",
+      template: "draw_mark",
+      params: { shape: "circle" },
+      at: { ms: 4200 },
+    });
+    expect(op("hand drawn circle tutaj")).toMatchObject({
+      template: "draw_mark",
+      params: { shape: "circle" },
+    });
+    expect(op("zielona ramka na wykresie od 0:03 do 0:06")).toMatchObject({
+      template: "draw_mark",
+      params: { shape: "rect", color: "up" },
+      at: { ms: 3000 },
+      duration_ms: 3000,
+    });
+    expect(op("duże odręczne podkreślenie pod ceną")).toMatchObject({
+      params: { shape: "underline" },
+      w: 0.65,
+    });
+    expect(op("narysuj strzałkę")).toMatchObject({ template: "draw_mark", params: { shape: "arrow" } });
+    expect(op("krzyżyk na wykresie")).toMatchObject({ params: { shape: "cross" } });
+    // still captions / callout
+    expect(op("zakreśl ATH kółkiem")).toMatchObject({ op: "caption", decor: "circle" });
+    expect(op("strzałka w dół TU ODBICIE")).toMatchObject({ template: "callout" });
+    expect(op("usuń kółko z ATH")).toMatchObject({ op: "caption", decor: "" });
+    const summary = parseCommand("kółko tutaj", ctx);
+    expect(summary.ok && summary.summary).toContain("przeciągnij na podglądzie");
+  });
 });

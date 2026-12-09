@@ -216,9 +216,11 @@ W polu „Klient” możesz przypisać grafikę do klienta (np. jego logo). Pust
   - `podkreśl ATH`, `wyróżnij „no więc”`, `zrób z tego Hype`
   - `licznik 82 tysiące dolarów`, `piktogramy 3 na 10 osób traci`, `breaking news „Bitcoin powyżej 100k” na początku`
   - `zakreśl ATH kółkiem`, `podkreśl linią spadki`, `dodaj 🔥 po ATH`
+  - **Odręczne zaznaczenie czegoś na obrazie** (cena na wykresie, logo, świeca): `narysuj kółko na cenie`, `hand drawn circle tutaj`, `czerwona ramka na wykresie przez 3 s`, `odręczna strzałka`, `podkreślenie pod ceną`, `krzyżyk na wykresie`, `duże zielone kółko`. Kółko pojawia się **na środku kadru i od razu jest zaznaczone**: przeciągnij je na podglądzie na cenę, a róg ramki zmienia rozmiar. Kształt, kolor, grubość i wysokość zmienisz w inspektorze grafiki. Hub (także AI) nie widzi obrazu, więc miejsce wskazujesz Ty.
+  - `zakreśl ATH kółkiem` to co innego: kółko wokół **słowa w napisach**.
   „tutaj” albo brak czasu = miejsce odtwarzania.
 - Resztę („niech logo coina przeleci do rogu”, „zrób to bardziej dynamiczne w drugiej połowie”) Hub wysyła do **AI** (dostawca z Ustawienia → AI). Linia pod polem pokazuje wtedy dostawcę i **koszt przed Enterem** (Gemini: 0 zł).
-- Pod polem pojawia się **pasek zmian**: „✓ Zatwierdź” (klawisz **A**), „✗ Odrzuć” (**X**). Odrzucenie przywraca dokładnie to, co było. **Ctrl+Z** cofa ostatnią zmianę, także zatwierdzoną. Jeśli części polecenia nie dało się wykonać, pasek pokazuje „pominięte: N” (szczegóły po najechaniu myszą).
+- Pod polem pojawia się **pasek zmian**: opis, co powstało, „◎ Pokaż” (przewija podgląd do zmiany i zaznacza jej grafikę), „✓ Zatwierdź” (klawisz **A**), „✗ Odrzuć” (**X**). Nowa propozycja (też od AI) sama przewija podgląd i zaznacza grafikę. Odrzucenie przywraca dokładnie to, co było. **Ctrl+Z** cofa ostatnią zmianę, także zatwierdzoną. Jeśli części polecenia nie dało się wykonać, pasek pokazuje „pominięte: N” (szczegóły po najechaniu myszą).
 - **↑** przywołuje poprzednie polecenia, **☆** zapisuje polecenie jako przycisk pod polem (np. Twoje stałe „zoom na wykres przez 3 s”).
 - `Ctrl+K`: wpisz polecenie i wybierz „Asystent: …”.
 - **„✨ Dopracuj z AI”** (sekcja „Efekty”): AI przegląda całą rolkę w stylu wybranego przepisu i proponuje poprawki (grafiki, kamera, wyróżnienia). Najpierw pokaże koszt. Zatwierdzasz albo odrzucasz całość jak wyżej.

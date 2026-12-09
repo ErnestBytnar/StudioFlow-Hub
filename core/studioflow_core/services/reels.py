@@ -912,7 +912,8 @@ class ReelService:
             raise ValueError("; ".join(res.errors) or "Nic do zmiany")
         record = {"id": change_id, "title": req.title[:200], "source": req.source, "status": "proposed",
                   "created_at": datetime.now().astimezone().isoformat(timespec="seconds"), "items": res.items,
-                  "notes": res.notes[:20], "errors": res.errors[:20], "before": res.before}  # fmt: skip
+                  "summary": req.ops.summary[:300], "notes": res.notes[:20], "errors": res.errors[:20],
+                  "before": res.before}  # fmt: skip
         with self.db.session() as s:
             r = s.get(Reel, reel_id)
             if r is None:

@@ -13,6 +13,7 @@ export const PLACE: Record<string, [number, number]> = {
   big_number: [0.46, 0.6],
   chart: [0.5, 0.7],
   callout: [0.5, 0.7],
+  draw_mark: [0.5, 0.45],
   level_line: [0.46, 0.56],
   hook_title: [0.5, 0.12],
   word_stamp: [0.46, 0.58],

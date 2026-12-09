@@ -267,3 +267,141 @@ export const flash: Template = {
     ctx.restore();
   },
 };
+
+// -- hand-drawn mark ------------------------------------------------------------------------
+
+type Pt = [number, number];
+const DM = { w: 600, drawMs: 560 };
+
+/** Strokes of a hand-drawn shape inside w×h (design units), each a polyline in drawing order. */
+export function markStrokes(shape: string, w: number, h: number, lw: number): Pt[][] {
+  const m = lw / 2 + 4;
+  const [W, H] = [w - 2 * m, h - 2 * m];
+  const [cx, cy] = [w / 2, h / 2];
+  const line = (a: Pt, b: Pt, bend = 0, n = 24): Pt[] => {
+    // A slightly bowed line: the hand never draws straight.
+    const [nx, ny] = [-(b[1] - a[1]), b[0] - a[0]];
+    const len = Math.hypot(nx, ny) || 1;
+    return Array.from({ length: n + 1 }, (_, i) => {
+      const u = i / n;
+      const off = Math.sin(u * Math.PI) * bend;
+      return [a[0] + (b[0] - a[0]) * u + (nx / len) * off, a[1] + (b[1] - a[1]) * u + (ny / len) * off];
+    });
+  };
+  switch (shape) {
+    case "rect":
+      return [
+        [
+          ...line([m + W * 0.03, m + H * 0.06], [w - m, m], -H * 0.03),
+          ...line([w - m, m], [w - m - W * 0.02, h - m], W * 0.01).slice(1),
+          ...line([w - m - W * 0.02, h - m], [m, h - m - H * 0.03], -H * 0.02).slice(1),
+          ...line([m, h - m - H * 0.03], [m + W * 0.05, m - H * 0.02], W * 0.015).slice(1),
+        ],
+      ];
+    case "underline":
+      return [line([m, cy + H * 0.05], [w - m, cy - H * 0.2], -H * 0.3, 40)];
+    case "arrow": {
+      const tip: Pt = [w - m, m + H * 0.08];
+      const shaft = line([m, h - m], tip, -Math.min(W, H) * 0.18, 40);
+      const [px, py] = shaft[shaft.length - 4];
+      const ang = Math.atan2(tip[1] - py, tip[0] - px);
+      const head = Math.min(W, H) * 0.3;
+      const wing = (s: number): Pt => [tip[0] - head * Math.cos(ang + s), tip[1] - head * Math.sin(ang + s)];
+      return [shaft, [wing(0.5), tip, wing(-0.5)]];
+    }
+    case "cross":
+      return [
+        line([m, m + H * 0.04], [w - m, h - m], W * 0.03),
+        line([w - m - W * 0.03, m], [m + W * 0.02, h - m - H * 0.02], -W * 0.03),
+      ];
+    case "check":
+      return [
+        [
+          ...line([m, cy], [m + W * 0.36, h - m], 0, 12),
+          ...line([m + W * 0.36, h - m], [w - m, m], -W * 0.04, 28).slice(1),
+        ],
+      ];
+    default: {
+      // circle: a bit more than one turn, starting upper left and overshooting the start,
+      // a little uneven and spiralling inwards like a quick marker circle
+      const n = 110;
+      const a0 = -2.5;
+      const turn = Math.PI * 2 + 0.75;
+      const tilt = -0.1; // a quick circle leans
+      const [ct, st] = [Math.cos(tilt), Math.sin(tilt)];
+      return [
+        Array.from({ length: n + 1 }, (_, i) => {
+          const u = i / n;
+          const a = a0 + turn * u;
+          const r = 0.93 + 0.05 * Math.sin(a * 2 + 0.7) + 0.025 * Math.sin(a * 5 + 2) - 0.1 * u;
+          const [x, y] = [Math.cos(a) * (W / 2) * r, Math.sin(a) * (H / 2) * r];
+          return [cx + x * ct - y * st, cy + x * st + y * ct] as Pt;
+        }),
+      ];
+    }
+  }
+}
+
+function markHeight(f: Frame): number {
+  const shape = str(f, "shape") || "circle";
+  const lw = num(f, "thickness", 16);
+  if (shape === "underline") return Math.max(70, lw * 6);
+  return Math.round(DM.w * Math.min(1.5, Math.max(0.15, num(f, "height", 0.55))));
+}
+
+/** A circle, box, underline, arrow, cross or tick drawn by hand over anything in the frame (a price
+ * on a chart, a logo): it draws itself in, then stays. Placed and sized on the preview. */
+export const drawMark: Template = {
+  id: "draw_mark",
+  designW: DM.w,
+  pad: 30,
+  params: [
+    {
+      key: "shape",
+      kind: "select",
+      default: "circle",
+      options: ["circle", "rect", "underline", "arrow", "cross", "check"],
+    },
+    { key: "color", kind: "select", default: "down", options: ["down", "up", "accent", "white"] },
+    { key: "thickness", kind: "number", default: 16, min: 4, max: 40, step: 1 },
+    { key: "height", kind: "number", default: 0.55, min: 0.15, max: 1.5, step: 0.05 },
+  ],
+  defaults: { w: 0.42, duration_ms: 2500, anim_in: "none", anim_out: "fade", idle: "none", rotation: 0 },
+  size(_ctx, f) {
+    return { w: DM.w, h: markHeight(f) };
+  },
+  draw(ctx, f, s) {
+    const lw = num(f, "thickness", 16);
+    const strokes = markStrokes(str(f, "shape") || "circle", s.w, s.h, lw);
+    const lens = strokes.map((pts) =>
+      pts.slice(1).reduce((a, p, i) => a + Math.hypot(p[0] - pts[i][0], p[1] - pts[i][1]), 0),
+    );
+    const total = lens.reduce((a, b) => a + b, 0) || 1;
+    let left = total * easeInOutCubic(span(f.t, 0, Math.min(DM.drawMs, f.dur * 0.6)));
+    if (left <= 0) return;
+    const color = colorOf(f.p.color, f.brand);
+    ctx.save();
+    shadow(ctx, f, rgba(color, 0.7 * f.brand.glow), 12);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = lw;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    strokes.forEach((pts, k) => {
+      if (left <= 0) return;
+      ctx.beginPath();
+      ctx.moveTo(pts[0][0], pts[0][1]);
+      let run = left;
+      for (let i = 1; i < pts.length && run > 0; i++) {
+        const [x0, y0] = pts[i - 1];
+        const [x1, y1] = pts[i];
+        const d = Math.hypot(x1 - x0, y1 - y0);
+        const u = d > run ? run / d : 1;
+        ctx.lineTo(x0 + (x1 - x0) * u, y0 + (y1 - y0) * u);
+        run -= d;
+      }
+      ctx.stroke();
+      left -= lens[k];
+    });
+    ctx.restore();
+  },
+};

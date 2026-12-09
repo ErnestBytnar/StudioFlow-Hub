@@ -672,6 +672,7 @@ class ChangeOut(BaseModel):
     status: Literal["proposed", "approved", "rejected"]
     created_at: str
     items: int = 0
+    summary: str = ""  # what was done, in words (parser or AI)
     notes: list[str] = Field(default_factory=list)
     errors: list[str] = Field(default_factory=list)
 

@@ -1683,6 +1683,11 @@ export interface components {
              * @default 0
              */
             items: number;
+            /**
+             * Summary
+             * @default
+             */
+            summary: string;
             /** Notes */
             notes: string[];
             /** Errors */

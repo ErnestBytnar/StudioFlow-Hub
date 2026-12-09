@@ -67,6 +67,16 @@ def test_change_sets_and_the_ai_assistant(client, tmp_path):
     bad = {"title": "x", "ops": {"ops": [{"op": "camera", "at": {"ms": 99000}}]}}
     assert client.post(f"/api/reels/{rid}/changes", json=bad).status_code == 422
 
+    # A hand-drawn circle over the picture: lands in its default place, the summary says what to do.
+    mark = {"title": "narysuj kółko na cenie", "ops": {"summary": "Odręczne kółko (przeciągnij na podglądzie)",
+            "ops": [{"op": "add_graphic", "template": "draw_mark", "at": {"ms": 1200},
+                     "params": {"shape": "circle", "color": "down"}}]}}  # fmt: skip
+    reel = client.post(f"/api/reels/{rid}/changes", json=mark).json()
+    drawn = next(g for g in reel["graphics"] if g["template"] == "draw_mark")
+    assert (drawn["x"], drawn["y"], drawn["params"]["shape"]) == (0.5, 0.45, "circle")
+    assert reel["changes"][-1]["summary"] == "Odręczne kółko (przeciągnij na podglądzie)"
+    client.post(f"/api/reels/{rid}/changes/{reel['changes'][-1]['id']}/reject")
+
     # AI: a paid provider needs the estimate confirmed; the answer becomes a proposed set.
     ask = {"text": "pokaż +40% na wykresie i zbliżenie na bitcoina", "clock_ms": 1200}
     est = client.post(f"/api/reels/{rid}/assist/estimate", json=ask).json()

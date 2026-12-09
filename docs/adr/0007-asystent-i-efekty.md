@@ -538,3 +538,13 @@ E4 (dźwięki) poczeka na odpowiedź brata, czy klienci chcą dźwięków (plan 
 - Kontrola wzrokowa: klatki z renderu wtyczki `sf.motion` (Edge bez okna) dla wszystkich trzech szablonów i czterech dekoracji.
 
 **Odłożone z E7:** mapa z flagą (dane Natural Earth i flagi: osobna sesja z licencjami w repo), Lottie (zależność `lottie-web` i licencje animowanych emoji), lot do celu (`MotionItem.keys`, potrzebuje edytora klatek kluczowych), glitch i wstrząs obrazu kamery (to efekty na wideo, nie na grafice: razem z przejściami w E9), tykanie licznika (z dźwiękami w E4).
+
+### Poprawka asystenta (2026-12-09): odręczne zaznaczenie na obrazie
+
+Problem zgłoszony przez użytkownika: „narysuj hand drawn circle na cenę” dawało coś innego (kółko na **słowie** „cenę” w napisach albo kartę ceny), a powstałej zmiany nie było widać ani nie dało się nią zarządzać.
+
+- Nowy szablon **`draw_mark`** („Odręczne zaznaczenie”, `motion/templates/marks.ts`): kółko, ramka, podkreślenie, strzałka, krzyżyk, ptaszek, rysowane na żywo ręką (~0,56 s), potem stoją. Parametry: kształt, kolor, grubość, wysokość wobec szerokości; położenie i rozmiar z podglądu.
+- Parser „Bez AI”: kształt + słowa „odręczne/narysuj/hand drawn” albo „na cenie/na wykresie/w kadrze/tutaj” daje `draw_mark`, a nie dekorację napisów; dekoracja słowa zostaje dla „zakreśl ATH kółkiem”, gdy słowo jest w napisach. „Strzałka” bez „odręczna/narysuj” to nadal `callout`.
+- Prompt `reel-assist@1`: AI nie widzi obrazu, więc rzeczy w kadrze zaznacza `draw_mark` bez x/y i mówi, że trzeba je przeciągnąć; `caption.decor` tylko dla wypowiedzianych słów.
+- Zestaw zmian ma `summary` (co zrobiono). Pasek propozycji pokazuje je zamiast samego polecenia, ma „◎ Pokaż” (przewija podgląd i zaznacza grafikę), a nowa propozycja pokazuje się sama.
+
