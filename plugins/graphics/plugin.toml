@@ -1,7 +1,7 @@
 [plugin]
 id      = "sf.graphics"
 name    = "Grafiki: biblioteka, wykresy coinów, plan grafik"
-version = "2.6.0"
+version = "2.7.0"
 sdk     = ">=1.0,<2.0"
 runtime = "python-isolated"
 entry   = "graphics_plugin:GraphicsPlugin"

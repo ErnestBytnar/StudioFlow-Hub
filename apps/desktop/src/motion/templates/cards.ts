@@ -11,6 +11,7 @@ import {
   rgba,
   roundRect,
   shadow,
+  silhouette,
   textShadow,
   triangle,
 } from "../paint";
@@ -329,6 +330,7 @@ export const chart: Template = {
 // -- library picture ----------------------------------------------------------------------
 
 const FRAME_PAD = 18;
+const OUTLINE_W = 9; // design units of the 400-wide picture
 
 function pictureOf(f: Frame): { base: ImageLike | null; reveal: ImageLike | null } {
   if (!f.assetId) return { base: null, reveal: null };
@@ -344,6 +346,7 @@ export const image: Template = {
   params: [
     { key: "frame", kind: "select", default: "none", options: ["none", "card", "circle"] },
     { key: "shadow", kind: "bool", default: true },
+    { key: "outline", kind: "select", default: "none", options: ["none", "white", "accent"] },
   ],
   defaults: { w: 0.26, duration_ms: 2200, anim_in: "pop", anim_out: "fade", idle: "float" },
   size(_ctx, f): Size {
@@ -391,6 +394,17 @@ export const image: Template = {
       y = (s.h - h) / 2;
     } else if (bool(f, "shadow") && fr !== "card") {
       shadow(ctx, f, `rgba(0,0,0,${0.6 * f.brand.shadow})`, 26, 10);
+    }
+    const ol = fr === "none" ? str(f, "outline") : "none";
+    if (ol !== "none") {
+      // Sticker look for cut-out photos: the shape in one colour, stamped around the picture.
+      const sil = silhouette(base, ol === "accent" ? f.brand.accent : "#FFFFFF");
+      const r = OUTLINE_W;
+      for (let i = 0; i < 16; i++) {
+        const an = (i / 16) * Math.PI * 2;
+        ctx.drawImage(sil, x + Math.cos(an) * r, y + Math.sin(an) * r, w, h);
+        if (i === 0) noShadow(ctx);
+      }
     }
     ctx.drawImage(base.source, x, y, w, h);
     noShadow(ctx);

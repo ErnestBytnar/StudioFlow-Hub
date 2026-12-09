@@ -126,6 +126,14 @@ Zamiast samemu szukać fragmentów w 2-godzinnym streamie, wklej link w zakładc
   - Kliknięty wynik Hub pobiera do biblioteki (klip jako lekką kopię). Autor i licencja są w podpowiedzi przy grafice.
   - Wyniki tego samego hasła Hub pamięta do końca dnia. Pexels pozwala na 200 wyszukiwań na godzinę, więc szukaj konkretnie.
   - Licencje Pexels i Pixabay pozwalają używać ich w rolkach klientów, także zarobkowo, bez podpisywania autora. Nie wolno sprzedawać ani udostępniać samych plików. Uważaj na logo marek i rozpoznawalne osoby w kadrze.
+- **Wycinanie tła (od 2026-12-09):** w bibliotece najedź na zdjęcie i kliknij **✂** w lewym górnym rogu.
+  - Hub robi kopię „(bez tła)”; oryginał zostaje. Trwa to ok. 15 s; za pierwszym razem Hub pobiera model (ok. 224 MB).
+  - Wycięte zdjęcie trafia na rolkę jako **naklejka z białym obrysem**. W inspektorze „Obrys (naklejka)” zmienisz go na kolor akcentu albo wyłączysz.
+  - Najlepiej działa na zdjęciach z wyraźną postacią lub przedmiotem. Włosy i drobne krawędzie bywają nierówne: sprawdź w podglądzie.
+- **Propozycje przebitek:** w przepisach **Explainer** i **Breaking news** „Zaproponuj” dokłada fioletowe karty wideo albo podzielony ekran tam, gdzie prowadzący mówi o czymś, co dobrze pokazać (giełda, inflacja, złoto, ropa, dolar, nieruchomości, Chiny, USA, podatki, AI…).
+  - Taka propozycja nie ma jeszcze klipu. Zaznacz ją i kliknij **„Znajdź przebitkę”**: biblioteka otworzy się z wyszukanym hasłem. Kliknięty klip wypełni propozycję i ją zatwierdzi.
+  - Bez klipu propozycja nie trafi do renderu. Autopilot ich nie dodaje.
+  - Tematów polityki, wojny i konkretnych osób Hub nie proponuje: tam wybierz klip sam, uważając na prawa.
   - **Podzielony ekran:** w inspektorze klipu (albo zdjęcia) wybierz szablon „Podzielony ekran”. Klip wjeżdża na górną albo dolną część kadru (ustawiasz, jaką część) z linią w kolorze akcentu. Uwaga: zasłania tę część obrazu prowadzącego, więc ustaw go tak, żeby twarz była w drugiej połowie.
 
 W polu „Klient” możesz przypisać grafikę do klienta (np. jego logo). Puste pole oznacza grafikę dla wszystkich.
@@ -320,6 +328,8 @@ Po pierwszych dniach pracy daj znać:
 - [ ] **Dźwięki — pytanie przed kolejnym krokiem:** czy Twoi klienci (Klein, MaxData, Marek) chcą w rolkach **dźwięków efektów** (pop przy wejściu grafiki, „whoosh” przy zbliżeniu, tykanie przy liczniku, uderzenie przy błysku)? Jeśli tak, to u którego klienta i jak głośno (ledwo słyszalne czy wyraźne)? Od odpowiedzi zależy, czy to robię.
 - [ ] **Nowe szablony:** wypróbuj licznik, piktogramy i pasek PILNE (przepis „Breaking news”) w 2–3 rolkach. Czy licznik nie trwa za długo (ok. 1,5 s)? Czy piktogramy wyglądają jak u MaxData (jeśli nie, zrzut ekranu ich rolki)? Czy dekoracje słów w napisach (kółko, podkreślenie, zakreślacz, emoji) są czytelne na telefonie?
 - [ ] **Świece AT i czas nagrania:** zrób „Świece AT” dla 2–3 rolek (ze streamu i z pliku z aparatu). Czy wykres kończy się na tej minucie, o której mówi prowadzący (porównaj z TradingView)? Przy pliku z aparatu: czy godzina się zgadza, czy przesunięta o 1 h (zegar aparatu)? Napisz, ile wynosi przesunięcie. Czy klienci używają MACD/RSI, czy innych wskaźników (średnie, Fibo)? Czy „Zaproponuj” dodaje wykres AT tam, gdzie trzeba (i nie tam, gdzie nie trzeba)? Jakich słów AT używają prowadzący, a Hub ich nie łapie? Czy zegar Fear & Greed pasuje do stylu klientów?
+- [ ] **Wycinanie tła:** wytnij tło z 3–4 zdjęć, jakich używasz (osoba, przedmiot, logo na tle). Czy krawędzie są dobre? Ile to trwa przy otwartym Resolve?
+- [ ] **Propozycje przebitek:** zrób 2 rolki w przepisie Explainer. Czy propozycje są w dobrych miejscach i czy hasła trafiają? Jakich tematów brakuje (wypisz słowa)?
 - [ ] **Przebitki:** po założeniu kluczy wyszukaj 3–4 hasła, których używasz u klientów. Czy wyniki pasują (po polsku i po angielsku)? Czy podzielony ekran przydałby się z przesunięciem prowadzącego do drugiej połowy, zamiast zasłaniania?
 - [ ] **Klipy wideo:** wrzuć 2–3 przebitki (np. z telefonu albo ze stocku) i zrób rolkę z „Kartą wideo” i „Przebitką na pełny ekran” zmniejszaną do karty. Czy podgląd w Hubie nadąża przy odtwarzaniu? Czy w MP4 klip jest płynny i zgadza się z podglądem? Jakich proporcji i podpisów używają klienci (MaxData)?
 - [ ] **Przejścia:** zrób 2–3 rolki z cięciami w przepisie Hype albo Breaking news. Czy przejścia w MP4 wyglądają dobrze (whip nie za długi, glitch nie za mocny)? Których rodzajów używają Twoi klienci, a których nie? Czy w Resolve wolisz markery i własne przejścia, czy żeby Hub wstawiał gotowy klip z efektem nad cięciem?

@@ -114,6 +114,8 @@ export const videoCard: Template = {
     { key: "aspect", kind: "select", default: "16:9", options: ["16:9", "1:1", "4:5", "9:16"] },
     { key: "label", kind: "text", default: "" },
     { key: "from_ms", kind: "number", default: 0, min: 0, max: 600000, step: 100 },
+    // Stock search phrase of a director proposal still waiting for its clip.
+    { key: "query", kind: "text", default: "", hidden: true },
   ],
   defaults: { w: 0.86, duration_ms: 4000, anim_in: "pop", anim_out: "fade", idle: "none" },
   size(_ctx, f): Size {
@@ -149,6 +151,8 @@ export const broll: Template = {
     { key: "aspect", kind: "select", default: "16:9", options: ["16:9", "1:1", "4:5"] },
     { key: "label", kind: "text", default: "" },
     { key: "from_ms", kind: "number", default: 0, min: 0, max: 600000, step: 100 },
+    // Stock search phrase of a director proposal still waiting for its clip.
+    { key: "query", kind: "text", default: "", hidden: true },
   ],
   defaults: { w: 1, duration_ms: 3000, anim_in: "fade", anim_out: "fade", idle: "none" },
   size() {
@@ -205,6 +209,8 @@ export const split: Template = {
     { key: "label", kind: "text", default: "" },
     { key: "divider", kind: "bool", default: true },
     { key: "from_ms", kind: "number", default: 0, min: 0, max: 600000, step: 100 },
+    // Stock search phrase of a director proposal still waiting for its clip.
+    { key: "query", kind: "text", default: "", hidden: true },
     { key: "media", kind: "select", default: "video", options: ["video", "image"], hidden: true },
   ],
   defaults: { w: 1, duration_ms: 3000, anim_in: "none", anim_out: "none", idle: "none" },

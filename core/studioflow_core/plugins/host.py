@@ -100,6 +100,7 @@ class PluginHost:
         env["PYTHONDONTWRITEBYTECODE"] = "1"
         env["PYTHONPATH"] = str(plugin.dir)  # plugin modules (entry, helper child processes)
         env["HF_HOME"] = str(self.models_dir / "huggingface")
+        env["SF_MODELS_DIR"] = str(self.models_dir)  # downloaded model files, shared by plugins
         env.pop("VIRTUAL_ENV", None)
         tool_dirs = {str(Path(p).parent) for p in self._tools().values()}
         env["PATH"] = os.pathsep.join([*sorted(tool_dirs), env.get("PATH", "")])

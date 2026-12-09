@@ -118,3 +118,14 @@ class FakeRadar(Plugin):
             check=True, stdin=subprocess.DEVNULL,
         )  # fmt: skip
         return {"path": str(dest), "kind": kind, "bytes": dest.stat().st_size}
+
+    @capability("image.cutout@1")
+    def cutout(self, ctx, source):
+        # A transparent frame around the picture: the import step trims it.
+        dest = ctx.output_path("cutout.png")
+        subprocess.run(
+            [ctx.tool("ffmpeg"), "-v", "error", "-y", "-i", source, "-vf",
+             "format=rgba,pad=iw+40:ih+40:20:20:color=black@0.0", str(dest)],
+            check=True, stdin=subprocess.DEVNULL,
+        )  # fmt: skip
+        return {"path": str(dest), "width": 0, "height": 0}

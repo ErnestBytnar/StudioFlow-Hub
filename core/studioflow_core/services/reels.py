@@ -604,6 +604,8 @@ class ReelService:
             if not g.approved:
                 continue
             files: dict[str, str] = {}
+            if not g.asset_id and g.template in ("video_card", "broll", "split"):
+                continue  # a b-roll proposal still waiting for its clip
             if g.asset_id:
                 try:
                     files = self.assets.files(g.asset_id) if self.assets else {}
@@ -731,6 +733,10 @@ class ReelService:
             gid = str(uuid.uuid4())
             note = p.get("note", "")
             asset_id = logo_ids.get(coin.get("id", ""))
+            if p.get("broll"):
+                if autopilot:
+                    continue  # rendered right away: nobody picks the clip
+                note += " · wybierz klip: „Znajdź przebitkę” w inspektorze"
             if m := p.get("market"):
                 if autopilot:
                     continue  # the reel is rendered right away: no waiting for candles

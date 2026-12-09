@@ -1,0 +1,13 @@
+id: asset-cutout
+title: Wycinanie tła ze zdjęcia
+steps:
+  - id: cutout
+    title: Wycinanie tła (BiRefNet, procesor)
+    capability: image.cutout@1
+    inputs: { source: $params.source }
+    weight: 4
+  - id: import
+    title: Przycięcie i miniatura
+    capability: graphics.import@1
+    inputs: { source: $steps.cutout.path }
+    weight: 1

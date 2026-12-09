@@ -1,0 +1,16 @@
+[plugin]
+id      = "sf.cutout"
+name    = "Wycinanie tła ze zdjęć (BiRefNet, na procesorze)"
+version = "1.0.0"
+sdk     = ">=1.0,<2.0"
+runtime = "python-isolated"
+entry   = "cutout_plugin:CutoutPlugin"
+
+[runtime.python]
+python = "3.12"
+
+# BiRefNet-general-lite (MIT), ONNX on the CPU: the GPU belongs to Resolve while editing.
+# The model (~224 MB) is downloaded once into the Hub's models folder.
+[[provides]]
+capability = "image.cutout@1"
+locality   = "local"

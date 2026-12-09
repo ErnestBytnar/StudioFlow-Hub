@@ -192,6 +192,7 @@ export const api = {
   marketAsset: (m: MarketIn) => request<AssetJob>("POST", "/api/assets/market", m),
   stockSearch: (s: StockSearchIn) => request<Job>("POST", "/api/stock/search", s),
   stockPick: (p: StockPickIn) => request<AssetJob>("POST", "/api/stock/pick", p),
+  cutoutAsset: (id: string) => request<AssetJob>("POST", `/api/assets/${id}/cutout`),
   patchAsset: (id: string, p: { name?: string; client?: string; tags?: string }) =>
     request<Asset>("PATCH", `/api/assets/${id}`, p),
   deleteAsset: (id: string) => request("DELETE", `/api/assets/${id}`),

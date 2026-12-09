@@ -20,6 +20,9 @@ graphics:
                              # pictograms = „1 na 10”, „co trzeci” z wypowiedzi (styl domowy też)
                              # chart_ta = świece z minuty nagrania przy rozmowie o AT (rdzeń je pobiera)
                              # fear_greed = zegar indeksu z dnia nagrania, gdy o nim mowa
+  broll: {video_card: 3, split: 1}   # przebitki przy tematach z wypowiedzi (giełda, inflacja, złoto…):
+                             # propozycje z hasłem do stocku, czekają na klip wybrany przez montażystę
+  broll_max: 2          # najwięcej propozycji przebitek na rolkę
 variants:               # palety wejść/wyjść/ruchu w trakcie z wagami (najcięższa = styl domowy)
   big_number: {anim_in: {zoom_blur: 4, pop: 2}}
 camera:

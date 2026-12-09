@@ -1,6 +1,6 @@
 # ADR 0007: Asystent montażu, wyzwalacze z treści i efekty „wow”
 
-- Status: **przyjęta, w realizacji** (2026-12-08). Kolejność wdrożenia w [`docs/plan-ulepszen.md`](../plan-ulepszen.md) §7. Zrobione: sesje E1 (kamera, błysk), E2 (przepisy, różnorodność, puste miejsca), E3 (`ReelOps@1`, zestawy zmian, asystent z parserem „Bez AI” i zapytaniem do AI, „Dopracuj z AI”) E7 (licznik, piktogramy, pasek PILNE, dekoracje słów), E5 (data nagrania, `sf.market`, szablon `chart_ta` z MACD/RSI) E6 (propozycje AT z wypowiedzi z samoczynnym pobieraniem świec, Fear & Greed) i E9 (przejścia na cięciach, glitch i wstrząs: wypalone w MP4, markery w Resolve) i E10 (klipy wideo w bibliotece i w silniku: `video_card`, `broll` z przejściem do karty) i E11 (przebitki z Pexels i Pixabay, `split`); E4 (dźwięki) czeka na odpowiedź brata; szczegóły w §13.
+- Status: **przyjęta, w realizacji** (2026-12-08). Kolejność wdrożenia w [`docs/plan-ulepszen.md`](../plan-ulepszen.md) §7. Zrobione: sesje E1 (kamera, błysk), E2 (przepisy, różnorodność, puste miejsca), E3 (`ReelOps@1`, zestawy zmian, asystent z parserem „Bez AI” i zapytaniem do AI, „Dopracuj z AI”) E7 (licznik, piktogramy, pasek PILNE, dekoracje słów), E5 (data nagrania, `sf.market`, szablon `chart_ta` z MACD/RSI) E6 (propozycje AT z wypowiedzi z samoczynnym pobieraniem świec, Fear & Greed) i E9 (przejścia na cięciach, glitch i wstrząs: wypalone w MP4, markery w Resolve) i E10 (klipy wideo w bibliotece i w silniku: `video_card`, `broll` z przejściem do karty) i E11 (przebitki z Pexels i Pixabay, `split`) i E12 (wycinanie tła ze zdjęć, naklejki, propozycje przebitek z wypowiedzi); E4 (dźwięki) czeka na odpowiedź brata; szczegóły w §13.
 - Data: 2026-12-08
 - Powiązane: [ADR 0002](0002-grafiki-v1.md) (biblioteka), [ADR 0003](0003-clip-radar-autopilot-llm.md) (LLM, koszty), [ADR 0004](0004-grafiki-v2-motion.md) (silnik motion), [ADR 0005](0005-napisy-kinetyczne.md) (napisy), [ADR 0006](0006-surowka-do-rolki.md) (cięcia, timemap)
 - Zastępuje zapowiadany osobny ADR o przebitkach (plan, Q5): źródła, licencje i wycinanie tła opisuje tu §9 i §11.
@@ -212,7 +212,7 @@ W notatce propozycji widać źródło: „dane Binance, 2026-12-06 19:00”.
 - **Wycinanie postaci**: `vision.matte@1` w `sf.vision` (MODNet lub MediaPipe Selfie Segmentation, licencje Apache 2.0) na CPU, tylko na odcinkach z grafiką „za postacią”. GPU tylko przy zamkniętym Resolve (§2.6 ARCHITEKTURA). Wynik to klip ProRes 4444 z alfą na ścieżce nad grafikami „za”. W Resolve można go wyłączyć. Grafika dostaje flagę `behind_person`.
 - **Przebitki** (Q5 z planu):
   - `broll.search@1` / `broll.fetch@1` w nowej wtyczce `sf.stock`: Pexels i Pixabay, klucze w `keyring`;
-  - wycinanie tła ze zdjęć (BiRefNet lub U²-Net, licencje MIT, CPU) do biblioteki z alfą;
+  - wycinanie tła ze zdjęć (BiRefNet-general-lite, MIT, CPU; wybór modelu w §13 E12) do biblioteki z alfą;
   - zapytania do przebitek proponuje LLM (opcjonalnie, darmowy Gemini) albo słownik tematów bez AI.
 
 ### 9. Przepisy efektów jednym kliknięciem
@@ -269,7 +269,7 @@ Każde źródło sprawdzamy przed włączeniem: zapisujemy licencję w bibliotec
 | LottieFiles | animowane emoji i akcenty | Lottie Simple License, sprawdzić każdą animację | [S] |
 | Pexels, Pixabay | przebitki wideo i zdjęcia | darmowe do użytku komercyjnego w nowym utworze, bez sprzedaży samych plików; pokazać źródło przy wynikach; Pixabay: cache 24 h, bez hotlinków (§13 E11) | [Z] |
 | MODNet / MediaPipe | wycinanie postaci | Apache 2.0 | [S] |
-| BiRefNet / U²-Net | wycinanie tła zdjęć | MIT | [S] |
+| BiRefNet-general-lite (ONNX z rembg) | wycinanie tła zdjęć | MIT (U²-Net: Apache 2.0, zapas; DIS i bria-rmbg odrzucone, §13 E12) | [Z] |
 | YuNet (OpenCV Zoo) | twarz | do sprawdzenia | [S] |
 | RVM | (odrzucone) | GPL-3.0, nie pasuje do dystrybucji | – |
 
@@ -381,6 +381,28 @@ Dlatego:
 **Odstępstwa od projektu:** schemat `ReelOps@1` jest w rdzeniu, nie w SDK (SDK nie ma zależności od Pydantic, a operacje stosuje tylko rdzeń). Nie ma wtyczki `sf.assist`: prompt składa rdzeń z szablonu w `prompts/` (jak test AI), a LLM wołany jest przez możliwość `llm.structured@1`, więc niezmiennik „bez logiki AI w rdzeniu” zostaje. `assist.resolve@1` niepotrzebne: kotwice i parametry rozwiązuje deterministyczny kod zestawów zmian. „Zapisz jako przepis” zastąpiły zapisane polecenia (przepis z kilku poleceń wróci, gdy przepisy dostaną operacje, E8).
 
 **Odłożone z E3:** operacje `cut` (A7 z planu §5), `sfx` i `style` (w sesjach, które je wprowadzają), dane rynkowe w poleceniach („pokaż MACD”, `market.ohlc@1`), osobny prompt reżysera `reel-director@1` (na razie tryb w `reel-assist@1`) i zbiór 40 poleceń testowych od brata (dla-brata §8).
+
+**Sesja E12 (2026-12-09): wycinanie tła ze zdjęć, naklejki, propozycje przebitek z wypowiedzi** [Z]
+
+- Model sprawdzony 2026-12-09: **BiRefNet-general-lite** (repozytorium BiRefNet na licencji MIT; plik ONNX z wydań rembg, MIT, ten sam co sesja `birefnet-general-lite` w rembg).
+  - Odrzucone: model DIS (`isnet-general-use`), bo licencja wag jest niejasna (zbiór DIS5K ma osobne warunki); `bria-rmbg`, bo do użytku komercyjnego wymaga płatnej umowy.
+  - U²-Net (Apache 2.0) jest słabszym zapasem; nie wdrożony.
+- Wtyczka `sf.cutout` 1.0.0, `image.cutout@1`:
+  - onnxruntime na procesorze, 4 wątki (karta i większość procesora zostają dla Resolve); ok. 14 s na zdjęcie na i7-14700 (8 wątków: 10 s);
+  - przetwarzanie jak w rembg: 1024×1024, normalizacja ImageNet, sigmoid i min-max; do tego przyciąganie wartości bliskich 0 i 1, żeby płaskie tło nie zostawiało mgiełki;
+  - przezroczystość, którą zdjęcie już miało, zostaje;
+  - model (224 MB) pobierany jednorazowo do katalogu modeli Huba (`SF_MODELS_DIR`, nowa zmienna od hosta), ze sprawdzeniem MD5 i rozmiaru.
+- Rdzeń: `POST /api/assets/{id}/cutout`, przepis `asset-cutout` (wycięcie, potem `graphics.import@1`: przycięcie przezroczystych marginesów i miniatura). Kopia „(bez tła)” z kluczem `cutout:<id>`: drugi raz nic się nie liczy. Tylko dla rodzaju `image`.
+- Szablon `image`: obrys „naklejka” (`outline`: biały albo akcent), sylwetka w jednym kolorze odbita 16 razy wokół zdjęcia (pamięć podręczna na zdjęcie i kolor). Wycięte zdjęcie trafia na rolkę od razu z białym obrysem.
+- Propozycje przebitek bez AI (`plugins/graphics/broll_topics.py`, wtyczka 2.7.0):
+  - słownik 24 tematów: polskie słowo (rdzeń albo dokładna forma) daje angielskie hasło do stocku, np. „giełda” → `stock market trading screen`, „złoto” → `gold bars` (a „złotych” to banknoty PLN);
+  - polityka, wojna i nazwiska są pominięte celowo: licencje stocków zabraniają sugerowania poparcia politycznego, a rozpoznawalne osoby wymagają zgody;
+  - pierwsza wzmianka tematu, najwyżej `broll_max` na rolkę, szablon z wag przepisu (`graphics.broll`): Explainer karta wideo i podział, Breaking news podział i karta; styl domowy bez przebitek;
+  - propozycja ma hasło (ukryty parametr `query`) i pole `broll`;
+  - rdzeń jej nie zatwierdza (autopilot pomija), a przebitka bez klipu nie trafia do renderu;
+  - w inspektorze „Znajdź przebitkę: „…”” otwiera bibliotekę na zakładce „Przebitki” z wyszukanym hasłem. Wybrany klip (po pobraniu) wypełnia propozycję i ją zatwierdza; zdjęcie trafia do podziału albo staje się obrazem w miejscu karty.
+
+**Odłożone z E12:** hasła przebitek z LLM (darmowy Gemini) dla tematów spoza słownika, wycinanie postaci z wideo (`vision.matte@1`, E13–E14), ręczna poprawka maski.
 
 **Sesja E11 (2026-12-09): przebitki ze stocku (Pexels, Pixabay), podzielony ekran** [Z]
 

@@ -79,7 +79,29 @@ export function graphicFromAsset(
     const params = { symbol: (m?.[2] ?? asset.name).toUpperCase(), name: m?.[1] ?? "" };
     return newGraphic("coin_badge", d, atMs, lengthMs, { asset_id: asset.id, params });
   }
+  if (String(asset.source?.key ?? "").startsWith("cutout:")) {
+    // A photo without background reads best as a sticker with a white outline.
+    return newGraphic("image", d, atMs, lengthMs, { asset_id: asset.id, params: { outline: "white" } });
+  }
   return newGraphic("image", d, atMs, lengthMs, { asset_id: asset.id });
+}
+
+/** A b-roll proposal gets the picked library file: a clip keeps the proposal's template, a photo
+ * goes into the split half or becomes a picture in the card's place. Picking approves it. */
+export function fillGraphic(g: GraphicItem, asset: Asset): GraphicItem {
+  const params = { ...(g.params ?? {}), query: "" };
+  if (asset.kind === "video") return { ...g, asset_id: asset.id, params, approved: true };
+  if (g.template === "split")
+    return { ...g, asset_id: asset.id, params: { ...params, media: "image" }, approved: true };
+  return {
+    ...g,
+    template: "image",
+    asset_id: asset.id,
+    params: {},
+    approved: true,
+    anim_in: "pop",
+    anim_out: "fade",
+  };
 }
 
 /** Short text describing a graphic in the list. */
@@ -102,6 +124,8 @@ interface Props {
   onSelect: (id: string | null, seekMs?: number) => void;
   onChange: (next: GraphicItem[]) => void;
   onOpenLibrary: () => void;
+  /** Opens the library on b-roll search for a proposal that has no clip yet. */
+  onFindBroll?: (graphicId: string, query: string) => void;
   onDefaults: (d: GraphicDefaults) => void;
   onBrand: (b: Brand) => void;
 }
@@ -244,6 +268,7 @@ export function GraphicsPanel(p: Props) {
                   clockMs={p.clockMs}
                   lengthMs={p.lengthMs}
                   onPatch={(x) => update(g.id, x)}
+                  onFind={p.onFindBroll ? (q) => p.onFindBroll?.(g.id, q) : undefined}
                   onDuplicate={() => {
                     const len = g.end_ms - g.start_ms;
                     const start = Math.min(Math.max(0, p.lengthMs - len), Math.round(p.clockMs));
@@ -381,6 +406,7 @@ function Inspector({
   lengthMs,
   onPatch,
   onDuplicate,
+  onFind,
 }: {
   g: GraphicItem;
   asset: Asset | undefined;
@@ -388,6 +414,7 @@ function Inspector({
   lengthMs: number;
   onPatch: (p: Partial<GraphicItem>) => void;
   onDuplicate: () => void;
+  onFind?: (query: string) => void;
 }) {
   const tpl = templateOf(g.template);
   const params = g.params ?? {};
@@ -458,6 +485,18 @@ function Inspector({
           ⧉
         </button>
       </div>
+      {!g.asset_id && CLIP_TEMPLATES.includes(g.template) && onFind && (
+        <div className="space-y-1 rounded border border-ai/40 p-2">
+          <span className="block text-ai">{t("motion.needsClip")}</span>
+          <button
+            type="button"
+            className="btn w-full text-xs"
+            onClick={() => onFind(String(params.query ?? ""))}
+          >
+            🔎 {params.query ? t("motion.findBroll", { query: String(params.query) }) : t("motion.findClip")}
+          </button>
+        </div>
+      )}
       {switchable.includes(g.template) && (
         <Row label={t("motion.template")}>
           <select

@@ -35,8 +35,11 @@ export function Library({
   client: fixedClient,
   recordedAt,
   recordedKind,
+  stockQuery,
 }: {
   onPick?: (a: Asset) => void;
+  /** Open on b-roll search with this phrase (a director proposal waiting for its clip). */
+  stockQuery?: string;
   client?: string;
   /** ISO time of the playhead in the recording (the candles end there). */
   recordedAt?: string;
@@ -56,7 +59,13 @@ export function Library({
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-3">
-      <AddPanel client={client} onPick={onPick} recordedAt={recordedAt} recordedKind={recordedKind} />
+      <AddPanel
+        client={client}
+        onPick={onPick}
+        recordedAt={recordedAt}
+        recordedKind={recordedKind}
+        stockQuery={stockQuery}
+      />
       <div className="flex flex-wrap items-center gap-2">
         <input
           className="field min-w-0 flex-1"
@@ -114,8 +123,19 @@ function AssetGrid({ assets, onPick }: { assets: Asset[]; onPick?: (a: Asset) =>
     mutationFn: (id: string) => api.deleteAsset(id),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["assets"] }),
   });
+  const [cutMsg, setCutMsg] = useState("");
+  const cutout = useMutation({
+    mutationFn: (id: string) => api.cutoutAsset(id),
+    onMutate: () => setCutMsg(t("library.cutoutRunning")),
+    onSuccess: (r) => {
+      setCutMsg(r.asset ? t("library.cutoutExists") : t("library.cutoutRunning"));
+      qc.invalidateQueries({ queryKey: ["jobs"] });
+    },
+    onError: (e: Error) => setCutMsg(e.message),
+  });
   return (
     <div ref={parent} className="min-h-0 flex-1 overflow-auto">
+      {cutMsg && <p className="mb-1 text-xs text-mid">{cutMsg}</p>}
       <div className="relative w-full" style={{ height: virt.getTotalSize() }}>
         {virt.getVirtualItems().map((row) => (
           <div
@@ -158,6 +178,16 @@ function AssetGrid({ assets, onPick }: { assets: Asset[]; onPick?: (a: Asset) =>
                     ×
                   </button>
                 )}
+                {!onPick && a.kind === "image" && !String(a.source.key ?? "").startsWith("cutout:") && (
+                  <button
+                    type="button"
+                    title={t("library.cutout")}
+                    className="absolute top-1 left-1 hidden rounded bg-bg-0/80 px-1 text-lo group-hover:block hover:text-hi"
+                    onClick={() => cutout.mutate(a.id)}
+                  >
+                    ✂
+                  </button>
+                )}
               </div>
             ))}
           </div>
@@ -174,13 +204,15 @@ function AddPanel({
   onPick,
   recordedAt,
   recordedKind,
+  stockQuery,
 }: {
   client: string;
   onPick?: (a: Asset) => void;
   recordedAt?: string;
   recordedKind?: string;
+  stockQuery?: string;
 }) {
-  const [tab, setTab] = useState<Tab | null>(null);
+  const [tab, setTab] = useState<Tab | null>(stockQuery !== undefined ? "stock" : null);
   const [msg, setMsg] = useState("");
   const done = (res: AssetJob) => {
     if (res.asset && onPick) onPick(res.asset);
@@ -233,12 +265,27 @@ function AddPanel({
           recordedKind={recordedKind}
         />
       )}
-      {tab === "stock" && <StockSearch client={client} onDone={done} onError={fail} />}
+      {tab === "stock" && <StockSearch client={client} onDone={done} onError={fail} initial={stockQuery} />}
       {tab === "file" && <FileImport client={client} onDone={done} onError={fail} />}
       {tab && <p className="mt-2 text-xs text-lo">{t("library.rights")}</p>}
       {msg && <p className="mt-1 text-xs text-accent">{msg}</p>}
     </section>
   );
+}
+
+/** The library file a job creates, once it is done (found by its key); null if the job failed. */
+async function assetWhenDone(jobId: string, key: string, kind: string): Promise<Asset | null> {
+  for (let i = 0; i < 600; i++) {
+    const j = await api.job(jobId);
+    if (j.status === "done") {
+      const list = await api.assets({ kind });
+      return list.find((a) => a.source.key === key) ?? null;
+    }
+    if (j.status === "failed" || j.status === "cancelled")
+      throw new Error(String(j.error?.message ?? j.message));
+    await new Promise((r) => setTimeout(r, 700));
+  }
+  return null;
 }
 
 type Done = { client: string; onDone: (r: AssetJob) => void; onError: (e: Error) => void };
@@ -306,8 +353,8 @@ function IconSearch({ client, onDone, onError }: Done) {
 
 /** B-roll from Pexels and Pixabay (plugin sf.stock, the user's free API keys). Searching is a job
  * (the keys stay in the core); a picked result is downloaded once into the library. */
-function StockSearch({ client, onDone, onError }: Done) {
-  const [q, setQ] = useState("");
+function StockSearch({ client, onDone, onError, initial }: Done & { initial?: string }) {
+  const [q, setQ] = useState(initial ?? "");
   const [kind, setKind] = useState<"video" | "photo">("video");
   const [orientation, setOrientation] = useState<"" | "vertical" | "horizontal">("");
   const [jobId, setJobId] = useState<string | null>(null);
@@ -317,6 +364,14 @@ function StockSearch({ client, onDone, onError }: Done) {
     onSuccess: (j) => setJobId(j.id),
     onError: (e: Error) => onError(e),
   });
+  // A proposal's phrase is searched right away.
+  const started = useRef(false);
+  useEffect(() => {
+    if (initial && !started.current) {
+      started.current = true;
+      search.mutate();
+    }
+  }, [initial, search]);
   const { data: job } = useQuery({
     queryKey: ["job", jobId],
     queryFn: () => api.job(jobId as string),
@@ -344,7 +399,18 @@ function StockSearch({ client, onDone, onError }: Done) {
         client,
         tags: `${res?.query ?? q} ${h.title}`.slice(0, 300),
       })
-      .then(onDone, onError);
+      .then(async (r) => {
+        onDone(r);
+        if (r.asset || !r.job) return;
+        // Downloading: hand the new library file to the picker when it is ready.
+        const asset = await assetWhenDone(
+          r.job.id,
+          `${h.provider}:${h.id}:${h.kind}`,
+          h.kind === "video" ? "video" : "image",
+        );
+        if (asset) onDone({ asset, job: null });
+      })
+      .catch(onError);
   };
   const missingKeys = res && Object.values(res.status).every((v) => v !== "ok");
   return (

@@ -1,5 +1,6 @@
-"""B-roll from stock services through the API (fake provider instead of Pexels/Pixabay)."""
+"""B-roll from stock services and background cut-out through the API (fake providers)."""
 
+import subprocess
 import time
 from pathlib import Path
 
@@ -21,7 +22,11 @@ def client(tmp_path):
         data_dir=tmp_path / "data",
         token="t",  # noqa: S106 - test session token
         extra_plugin_dirs=[FIXTURES],
-        provider_preferences={"broll.search@1": "test.fake-radar", "broll.fetch@1": "test.fake-radar"},
+        provider_preferences={
+            "broll.search@1": "test.fake-radar",
+            "broll.fetch@1": "test.fake-radar",
+            "image.cutout@1": "test.fake-radar",
+        },
     )
     hub = Hub(cfg)
     with TestClient(create_app(hub), headers={"Authorization": "Bearer t"}) as c:
@@ -60,3 +65,20 @@ def test_search_pick_and_reuse_a_stock_clip(client):
     assert again["asset"]["id"] == a["id"] and again["job"] is None
     # Only pexels.com / pixabay.com style input is validated by the plugin; the API checks the shape.
     assert client.post("/api/stock/pick", json={**pick, "provider": "evil"}).status_code == 422
+
+
+def test_cutout_makes_a_copy_without_background(client, tmp_path):
+    png = tmp_path / "Prezes ąę.png"
+    subprocess.run([find_tools()["ffmpeg"], "-v", "error", "-f", "lavfi", "-i", "color=c=red:s=120x80", "-frames:v",
+                    "1", str(png)], check=True, stdin=subprocess.DEVNULL)  # fmt: skip
+    up = client.post(
+        "/api/assets/upload?name=Prezes%20%C4%85%C4%99.png&client=Klient%20%C5%BB", content=png.read_bytes()
+    )
+    assert finished(client, up.json()["job"]["id"])["status"] == "done"
+    orig = client.get("/api/assets").json()[0]
+    res = client.post(f"/api/assets/{orig['id']}/cutout").json()
+    assert finished(client, res["job"]["id"])["status"] == "done"
+    copy = next(a for a in client.get("/api/assets").json() if a["id"] != orig["id"])
+    assert (copy["name"], copy["client"], copy["width"], copy["height"]) == ("Prezes ąę (bez tła)", "Klient Ż", 120, 80)
+    again = client.post(f"/api/assets/{orig['id']}/cutout").json()
+    assert again["asset"]["id"] == copy["id"]

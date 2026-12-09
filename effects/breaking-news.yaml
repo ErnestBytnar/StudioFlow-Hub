@@ -10,6 +10,8 @@ graphics:
   max_stamps: 3
   templates: [big_number, counter, price_card, word_stamp, coin_badge, pictograms]
   numbers: {counter: 3, big_number: 2}
+  broll: {split: 2, video_card: 1}
+  broll_max: 2
 variants:
   word_stamp: {anim_in: {stamp: 4, zoom_blur: 2}}
   big_number: {anim_in: {stamp: 3, zoom_blur: 3, drop: 1}}

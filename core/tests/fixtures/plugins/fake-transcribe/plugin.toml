@@ -1,7 +1,7 @@
 [plugin]
 id      = "test.fake-transcribe"
 name    = "Test: fake transcription"
-version = "1.3.0"
+version = "1.4.0"
 sdk     = ">=1.0,<2.0"
 runtime = "python-isolated"
 entry   = "fake_plugin:FakeTranscribe"

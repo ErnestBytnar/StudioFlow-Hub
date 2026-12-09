@@ -433,6 +433,12 @@ def create_app(hub: Hub) -> FastAPI:
     def stock_pick(body: StockPickIn) -> AssetJobOut:
         return _asset_job(hub.assets.stock_pick(body))
 
+    @app.post("/api/assets/{asset_id}/cutout", dependencies=secured, tags=["assets"])
+    @errors
+    def cutout_asset(asset_id: str) -> AssetJobOut:
+        """A copy of the picture without its background (CPU, about 15 s; model downloaded once)."""
+        return _asset_job(hub.assets.cutout(asset_id))
+
     @app.patch("/api/assets/{asset_id}", dependencies=secured, tags=["assets"])
     @errors
     def patch_asset(asset_id: str, body: AssetPatch) -> AssetOut:

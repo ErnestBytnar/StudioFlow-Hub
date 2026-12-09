@@ -8,6 +8,9 @@ graphics:
   per_graphic_s: 2
   min_gap_ms: 1600
   max_stamps: 3
+  # B-roll for spoken topics (giełda, inflacja, złoto...): proposals waiting for a clip.
+  broll: {video_card: 3, split: 1}
+  broll_max: 3
 variants:
   coin_badge: {anim_in: {pop: 3, slide_up: 2, drop: 2}}
   price_card: {anim_in: {slide_right: 3, wipe: 2, pop: 1}}

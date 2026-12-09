@@ -30,6 +30,7 @@ def client(tmp_path):
     hub = Hub(cfg)
     hub.settings.put(hub.settings.get().model_copy(update={"workspace": str(tmp_path / "Wyniki ąę")}))
     with TestClient(create_app(hub), headers={"Authorization": "Bearer t"}) as c:
+        c.hub = hub  # type: ignore[attr-defined]
         yield c
 
 
@@ -144,3 +145,18 @@ def test_transition_proposals_sit_on_the_cut_and_become_resolve_markers(client, 
     # Re-suggesting keeps approved effects and does not stack a second one on the same cut.
     reel = suggest(client, rid, {"recipe": "hype", "reroll": True})
     assert sorted(x["kind"] for x in reel["fx"]) == ["shake", "whip"]
+
+
+def test_broll_proposal_waits_for_a_clip_and_is_not_rendered_without_one(client, tmp_path):
+    src = make_test_video(tmp_path / "MaxData ą" / "film.mp4", seconds=4)
+    reel = client.post("/api/reels", json={"source": {"kind": "file", "path": str(src)}})
+    reel = wait(client, reel.json()["id"], lambda r: r["status"] in ("ready", "failed"))
+    reel = suggest(client, reel["id"], {"recipe": "explainer"})
+    card = next(g for g in reel["graphics"] if g["template"] == "video_card")
+    assert card["asset_id"] is None and not card["approved"] and "Znajdź przebitkę" in card["note"]
+    assert card["params"]["query"] == "stock market trading screen"
+    # Approved without a clip: the render leaves it out instead of drawing an empty card.
+    graphics = [{**g, "approved": True} for g in reel["graphics"]]
+    assert client.patch(f"/api/reels/{reel['id']}", json={"graphics": graphics}).status_code == 200
+    reels = client.hub.reels
+    assert [g["template"] for g in reels._render_graphics(reels.get(reel["id"]))] == ["big_number"]

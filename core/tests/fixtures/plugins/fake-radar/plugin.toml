@@ -1,7 +1,7 @@
 [plugin]
 id      = "test.fake-radar"
 name    = "Test: long fake transcription and a fake LLM"
-version = "1.4.0"
+version = "1.5.0"
 sdk     = ">=1.0,<2.0"
 runtime = "python-isolated"
 entry   = "fake_radar:FakeRadar"
@@ -33,3 +33,7 @@ locality   = "cloud"
 [[provides]]
 capability = "broll.fetch@1"
 locality   = "cloud"
+
+[[provides]]
+capability = "image.cutout@1"
+locality   = "local"

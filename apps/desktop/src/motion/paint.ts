@@ -267,3 +267,31 @@ export function colorOf(name: unknown, b: Brand): string {
       return typeof name === "string" && name.startsWith("#") ? name : b.accent;
   }
 }
+
+const silhouettes = new WeakMap<object, Map<string, CanvasImageSource>>();
+
+/** The picture's shape filled with one colour (cached per picture and colour), for outlines of
+ * cut-out photos ("sticker" look). */
+export function silhouette(im: ImageLike, color: string): CanvasImageSource {
+  const key = im.source as object;
+  let byColor = silhouettes.get(key);
+  if (!byColor) {
+    byColor = new Map();
+    silhouettes.set(key, byColor);
+  }
+  const hit = byColor.get(color);
+  if (hit) return hit;
+  const w = Math.max(1, Math.round(im.width));
+  const h = Math.max(1, Math.round(im.height));
+  const c: OffscreenCanvas | HTMLCanvasElement =
+    typeof OffscreenCanvas !== "undefined" ? new OffscreenCanvas(w, h) : document.createElement("canvas");
+  c.width = w;
+  c.height = h;
+  const g = c.getContext("2d") as OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D;
+  g.drawImage(im.source, 0, 0, w, h);
+  g.globalCompositeOperation = "source-in";
+  g.fillStyle = color;
+  g.fillRect(0, 0, w, h);
+  byColor.set(color, c);
+  return c;
+}

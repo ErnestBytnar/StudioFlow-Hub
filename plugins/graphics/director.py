@@ -15,6 +15,7 @@ from dataclasses import dataclass, field
 from itertools import pairwise
 from typing import Any
 
+from broll_topics import broll_talks
 from keywords import Coin, coin_matcher, norm
 from variety import Chooser
 
@@ -33,9 +34,11 @@ CAMERA_REST_MS = 1500  # still picture between two moves
 SECONDS_PER_MOVE = 7
 
 DURATION = {"price_card": 3200, "big_number": 2100, "coin_badge": 2300, "word_stamp": 1500, "level_line": 3500,
-            "counter": 2600, "pictograms": 3600, "chart_ta": 6500, "fear_greed": 3800}  # fmt: skip
+            "counter": 2600, "pictograms": 3600, "chart_ta": 6500, "fear_greed": 3800, "video_card": 3400,
+            "split": 3200, "broll": 2600}  # fmt: skip
 PRIORITY = {"price_card": 3, "big_number": 3, "coin_badge": 2, "word_stamp": 1, "level_line": 4, "counter": 3,
-            "pictograms": 4, "chart_ta": 5, "fear_greed": 4}  # fmt: skip
+            "pictograms": 4, "chart_ta": 5, "fear_greed": 4, "video_card": 2, "split": 2, "broll": 2}  # fmt: skip
+BROLL_TEMPLATES = ("video_card", "split", "broll")
 WIDTH = {"price_card": 0.52, "coin_badge": 0.34, "big_number": 0.58, "word_stamp": 0.46, "level_line": 0.86,
          "counter": 0.72, "pictograms": 0.78}  # fmt: skip
 BREAKING_MS = 3500
@@ -370,6 +373,9 @@ class Style:
     transitions: dict[str, float] = field(default_factory=dict)
     transition_share: float = 0.5
     shake_on: tuple[str, ...] = ()
+    # B-roll proposals for spoken topics (template -> weight; empty = none) and their limit.
+    broll: dict[str, float] = field(default_factory=dict)
+    broll_max: int = 2
 
 
 def style_of(recipe: dict[str, Any] | None) -> Style:
@@ -406,6 +412,8 @@ def style_of(recipe: dict[str, Any] | None) -> Style:
         transitions={str(k): float(v) for k, v in (eff.get("transitions") or {}).items() if k in FX_TIMING},
         transition_share=float(eff.get("share", base.transition_share)),
         shake_on=tuple(eff.get("shake", base.shake_on)),
+        broll={str(k): float(v) for k, v in (g.get("broll") or {}).items() if k in BROLL_TEMPLATES},
+        broll_max=int(g.get("broll_max", base.broll_max)),
     )
 
 
@@ -692,6 +700,15 @@ def plan(
         candidates.append(
             Plan("coin_badge", at, {"symbol": c.symbol.upper(), "name": c.name}, f"„{word}” – {c.name}", c, word)
         )
+    if st.broll:
+        # A spoken topic -> a b-roll proposal waiting for its clip (the editor picks it in the
+        # library, the search phrase is ready). Never rendered without a clip.
+        for at, topic, said in broll_talks(words):
+            tpl = ch.pick(f"broll:{at}", st.broll)
+            params = {"query": topic.query, "label": ""}
+            if tpl == "split":
+                params["half"] = "top"
+            candidates.append(Plan(tpl, at, params, f"„{said}” – przebitka: szukaj „{topic.query}”", None, said))
     if stamps and "word_stamp" in allowed:
         for w in words:
             if s := stamp_for(w["text"]):
@@ -708,6 +725,7 @@ def plan(
     limit = max(1 if range_ms else 2, round(span_ms / 1000 / st.per_graphic_s))
     chosen: list[Plan] = []
     n_stamps = 0
+    n_broll = 0
     for p in sorted(candidates, key=lambda p: (-PRIORITY.get(p.template, 3), p.at_ms)):
         if length_ms is not None and p.at_ms > length_ms - TAIL_MS:
             continue
@@ -717,6 +735,10 @@ def plan(
             if n_stamps >= st.max_stamps:
                 continue
             n_stamps += 1
+        if p.params.get("query") and p.template in BROLL_TEMPLATES:
+            if n_broll >= st.broll_max:
+                continue
+            n_broll += 1
         chosen.append(p)
         if len(chosen) >= limit:
             break
@@ -738,6 +760,10 @@ def plan(
             x, y, width = ta_place(layout, str(p.params.get("indicator", "none")))
         elif tpl == "fear_greed":
             x, y, width = free_place(layout, FG_ASPECT, 0.62)
+        elif tpl == "video_card":
+            x, y, width = free_place(layout, 9 / 16, 0.86)
+        elif tpl in ("split", "broll"):
+            x, y, width = 0.5, 0.5, 1.0
         else:
             x, y = {"price_card": sl.card, "coin_badge": sl.card, "big_number": sl.number, "word_stamp": sl.stamp,
                     "level_line": (0.5, sl.number[1]), "counter": (0.5, sl.number[1]),
@@ -772,6 +798,8 @@ def plan(
         if p.market is not None:
             # The core fetches the candles ending at the recording time of ``at_ms`` (sf.market).
             item["market"] = {**p.market, "at_ms": p.at_ms}
+        if tpl in BROLL_TEMPLATES and p.params.get("query"):
+            item["broll"] = p.params["query"]  # waits for a clip picked by the editor
         out.append(item)
     if rank is not None:
         out.insert(0, rank)
@@ -780,8 +808,11 @@ def plan(
 
 
 def _covers(a: Plan, b: Plan) -> bool:
-    """A candle chart holds the screen: nothing else starts while it is shown."""
-    return a.template == "chart_ta" and a.at_ms - 600 <= b.at_ms < a.at_ms + (a.dur or 6000)
+    """A candle chart or b-roll over a part of the frame holds the screen: nothing else starts
+    while it is shown."""
+    if a.template not in ("chart_ta", "split", "broll"):
+        return False
+    return a.at_ms - 600 <= b.at_ms < a.at_ms + (a.dur or DURATION.get(a.template, 6000))
 
 
 def _extras(

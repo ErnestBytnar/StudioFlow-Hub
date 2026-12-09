@@ -292,3 +292,22 @@ def test_transitions_go_on_cuts_spread_out_and_numbers_shake():
     assert director.fx_plan(seams, items, 20000) == []
     only = director.fx_plan(seams, [], 20000, style=st, range_ms=(6000, 12000))
     assert [x["start_ms"] + x["lead_ms"] for x in only] == [7000, 11000][: len(only)] and only
+
+
+def test_broll_proposals_for_spoken_topics_wait_for_a_clip():
+    from broll_topics import broll_talks
+
+    said = words(("Giełda", 500), ("spada", 900), ("a", 2000), ("inflacja", 4000), ("rośnie", 4400),
+                 ("bankructwo", 7000), ("banku", 9000), ("giełdzie", 11000), ("złoto", 13000),
+                 ("złotych", 15000), ("w", 16000), ("Chinach", 17000))  # fmt: skip
+    talks = [(at, t.id) for at, t, _ in broll_talks(said)]
+    # "giełdzie" is a repeat; "bankructwo" is not a bank; "złoto" (gold) is not "złotych" (PLN).
+    assert talks == [(500, "stock_market"), (4000, "inflation"), (7000, "bankruptcy"), (9000, "bank"),
+                     (13000, "gold"), (15000, "zloty"), (17000, "china")]  # fmt: skip
+    st = director.style_of(recipe("explainer"))
+    items = director.plan(said, coins(), LAYOUT, 20000, style=st)
+    broll = [g for g in items if g.get("broll")]
+    assert 1 <= len(broll) <= 3 and all(g["template"] in ("video_card", "split") for g in broll)
+    assert broll[0]["params"]["query"] == "stock market trading screen" and "przebitka" in broll[0]["note"]
+    # The house style proposes no b-roll.
+    assert not any(g.get("broll") for g in director.plan(said, coins(), LAYOUT, 20000))

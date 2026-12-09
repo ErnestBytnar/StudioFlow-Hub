@@ -63,6 +63,7 @@ class AssetService:
         engine.when_done("asset-video", self._clipped)
         engine.when_done("asset-stock-video", self._clipped)
         engine.when_done("asset-stock-photo", self._imported)
+        engine.when_done("asset-cutout", self._imported)
         # Called after candles for a reel proposal arrive: (attach, asset id or None on failure).
         self.on_market: Callable[[dict[str, Any], str | None], None] | None = None
 
@@ -161,6 +162,28 @@ class AssetService:
             "asset-chart",
             title=f"Wykres: {req.name} ({req.days})",
             params={**req.model_dump(mode="json"), "as_of": date.today().isoformat()},
+            owner="assets",
+        )
+        return {"job": job}
+
+    def cutout(self, asset_id: str) -> dict[str, Any]:
+        """A copy of a library picture with the background cut out (plugin sf.cutout, CPU).
+        The original stays; the same picture again gives the existing copy."""
+        a = self.get(asset_id)
+        if a.kind != "image":
+            raise ValueError("Tło można wyciąć tylko ze zdjęcia lub obrazu")
+        key = f"cutout:{asset_id}"
+        existing = self.find_by_key(key)
+        if existing is not None:
+            return {"asset": existing.model_dump(mode="json")}
+        src = a.source or {}
+        meta = {"name": f"{a.name} (bez tła)"[:300], "client": a.client, "tags": a.tags, "kind": "image",
+                "provider": str(src.get("provider") or ""), "license": str(src.get("license") or ""), "key": key,
+                "url": str(src.get("url") or ""), "author": str(src.get("author") or "")}  # fmt: skip
+        job = self.engine.submit(
+            "asset-cutout",
+            title=f"Wycinanie tła: {a.name}",
+            params={"source": str(self.file(asset_id, "main")), "meta": meta},
             owner="assets",
         )
         return {"job": job}

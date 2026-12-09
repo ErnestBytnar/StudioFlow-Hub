@@ -31,7 +31,7 @@ import { DynamicsBar } from "./DynamicsBar";
 import { applyRecipe, EffectsPanel, reroll } from "./EffectsPanel";
 import { FxPanel, newFxItem } from "./FxPanel";
 import { GraphicsOverlay } from "./GraphicsOverlay";
-import { GraphicsPanel, graphicFromAsset } from "./GraphicsPanel";
+import { fillGraphic, GraphicsPanel, graphicFromAsset } from "./GraphicsPanel";
 import { Library } from "./Library";
 import { PreviewCanvas } from "./PreviewCanvas";
 import { SourceStage } from "./SourceStage";
@@ -202,6 +202,8 @@ function Editor({ reel }: { reel: Reel }) {
   const fxPreview = useMemo(() => fxFrames(fx, fps), [fx, fps]);
   const [selectedGfx, setSelectedGfx] = useState<string | null>(null);
   const [libraryOpen, setLibraryOpen] = useState(false);
+  /** A b-roll proposal waiting for its clip: the next library pick fills it. */
+  const [fillFor, setFillFor] = useState<{ id: string; query: string } | null>(null);
   const { data: allAssets = [] } = useQuery({ queryKey: ["assets", "all"], queryFn: () => api.assets() });
   const assets = useMemo(() => new Map(allAssets.map((a) => [a.id, a] as [string, Asset])), [allAssets]);
 
@@ -368,10 +370,17 @@ function Editor({ reel }: { reel: Reel }) {
   const unapproved = captions.filter((c) => !c.approved).length;
   const client = String(reel.source.client ?? "");
   const addGraphic = (asset: Asset) => {
+    const target = fillFor ? graphics.find((x) => x.id === fillFor.id) : undefined;
+    setFillFor(null);
+    setLibraryOpen(false);
+    if (target) {
+      updateGraphics(graphics.map((x) => (x.id === target.id ? fillGraphic(target, asset) : x)));
+      setSelectedGfx(target.id);
+      return;
+    }
     const g = graphicFromAsset(asset, spec.graphics, clock, lengthMs);
     updateGraphics([...graphics, g].sort((a, b) => a.start_ms - b.start_ms));
     setSelectedGfx(g.id);
-    setLibraryOpen(false);
   };
 
   return (
@@ -397,11 +406,20 @@ function Editor({ reel }: { reel: Reel }) {
             <div className="flex h-[75vh] min-w-0 flex-1 flex-col">
               <div className="mb-1 flex items-center justify-between">
                 <span className="label">{t("library.title")}</span>
-                <button type="button" className="btn text-xs" onClick={() => setLibraryOpen(false)}>
+                <button
+                  type="button"
+                  className="btn text-xs"
+                  onClick={() => {
+                    setLibraryOpen(false);
+                    setFillFor(null);
+                  }}
+                >
                   {t("editor.closeLibrary")}
                 </button>
               </div>
               <Library
+                key={fillFor?.id ?? "library"}
+                stockQuery={fillFor?.query}
                 onPick={addGraphic}
                 client={client}
                 recordedAt={recordedAt(media, toSource(clock, pieces))}
@@ -610,6 +628,10 @@ function Editor({ reel }: { reel: Reel }) {
           }}
           onChange={updateGraphics}
           onOpenLibrary={() => setLibraryOpen(true)}
+          onFindBroll={(id, query) => {
+            setFillFor({ id, query });
+            setLibraryOpen(true);
+          }}
           onDefaults={(d) => updateSpec({ ...spec, graphics: d })}
         />
 

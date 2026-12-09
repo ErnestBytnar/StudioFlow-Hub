@@ -75,6 +75,11 @@ class FakeTranscribe(Plugin):
                           "params": {"levels": "82000 WSPARCIE", "indicator": "rsi"}, "note": "„RSI”",
                           "market": {"symbol": "btc", "coin_id": "bitcoin", "name": "Bitcoin", "interval": "1h",
                                      "at_ms": 1500}})  # fmt: skip
+        if recipe.get("id") == "explainer" and not ranges:
+            # A spoken topic: b-roll proposal waiting for a clip picked by the editor.
+            items.append({**item, "template": "video_card", "start_ms": 2000, "end_ms": 3500, "at_ms": 2000,
+                          "params": {"query": "stock market trading screen", "label": ""},
+                          "note": "„giełda” – przebitka", "broll": "stock market trading screen"})  # fmt: skip
         return {
             "items": items,
             "logos": {},
